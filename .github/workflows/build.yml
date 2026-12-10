@@ -34,63 +34,66 @@ jobs:
 
       # 不用 android-actions/setup-android：它内部会跑 `sdkmanager tools`，
       # 而新版 SDK 仓库已经删掉 `tools` 包，直接 "Failed to find package 'tools'" 判死。
-      # runner 镜像自带 cmdline-tools，这里自己找 sdkmanager、接许可证、装 platform。
-      # 所有分支都 echo 出来，失败时日志里能直接看到索引里的真实包名与退出码。
+      # runner 镜像自带 cmdline-tools，这里自己找 sdkmanager 并接许可证。
+      #
+      # 两个必须记住的坑：
+      #  1. SDK 索引里没有 `platforms;android-37`（只有 37.0 / 37.1 / 37.2），
+      #     写错包名 sdkmanager 会 exit 1，而 Actions 默认 `bash -e` 会立刻中断整步。
+      #  2. app/build.gradle.kts 是 compileSdk 37 + compileSdkMinor 1，AGP 认的是
+      #     `platforms;android-37.1`，所以这个必须装上。
       - name: Install SDK platforms and build tools
+        shell: bash
         run: |
+          set +e
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "SDK_ROOT=$SDK_ROOT"
-          ls "$SDK_ROOT" 2>/dev/null || true
           echo "==== cmdline-tools ===="
-          ls "$SDK_ROOT/cmdline-tools" 2>/dev/null || true
+          ls "$SDK_ROOT/cmdline-tools" 2>/dev/null
 
-          # 镜像里的 cmdline-tools/latest 版本号对不上（actions/setup-android 报过
-          # "Wrong version in preinstalled sdkmanager"），所以优先用带版本号的目录。
           SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V -r | head -n 1)"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           echo "sdkmanager=$SDKMANAGER"
           if [ ! -x "$SDKMANAGER" ]; then
             echo "::error::找不到可用的 sdkmanager"
-            ls -R "$SDK_ROOT/cmdline-tools" 2>/dev/null | head -40 || true
             exit 1
           fi
 
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          yes | "$SDKMANAGER" --licenses --channel=3 > /dev/null 2>&1 || true
+          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          echo "licenses done"
 
-          echo "==== 索引里的 android-3x platform / build-tools ===="
-          "$SDKMANAGER" --list 2>&1 | grep -iE "platforms;android-3[5-9]|build-tools;3[5-9]" | head -40 || true
-
-          try_install() {
-            echo "---- sdkmanager $*"
-            yes | "$SDKMANAGER" "$@" > /tmp/sdk-install.log 2>&1
-            rc=$?
-            tail -n 4 /tmp/sdk-install.log || true
-            echo "---- exit=$rc"
+          install_pkg() {
+            local pkg="$1"
+            echo "---- sdkmanager $pkg"
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$pkg" > /tmp/sdk-one.log 2>&1
+            local rc=$?
+            grep -iE "error|cannot|failed|not found" /tmp/sdk-one.log | head -5
+            tail -n 2 /tmp/sdk-one.log
+            echo "---- $pkg exit=$rc"
             return 0
           }
 
-          # app/build.gradle.kts 用 compileSdk 37 + compileSdkMinor 1（AGP 9.5.1），
-          # 注释里写明 android-37.0 会被 checkAarMetadata 拒绝，所以先试 37.1。
-          try_install --channel=3 "platforms;android-37.1"
-          try_install "platforms;android-37.1"
-          try_install "platforms;android-37"
-          try_install "platforms;android-36"
-          try_install "build-tools;37.0.0"
-          try_install "build-tools;36.0.0"
-          try_install "platform-tools"
+          install_pkg "platforms;android-37.1"
+          install_pkg "build-tools;37.0.0"
+          install_pkg "platform-tools"
 
-          # 兜底：把索引里 36~38 的 platform / build-tools 全装上，避免包名猜错。
-          for pkg in $("$SDKMANAGER" --list 2>/dev/null \
-            | grep -oE "platforms;android-3[6-9](\.[0-9])?" | sort -u); do
-            try_install "$pkg"
-          done
+          # 兜底：37.1 若不在 stable 渠道则从 canary 再来一次。
+          if [ ! -d "$SDK_ROOT/platforms/android-37.1" ]; then
+            echo "== 37.1 未落地，试 canary 渠道"
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" --channel=3 "platforms;android-37.1" > /tmp/sdk-one.log 2>&1
+            echo "canary exit=$?"
+            tail -n 2 /tmp/sdk-one.log
+          fi
 
           echo "==== platforms ===="
-          ls "$SDK_ROOT/platforms" 2>/dev/null || true
+          ls "$SDK_ROOT/platforms" 2>/dev/null
           echo "==== build-tools ===="
-          ls "$SDK_ROOT/build-tools" 2>/dev/null || true
-          echo "==== done ===="
+          ls "$SDK_ROOT/build-tools" 2>/dev/null
+
+          if [ ! -d "$SDK_ROOT/platforms/android-37.1" ]; then
+            echo "::error::platforms;android-37.1 未安装成功，AGP 的 compileSdk=37 / compileSdkMinor=1 无法解析"
+            exit 1
+          fi
+          echo "SDK ready"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -103,9 +106,8 @@ jobs:
           ./gradlew :app:assembleAppCoreDebug --no-daemon --stacktrace
 
       - name: Build appComic debug APK
-        # 漫画增强版体积大（内置本地推理运行时与模型）；这一版失败不影响上面的产物。
+        # 漫画增强版体积大（内置本地推理运行时与模型）；主产物成功才跑，失败不影响主产物。
         if: always() && steps.build-core.outcome == 'success'
-        id: build-comic
         continue-on-error: true
         working-directory: AzukiReader
         run: |
@@ -116,8 +118,8 @@ jobs:
         if: always()
         run: |
           mkdir -p artifacts
-          find AzukiReader/app/build/outputs/apk -name '*.apk' -print -exec cp {} artifacts/ \; || true
-          ls -lh artifacts || true
+          find AzukiReader/app/build/outputs/apk -name '*.apk' -print -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -lh artifacts 2>/dev/null || true
 
       - name: Upload APKs
         if: always()
