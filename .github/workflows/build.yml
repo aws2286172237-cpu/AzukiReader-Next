@@ -1,13 +1,20 @@
 name: Build APK
 
 # 云端编译：本机（手机 proot）没有 Gradle / kotlinc / Android SDK，APK 一律由 GitHub Actions 产出。
-# push 任意分支都会编译；产物在本次运行页底部的 Artifacts 里下载。
+# push 任意分支都会编译 appCore（基础版）；产物在本次运行页底部的 Artifacts 里下载。
+# 漫画增强版（appComic，内置 ONNX 模型、内存重）默认不编，需要时在 Actions 页面点
+# "Run workflow" 勾 comic=true，它会跑在另一个独立 job/runner 上，不会拖累基础版产物。
 
 on:
   push:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      comic:
+        description: "同时编译漫画增强版 appComic（更慢、更吃内存）"
+        type: boolean
+        default: false
 
 # 关掉自动取消：Kotlin 全量编译要跑很久，任何新 push 都不该把正在编译的那次掐掉。
 concurrency:
@@ -15,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  core:
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
@@ -34,8 +41,7 @@ jobs:
           df -h /
           swapon --show || true
 
-      # :app:compileAppCoreDebugKotlin 一开始就把内存顶上去，之前两次都在这被打掉
-      # （runner 收到 shutdown signal）。加一块 swap 兜住峰值，顶不住也只是变慢，不会 OOM。
+      # runner 只有 7.7G 内存，Kotlin 全量编译的内存峰值会顶上去。加 swap 兜住峰值。
       - name: Add swap
         run: |
           set +e
@@ -60,9 +66,7 @@ jobs:
 
       # 不用 android-actions/setup-android：它内部会跑 `sdkmanager tools`，
       # 而新版 SDK 仓库已经删掉 `tools` 包，直接 "Failed to find package 'tools'" 判死。
-      # runner 镜像自带 cmdline-tools，这里自己找 sdkmanager 并接许可证。
-      #
-      # 两个必须记住的坑：
+      # 两个坑：
       #  1. SDK 索引里没有 `platforms;android-37`（只有 37.0 / 37.1 / 37.2），
       #     写错包名 sdkmanager 会 exit 1，而 Actions 默认 `bash -e` 会立刻中断整步。
       #  2. app/build.gradle.kts 是 compileSdk 37 + compileSdkMinor 1，AGP 认的是
@@ -73,56 +77,41 @@ jobs:
           set +e
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "SDK_ROOT=$SDK_ROOT"
-          ls "$SDK_ROOT/cmdline-tools" 2>/dev/null
-
           SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V -r | head -n 1)"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           echo "sdkmanager=$SDKMANAGER"
           [ -x "$SDKMANAGER" ] || { echo "::error::找不到可用的 sdkmanager"; exit 1; }
 
           yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null 2>&1
-          echo "licenses done"
-
           install_pkg() {
             echo "---- sdkmanager $1"
             yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$1" > /tmp/sdk-one.log 2>&1
             local rc=$?
-            grep -iE "error|cannot|failed|not found" /tmp/sdk-one.log | head -5
-            tail -n 2 /tmp/sdk-one.log
+            grep -iE "error|cannot|failed|not found" /tmp/sdk-one.log | head -3
             echo "---- $1 exit=$rc"
             return 0
           }
-
           install_pkg "platforms;android-37.1"
           install_pkg "build-tools;37.0.0"
           install_pkg "platform-tools"
-
-          if [ ! -d "$SDK_ROOT/platforms/android-37.1" ]; then
-            echo "== 37.1 未落地，试 canary 渠道"
-            yes 2>/dev/null | timeout 900 "$SDKMANAGER" --channel=3 "platforms;android-37.1" > /tmp/sdk-one.log 2>&1
-            echo "canary exit=$?"
-            tail -n 2 /tmp/sdk-one.log
-          fi
-
-          echo "==== platforms ===="; ls "$SDK_ROOT/platforms" 2>/dev/null
-          echo "==== build-tools ===="; ls "$SDK_ROOT/build-tools" 2>/dev/null
           [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
-            echo "::error::platforms;android-37.1 未安装成功，AGP 的 compileSdk=37 / compileSdkMinor=1 无法解析"; exit 1; }
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" --channel=3 "platforms;android-37.1" > /dev/null 2>&1; }
+          echo "==== platforms ===="; ls "$SDK_ROOT/platforms" 2>/dev/null
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
+            echo "::error::platforms;android-37.1 未安装成功"; exit 1; }
           echo "SDK ready"
 
-      # setup-gradle 会缓存 ~/.gradle/caches 与 build-cache，第二次起编译快很多。
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # runner 只有 7.7G 内存。之前三次的教训：
+      # runner 只有 7.7G 内存。踩过的坑：
       #   1) 仓库默认 4g(Gradle)+3g(Kotlin daemon)：OS 级 OOM，runner 进程被杀；
       #   2) 压到 3g+2g：Kotlin daemon 自己 Java heap OOM；
       #   3) -Dkotlin.compiler.execution.strategy 只是系统属性，KGP 不认，编译仍走独立
-      #      Kotlin daemon（3g）→ MethodInliner 再 OOM。
-      # 正确做法：用 Gradle 项目属性 -Pkotlin.compiler.execution.strategy=in-process，
-      # 让 Kotlin 编译器跑进 Gradle 进程（单 JVM 7G 堆），彻底绕开 3g 的 daemon 上限。
+      #      Kotlin daemon（3g）→ MethodInliner OOM。
+      # 正确做法：-Pkotlin.compiler.execution.strategy=in-process（Gradle 项目属性），
+      # Kotlin 编译器跑进 Gradle 进程（单 JVM 7G 堆），再配 12G swap 兜峰值。
       - name: Build appCore debug APK
-        id: build-core
         working-directory: AzukiReader
         run: |
           chmod +x ./gradlew
@@ -131,9 +120,68 @@ jobs:
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pkotlin.incremental=false
 
+      # 关键：编译一结束就立刻单独上传，不放进后面的 job 尾部。
+      # 之前 appComic 把 runner 拖死，Collect/Upload 根本没跑到，白编一次。
+      - name: Upload appCore APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AzukiReader-appCore-debug
+          path: AzukiReader/app/build/outputs/apk/appCore/**/*.apk
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Show APKs
+        if: always()
+        run: |
+          find AzukiReader/app/build/outputs/apk -name '*.apk' -printf '%p  %s bytes\n' 2>/dev/null || true
+
+  comic:
+    # 只有手动触发并勾选 comic 才跑；放独立 job，跑挂也不影响 core 的产物。
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.comic }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Add swap
+        run: |
+          set +e
+          sudo swapoff -a 2>/dev/null
+          sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install SDK platforms and build tools
+        shell: bash
+        run: |
+          set +e
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V -r | head -n 1)"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          for pkg in "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"; do
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$pkg" > /dev/null 2>&1
+            echo "$pkg exit=$?"
+          done
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] && echo "SDK ready"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Build appComic debug APK
-        # 漫画增强版体积大（内置本地推理运行时与模型）；主产物成功才跑，失败不影响主产物。
-        if: always() && steps.build-core.outcome == 'success'
         continue-on-error: true
         working-directory: AzukiReader
         run: |
@@ -143,18 +191,11 @@ jobs:
             -Pkotlin.compiler.execution.strategy=in-process \
             -Pkotlin.incremental=false
 
-      - name: Collect APKs
-        if: always()
-        run: |
-          mkdir -p artifacts
-          find AzukiReader/app/build/outputs/apk -name '*.apk' -print -exec cp {} artifacts/ \; 2>/dev/null || true
-          ls -lh artifacts 2>/dev/null || true
-
-      - name: Upload APKs
+      - name: Upload appComic APK
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AzukiReader-debug-apk
-          path: artifacts/*.apk
+          name: AzukiReader-appComic-debug
+          path: AzukiReader/app/build/outputs/apk/appComic/**/*.apk
           if-no-files-found: warn
           retention-days: 14
