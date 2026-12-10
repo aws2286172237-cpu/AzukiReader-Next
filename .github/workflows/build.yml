@@ -9,14 +9,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 关掉自动取消：Kotlin 全量编译要跑很久，任何新 push 都不该把正在编译的那次掐掉。
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
 
     steps:
       - name: Checkout
@@ -25,6 +26,31 @@ jobs:
           # modules/miuix 是随仓库提交的目录（settings.gradle 里有 includeBuild），
           # 不需要再拉 git submodule。
           submodules: false
+
+      - name: Runner info
+        run: |
+          echo "nproc=$(nproc)"
+          free -h
+          df -h /
+          swapon --show || true
+
+      # :app:compileAppCoreDebugKotlin 一开始就把内存顶上去，之前两次都在这被打掉
+      # （runner 收到 shutdown signal）。加一块 swap 兜住峰值，顶不住也只是变慢，不会 OOM。
+      - name: Add swap
+        run: |
+          set +e
+          CURRENT=$(free -m | awk '/Swap:/ {print $2}')
+          echo "current swap: ${CURRENT}MB"
+          if [ "${CURRENT:-0}" -lt 4096 ]; then
+            sudo swapoff -a 2>/dev/null
+            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+            echo "swap enabled"
+          fi
+          free -h
+          swapon --show || true
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -47,28 +73,23 @@ jobs:
           set +e
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "SDK_ROOT=$SDK_ROOT"
-          echo "==== cmdline-tools ===="
           ls "$SDK_ROOT/cmdline-tools" 2>/dev/null
 
           SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V -r | head -n 1)"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           echo "sdkmanager=$SDKMANAGER"
-          if [ ! -x "$SDKMANAGER" ]; then
-            echo "::error::找不到可用的 sdkmanager"
-            exit 1
-          fi
+          [ -x "$SDKMANAGER" ] || { echo "::error::找不到可用的 sdkmanager"; exit 1; }
 
           yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null 2>&1
           echo "licenses done"
 
           install_pkg() {
-            local pkg="$1"
-            echo "---- sdkmanager $pkg"
-            yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$pkg" > /tmp/sdk-one.log 2>&1
+            echo "---- sdkmanager $1"
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$1" > /tmp/sdk-one.log 2>&1
             local rc=$?
             grep -iE "error|cannot|failed|not found" /tmp/sdk-one.log | head -5
             tail -n 2 /tmp/sdk-one.log
-            echo "---- $pkg exit=$rc"
+            echo "---- $1 exit=$rc"
             return 0
           }
 
@@ -76,7 +97,6 @@ jobs:
           install_pkg "build-tools;37.0.0"
           install_pkg "platform-tools"
 
-          # 兜底：37.1 若不在 stable 渠道则从 canary 再来一次。
           if [ ! -d "$SDK_ROOT/platforms/android-37.1" ]; then
             echo "== 37.1 未落地，试 canary 渠道"
             yes 2>/dev/null | timeout 900 "$SDKMANAGER" --channel=3 "platforms;android-37.1" > /tmp/sdk-one.log 2>&1
@@ -84,26 +104,27 @@ jobs:
             tail -n 2 /tmp/sdk-one.log
           fi
 
-          echo "==== platforms ===="
-          ls "$SDK_ROOT/platforms" 2>/dev/null
-          echo "==== build-tools ===="
-          ls "$SDK_ROOT/build-tools" 2>/dev/null
-
-          if [ ! -d "$SDK_ROOT/platforms/android-37.1" ]; then
-            echo "::error::platforms;android-37.1 未安装成功，AGP 的 compileSdk=37 / compileSdkMinor=1 无法解析"
-            exit 1
-          fi
+          echo "==== platforms ===="; ls "$SDK_ROOT/platforms" 2>/dev/null
+          echo "==== build-tools ===="; ls "$SDK_ROOT/build-tools" 2>/dev/null
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
+            echo "::error::platforms;android-37.1 未安装成功，AGP 的 compileSdk=37 / compileSdkMinor=1 无法解析"; exit 1; }
           echo "SDK ready"
 
+      # setup-gradle 会缓存 ~/.gradle/caches 与 build-cache，第二次起编译快很多。
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # 不用 --no-daemon：让 daemon 跨两个 build 步骤复用，appComic 那步能省掉一次冷启动。
+      # 显式压 Kotlin 编译内存峰值，配合上面的 swap。
       - name: Build appCore debug APK
         id: build-core
         working-directory: AzukiReader
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleAppCoreDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleAppCoreDebug --stacktrace --build-cache \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Dkotlin.daemon.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+UseG1GC" \
+            -Dorg.gradle.workers.max=2
 
       - name: Build appComic debug APK
         # 漫画增强版体积大（内置本地推理运行时与模型）；主产物成功才跑，失败不影响主产物。
@@ -112,7 +133,10 @@ jobs:
         working-directory: AzukiReader
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleAppComicDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleAppComicDebug --stacktrace --build-cache \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Dkotlin.daemon.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+UseG1GC" \
+            -Dorg.gradle.workers.max=2
 
       - name: Collect APKs
         if: always()
