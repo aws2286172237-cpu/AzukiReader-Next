@@ -41,9 +41,9 @@ jobs:
           set +e
           CURRENT=$(free -m | awk '/Swap:/ {print $2}')
           echo "current swap: ${CURRENT}MB"
-          if [ "${CURRENT:-0}" -lt 4096 ]; then
+          if [ "${CURRENT:-0}" -lt 8192 ]; then
             sudo swapoff -a 2>/dev/null
-            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+            sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288
             sudo chmod 600 /swapfile
             sudo mkswap /swapfile
             sudo swapon /swapfile
@@ -114,16 +114,19 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 不用 --no-daemon：让 daemon 跨两个 build 步骤复用，appComic 那步能省掉一次冷启动。
-      # 显式压 Kotlin 编译内存峰值，配合上面的 swap。
+      # runner 只有 7.7G 内存。之前的教训：
+      #   - 用仓库默认 4g(Gradle)+3g(Kotlin daemon) 两个 JVM → OS 级 OOM，runner 被杀；
+      #   - 压到 3g+2g → Kotlin 编译 daemon 自己 Java heap OOM。
+      # 所以改成「单 JVM」：Kotlin 编译器跑在 Gradle 进程内(in-process)，
+      # 一个 6G 堆同时装 Gradle/AGP 和 Kotlin 编译器，再配 12G swap 兜峰值。
       - name: Build appCore debug APK
         id: build-core
         working-directory: AzukiReader
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleAppCoreDebug --stacktrace --build-cache \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
-            -Dkotlin.daemon.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+UseG1GC" \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Dkotlin.compiler.execution.strategy=in-process \
             -Dorg.gradle.workers.max=2
 
       - name: Build appComic debug APK
@@ -134,8 +137,8 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleAppComicDebug --stacktrace --build-cache \
-            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
-            -Dkotlin.daemon.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+UseG1GC" \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Dkotlin.compiler.execution.strategy=in-process \
             -Dorg.gradle.workers.max=2
 
       - name: Collect APKs
