@@ -38,6 +38,7 @@ import dev.chrisbanes.haze.hazeSource
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalHazeState
@@ -90,8 +91,10 @@ fun AppScaffold(
         val theme = LocalAppUiConfiguration.current.theme
         val density = LocalDensity.current
         val top = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+        // 扁平化：去掉网格纸纹，改纯色底。
+        val flatUi = LocalFlatUiEnabled.current
         Box(Modifier.fillMaxSize().then(
-            if (LegadoTheme.isWenku8 && !theme.hasBackgroundImage(LegadoTheme.isDark))
+            if (!flatUi && LegadoTheme.isWenku8 && !theme.hasBackgroundImage(LegadoTheme.isDark))
                 Modifier.wenku8ArchiveBackdrop(LegadoTheme.colorScheme.onSurface, top)
             else Modifier
         )) {

@@ -289,6 +289,18 @@ fun ThemeConfigScreen(
                             checked = theme.wenku8ReducedEffects,
                             onCheckedChange = { value -> updateTheme { it.copy(wenku8ReducedEffects = value) } })
                     }
+                    // 紧跟在「轻量效果」下方，但不受档案主题限制：扁平化是全局开关。
+                    // 两者互不冲突——轻量效果管特效，扁平化管毛玻璃/阴影/悬浮底栏。
+                    SearchableSetting("theme.flat_ui") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.flat_ui),
+                            description = stringResource(R.string.flat_ui_summary),
+                            checked = theme.flatUiEnabled,
+                            onCheckedChange = { value ->
+                                onIntent(ThemeConfigIntent.SetFlatUi(value))
+                            }
+                        )
+                    }
                     SearchableSetting("theme.font_setting") {
                         ClickableSettingItem(
                             title = stringResource(R.string.font_setting),

@@ -260,6 +260,12 @@ object PreferKey {
     const val topBarOpacity = "topBarOpacity"
     const val bottomBarOpacity = "bottomBarOpacity"
     const val enableBlur = "enableBlur"
+
+    /**
+     * 扁平化界面：与「轻量效果」是两套独立开关。
+     * 轻量效果管折射/纸片动画/立体书架；扁平化管毛玻璃、阴影与悬浮底栏。
+     */
+    const val flatUiEnabled = "flatUiEnabled"
     const val enableProgressiveBlur = "enableProgressiveBlur"
     const val topBarBlurRadius = "topBarBlurRadius"
     const val bottomBarBlurRadius = "bottomBarBlurRadius"

@@ -4039,4 +4039,6 @@
     <string name="reading_data_exported">阅读数据已导出</string>
     <string name="reading_data_import_failed">导入失败：请检查文件格式、版本或读取权限，原有数据已保留</string>
     <string name="reading_data_export_failed">导出失败：请检查目标文件的写入权限或剩余空间</string>
+    <string name="flat_ui">Flat UI</string>
+    <string name="flat_ui_summary">Disable blur, shadows, and floating dock for a clean flat layout</string>
 </resources>

@@ -70,10 +70,14 @@ fun Modifier.responsiveHazeEffectFixedStyle(
 }
 
 /**
- * 仅判断 enableBlur 的简单 HazeEffect
+ * 仅判断 enableBlur 的简单 HazeEffect。
+ *
+ * 扁平化打开时直接不挂：这是全 App 顶栏毛玻璃的集中入口，
+ * 在这里收一次口，比逐个顶栏组件加判断更不容易漏。
  */
 @Composable
 fun Modifier.regularHazeEffect(state: HazeState): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val enableBlur = LocalAppUiConfiguration.current.theme.enableBlur
     if (!enableBlur || LegadoTheme.composeEngine != ComposeEngine.Material) return this
     val containerColor = GlassDefaults.secondaryColorOr { MaterialTheme.colorScheme.surface }

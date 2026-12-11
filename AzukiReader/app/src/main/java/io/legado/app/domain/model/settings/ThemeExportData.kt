@@ -49,6 +49,7 @@ data class ThemeExportData(
     val itemDividerLength: Float = 80f,
     val itemDividerColor: Int = 0,
     val enableBlur: Boolean = false,
+    val flatUiEnabled: Boolean = false,
     val enableProgressiveBlur: Boolean = false,
     val topBarBlurRadius: Int = 24,
     val bottomBarBlurRadius: Int = 8,

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.widget.components.AppContainerBackgroundType
 import io.legado.app.ui.widget.components.appContainerBackground
@@ -123,14 +124,21 @@ private fun BaseCard(
     } else {
         modifier
     }
+    // 扁平化：去掉立体阴影，改用 0.5dp 弱化细边框划出边界，保持纯色圆角卡片。
+    val flatUi = LocalFlatUiEnabled.current
+    val finalBorder = if (flatUi && !isTransparent) {
+        BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+    } else {
+        resolvedBorder
+    }
     Surface(
         modifier = clickableModifier,
         shape = resolvedShape,
         color = if (isTransparent) Color.Transparent else resolvedContainerColor,
         contentColor = contentColor ?: LegadoTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        shadowElevation = elevation,
-        border = resolvedBorder
+        shadowElevation = if (flatUi) 0.dp else elevation,
+        border = finalBorder
     ) {
         BaseCardContent(
             shape = resolvedShape,

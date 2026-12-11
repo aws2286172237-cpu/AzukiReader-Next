@@ -54,6 +54,14 @@ internal fun couiFloatingCapsule(
     backdrop: CouiBackdrop,
     renderer: CouiFloatingRenderer,
     shadowAlpha: Float = 1f,
+    /**
+     * 叠在 COUI 材料之上、内容之下的遮盖层。
+     *
+     * COUI 的浮动材料本身是固定半透明的（浅色 firstColor = 0xA3666666 + COLOR_DODGE），
+     * 直接用在列表/书架上方时下层文字会整片透上来，和图标叠在一起。这里补一层
+     * 高不透明度的纯色底，既保留材料的光泽与描边，又把内容挡干净。
+     */
+    scrimColor: Color = Color.Transparent,
     scale: (Size) -> Float = { 1f },
 ): Modifier {
     val dark = CouiTheme.isDark
@@ -92,6 +100,8 @@ internal fun couiFloatingCapsule(
             CouiFloatingSurface(bounds = Rect(Offset.Zero, size), scaleX = factor, scaleY = factor)
         }
         .drawWithContent {
+            // 先补遮盖层，再记录前景：顺序反了会把图标一起盖掉。
+            if (scrimColor.alpha > 0f) drawRect(scrimColor)
             // COUI composites this foreground after the material, keeping icons and text clear.
             contentLayer.record { this@drawWithContent.drawContent() }
         }

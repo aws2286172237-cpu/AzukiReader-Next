@@ -71,6 +71,8 @@ sealed interface ThemeConfigIntent {
     data class SetMultiPaneMode(val value: String) : ThemeConfigIntent
     data class SetLabelVisibilityMode(val value: String) : ThemeConfigIntent
     data class SetMiuixMonet(val enabled: Boolean) : ThemeConfigIntent
+    /** 扁平化界面：与「轻量效果」独立，关毛玻璃/阴影/悬浮底栏。 */
+    data class SetFlatUi(val enabled: Boolean) : ThemeConfigIntent
     data class SetDynamicColors(val enabled: Boolean) : ThemeConfigIntent
     data class SetBlurEnabled(val enabled: Boolean) : ThemeConfigIntent
     data class SetMainDestinationVisible(

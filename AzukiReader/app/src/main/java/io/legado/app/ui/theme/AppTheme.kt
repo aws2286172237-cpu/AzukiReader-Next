@@ -186,9 +186,12 @@ private fun AppThemeActual(
     }
 
     // 7. 提供主题数据并根据引擎渲染
+    // 扁平化开关与主题色一起在根部下发：底栏、卡片、顶栏都靠它决定要不要走玻璃/阴影分支。
+    val flatUiEnabled = themeSettings.flatUiEnabled
     CompositionLocalProvider(
         LocalLegadoThemeColors provides themeColors,
         LocalDensity provides appDensity,
+        LocalFlatUiEnabled provides flatUiEnabled,
         io.legado.app.core.designsystem.wenku8.effects.LocalWenku8Effects provides
             io.legado.app.core.designsystem.wenku8.effects.observeWenku8Effects(),
     ) {

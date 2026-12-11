@@ -191,6 +191,24 @@ fun FloatingBottomBar(
         LegadoTheme.colorScheme.surfaceContainer
     }
 
+    // Miuix / COUI 的胶囊必须"接近实心"。
+    // 这两个引擎的玻璃/材料层本身是半透明的，如果再叠一层 alpha=0.4 的容器色
+    // （bottomBarBlurAlpha 默认 40），下层深色内容就会透上来：浅色下胶囊发黑发灰，
+    // 文字图标对比度崩掉；COUI 更是几乎全透明，滚动时下方标题直接和图标叠字。
+    val capsuleTint = when {
+        engine == ComposeEngine.Coui -> if (isInLightTheme) {
+            Color.White.copy(alpha = 0.90f)
+        } else {
+            CouiTheme.colorScheme.surface.copy(alpha = 0.94f)
+        }
+        engine == ComposeEngine.Miuix -> if (isInLightTheme) {
+            Color.White.copy(alpha = 0.90f)
+        } else {
+            LegadoTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+        }
+        else -> containerColor
+    }
+
     val tabsBackdrop = if (materialBackdrop != null) rememberLayerBackdrop() else null
     val indicatorColor = when {
         isCoui -> Color.Transparent
@@ -325,6 +343,7 @@ fun FloatingBottomBar(
                             ThemeResolver.isCouiSupported() -> couiFloatingCapsule(
                                 backdrop = couiNavigation.backdrop,
                                 renderer = couiNavigation.renderer,
+                                scrimColor = capsuleTint,
                             ) { size ->
                                 val scale = with(density) { 16.dp.toPx() } / size.width.coerceAtLeast(1f)
                                 1f + scale * dampedDragAnimation.pressProgress
@@ -353,7 +372,7 @@ fun FloatingBottomBar(
                             onDrawSurface = { drawRect(containerColor) },
                         )
                         miuixGlass -> Modifier.miuixCapsuleGlass(
-                            tint = containerColor,
+                            tint = capsuleTint,
                             blurRadius = themeSettings.bottomBarBlurRadius.dp,
                             lensRadius = themeSettings.bottomBarLensRadius.dp,
                         )

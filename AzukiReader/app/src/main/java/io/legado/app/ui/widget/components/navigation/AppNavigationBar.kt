@@ -19,6 +19,8 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -35,6 +37,7 @@ import io.legado.app.core.designsystem.wenku8.Wenku8NavigationBar
 import io.legado.app.core.designsystem.wenku8.Wenku8NavigationItem
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.regularHazeEffect
@@ -68,9 +71,24 @@ fun AppNavigationBar(
     val customSecondaryColor = themeSettings.customColors(LegadoTheme.isDark).secondary
     val hasCustomSecondary = themeSettings.appTheme == "12" &&
         themeSettings.enableDeepPersonalization && customSecondaryColor != 0
+    // 扁平化：贴底底栏不要毛玻璃，改纯色 + 一条 0.5dp 细分割线划出边界。
+    val flatUi = LocalFlatUiEnabled.current
     val hazeState = LocalHazeState.current
-    val hazeModifier = if (hazeState != null) {
+    val hazeModifier = if (!flatUi && hazeState != null) {
         Modifier.regularHazeEffect(hazeState)
+    } else {
+        Modifier
+    }
+    val flatDividerModifier = if (flatUi) {
+        Modifier.drawBehind {
+            val stroke = 0.5.dp.toPx()
+            drawLine(
+                color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, 0f),
+                strokeWidth = stroke,
+            )
+        }
     } else {
         Modifier
     }
@@ -89,7 +107,8 @@ fun AppNavigationBar(
             val finalColor = baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
 
             MiuixNavigationBar(
-                modifier = modifier.miuixBottomBarBlur(),
+                modifier = modifier.then(flatDividerModifier)
+                    .then(if (flatUi) Modifier else Modifier.miuixBottomBarBlur()),
                 color = finalColor,
                 mode = miuixMode,
                 content = content
@@ -108,7 +127,7 @@ fun AppNavigationBar(
             val finalColor = baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
 
             ShortNavigationBar(
-                modifier = modifier.then(hazeModifier),
+                modifier = modifier.then(flatDividerModifier).then(hazeModifier),
                 containerColor = finalColor,
                 content = {
                     ShortNavigationBarRowScope.content()

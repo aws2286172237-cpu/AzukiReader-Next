@@ -42,6 +42,8 @@ data class ThemeSettings(
     val topBarOpacity: Int = 100,
     val bottomBarOpacity: Int = 100,
     val enableBlur: Boolean = false,
+    /** 扁平化界面：关毛玻璃、阴影与悬浮底栏，改纯色贴底布局。与 [wenku8ReducedEffects] 互不干扰。 */
+    val flatUiEnabled: Boolean = false,
     val enableProgressiveBlur: Boolean = false,
     val topBarBlurRadius: Int = 24,
     val bottomBarBlurRadius: Int = 8,

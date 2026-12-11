@@ -123,8 +123,16 @@ object ThemeResolver {
         }
     }
 
-    internal fun useFloatingBottomBar(engine: ComposeEngine, preference: Boolean): Boolean =
-        engine == ComposeEngine.Coui || preference
+    /**
+     * 是否使用悬浮底栏。
+     *
+     * 扁平化打开时一律 false：COUI 的强制悬浮也要被覆盖，否则「纯色贴底」在 COUI 上失效。
+     */
+    internal fun useFloatingBottomBar(
+        engine: ComposeEngine,
+        preference: Boolean,
+        flatUiEnabled: Boolean = false,
+    ): Boolean = !flatUiEnabled && (engine == ComposeEngine.Coui || preference)
 
     @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     internal fun isCouiSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE

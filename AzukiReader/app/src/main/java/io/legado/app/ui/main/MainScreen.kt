@@ -126,6 +126,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.itos.coui.icons.CouiIcons
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.FloatingBottomBar
@@ -307,12 +308,13 @@ fun MainScreen(
     val isUnlabeled = labelVisibilityMode == "unlabeled"
     val engine = LegadoTheme.composeEngine
     val isCoui = engine == ComposeEngine.Coui
-    val useFloatingBottomBar =
-        shouldUseHomePlaybackCapsule(
-            onMainRoute = true, showBottomView = mainUiState.showBottomView,
-            useFloatingBottomBar = true,
-            useRail = useRail,
-        )
+    // 扁平化：强制贴底底栏，连 COUI 的强制悬浮一起覆盖。
+    val flatUi = LocalFlatUiEnabled.current
+    val useFloatingBottomBar = !flatUi && shouldUseHomePlaybackCapsule(
+        onMainRoute = true, showBottomView = mainUiState.showBottomView,
+        useFloatingBottomBar = true,
+        useRail = useRail,
+    )
     val useLiquidGlass = useFloatingBottomBar &&
             (!wenku8PageMotion || effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -771,7 +773,8 @@ fun MainScreen(
                 }
 
                 if (useFloatingBottomBar) {
-                    if (effectsPolicy.edgeBlur) Wenku8DockUnderlay(floatingBarBackdrop, Modifier.align(Alignment.BottomCenter))
+                    // 扁平化时不要底栏下方的边缘模糊，贴底纯色即可。
+                    if (!flatUi && effectsPolicy.edgeBlur) Wenku8DockUnderlay(floatingBarBackdrop, Modifier.align(Alignment.BottomCenter))
                     var readAloudCapsuleShown by remember { mutableStateOf(false) }
                     var playbackControlsExpanded by rememberSaveable { mutableStateOf(false) }
                     val expansion by animateFloatAsState(

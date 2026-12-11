@@ -150,6 +150,9 @@ class ThemeConfigViewModel(
                 it.copy(labelVisibilityMode = intent.value)
             }
             is ThemeConfigIntent.SetMiuixMonet -> setMiuixMonet(intent.enabled)
+            is ThemeConfigIntent.SetFlatUi -> updateTheme {
+                it.copy(flatUiEnabled = intent.enabled)
+            }
             is ThemeConfigIntent.SetDynamicColors -> setDynamicColors(intent.enabled)
             is ThemeConfigIntent.SetBlurEnabled -> setBlurEnabled(intent.enabled)
             is ThemeConfigIntent.SetMainDestinationVisible -> setMainDestinationVisible(intent)

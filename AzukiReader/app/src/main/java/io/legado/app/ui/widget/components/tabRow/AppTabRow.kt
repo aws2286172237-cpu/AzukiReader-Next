@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -91,11 +92,17 @@ private fun AppTabRowContent(
                         // The native glass row divides a fixed width across all tabs.
                         scrollableTabs(Modifier)
                     } else {
+                        // 必须显式限宽：GlassTabRow 内部每个 tab 是 weight(1f)，
+                        // 不传 modifier 时它会占满父约束，只有一个分组（如「全部」）时
+                        // 就被拉成一条撑满整屏的大色块。这里按内容宽度收成紧凑胶囊。
                         GlassTabRow(
                             tabs = tabTitles,
                             selectedIndex = selectedIndex,
                             onSelect = onTabSelected,
                             backdrop = LocalMiuixBarBackdrop.current,
+                            modifier = Modifier.width(
+                                requiredWidth.coerceAtMost(maxWidth)
+                            ),
                         )
                     }
                 }

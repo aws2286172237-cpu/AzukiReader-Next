@@ -47,18 +47,18 @@ class ThemeSettingsMappingTest {
     }
 
     @Test
-    fun `Theme gateway 持久化边界固定为 81 键`() {
+    fun `Theme gateway 持久化边界固定为 82 键`() {
         val actualKeys = ThemeSettings().toGatewayPrefMap().keys
         val expectedKeys = ThemeSettings().expectedGatewayPrefMap().keys
 
-        assertEquals(81, actualKeys.size)
+        assertEquals(82, actualKeys.size)
         assertEquals(expectedKeys, actualKeys)
         assertFalse(PreferKey.customMode in actualKeys)
         assertFalse(PreferKey.bookInfoInputColor in actualKeys)
     }
 
     @Test
-    fun `Theme gateway 81 键写读映射逐字段对应`() {
+    fun `Theme gateway 82 键写读映射逐字段对应`() {
         themeMappingSamples().forEach { expected ->
             assertEquals(expected.expectedGatewayPrefMap(), expected.toGatewayPrefMap())
             assertEquals(
@@ -312,6 +312,7 @@ private fun ThemeSettings.expectedGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.readerRefreshRate to readerRefreshRate,
     PreferKey.wenku8ReducedEffects to wenku8ReducedEffects,
     PreferKey.enableBlur to enableBlur,
+    PreferKey.flatUiEnabled to flatUiEnabled,
     PreferKey.enableProgressiveBlur to enableProgressiveBlur,
     PreferKey.topBarBlurRadius to topBarBlurRadius,
     PreferKey.bottomBarBlurRadius to bottomBarBlurRadius,

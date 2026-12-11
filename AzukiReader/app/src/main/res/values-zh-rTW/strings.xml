@@ -3124,4 +3124,6 @@
     <string name="hyper_os4_components">HyperOS 4 風格元件</string>
     <string name="hyper_os4_components_summary">在 Miuix 主題下使用新的玻璃頂欄、標籤頁與下拉選單。</string>
     <string name="paragraph_comment_height_percent">%1$d%%</string>
+    <string name="flat_ui">扁平化介面</string>
+    <string name="flat_ui_summary">關閉毛玻璃、立體陰影與懸浮底欄，使用純色貼底版面</string>
 </resources>
