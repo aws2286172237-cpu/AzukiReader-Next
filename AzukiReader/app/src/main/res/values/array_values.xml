@@ -117,6 +117,7 @@
     </string-array>
 
     <string-array name="composeEngine_value">
+        <item>wenku8</item>
         <item>material</item>
         <item>miuix</item>
         <item>mochi</item>

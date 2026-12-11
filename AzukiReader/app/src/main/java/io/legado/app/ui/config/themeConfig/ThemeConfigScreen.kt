@@ -306,10 +306,15 @@ fun ThemeConfigScreen(
                     SearchableSetting("theme.compose_engine") {
                         val couiSupported = ThemeResolver.isCouiSupported()
                         val coui = ThemeResolver.COMPOSE_ENGINE_COUI
-                        val selectedValue = if (appShell.composeEngine.equals(coui, ignoreCase = true)) {
-                            if (couiSupported) coui else "material"
-                        } else {
-                            appShell.composeEngine
+                        val wenku8Style = ThemeResolver.COMPOSE_ENGINE_WENKU8
+                        // 档案风格由配色承载，不是真实引擎：选着它时下拉要显示「Wenku8 · 阅读档案」，
+                        // 而不是下面那个被忽略的 composeEngine 值。
+                        val isArchiveStyle = theme.appTheme == ThemeResolver.APP_THEME_WENKU8
+                        val selectedValue = when {
+                            isArchiveStyle -> wenku8Style
+                            appShell.composeEngine.equals(coui, ignoreCase = true) ->
+                                if (couiSupported) coui else "material"
+                            else -> appShell.composeEngine
                         }
                         // Switching the root theme disposes the menu. Keep it in a separate
                         // window so disposal cannot remove a DecorView child during measurement.
@@ -321,7 +326,17 @@ fun ThemeConfigScreen(
                                     (if (couiSupported) "COUI" else stringResource(R.string.coui_theme_requires_android_14)),
                                 entryValues = stringArrayResource(R.array.composeEngine_value) + coui,
                                 unavailableValues = if (couiSupported) emptySet() else setOf(coui),
-                                onValueChange = { onIntent(ThemeConfigIntent.SetComposeEngine(it)) },
+                                onValueChange = { value ->
+                                    if (value == wenku8Style) {
+                                        // 选回档案：只动配色，引擎保持用户当前选择。
+                                        onIntent(
+                                            ThemeConfigIntent.SelectTheme(ThemeResolver.APP_THEME_WENKU8)
+                                        )
+                                    } else {
+                                        // 离开档案：ViewModel 会顺手把配色从暖纸切到动态取色。
+                                        onIntent(ThemeConfigIntent.SetComposeEngine(value))
+                                    }
+                                },
                             )
                         }
                     }

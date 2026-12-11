@@ -13,6 +13,21 @@ object ThemeResolver {
 
     private const val COMPOSE_ENGINE_MIUIX = "miuix"
     internal const val COMPOSE_ENGINE_COUI = "coui"
+
+    /**
+     * 「主题风格」下拉里的档案模式虚拟值。
+     *
+     * 它不是一个真实的 composeEngine：档案风格由 `appTheme == "wenku8"` 表达。
+     * 下拉把它和 Material / Miuix / Mochi / COUI 并列，选中时联动切配色，
+     * 这样用户在一个控件里就能完整切换「整机观感」。
+     */
+    internal const val COMPOSE_ENGINE_WENKU8 = "wenku8"
+
+    /** 档案风格的配色值，与 [AppThemeMode.Wenku8] 在 [appThemeModes] 里对应。 */
+    internal const val APP_THEME_WENKU8 = "wenku8"
+
+    /** 离开档案风格时回落的配色（动态取色），保证引擎一换立刻有完整配色。 */
+    internal const val APP_THEME_DYNAMIC = "0"
     private const val MATERIAL_VERSION_EXPRESSIVE = "material3Expressive"
 
     private val appThemeModes = mapOf(

@@ -85,7 +85,7 @@
 		<item>Band</item>
 		<item>Custom</item>
 		<item>Transparent</item>
-	    <item>@string/wenku8_theme_name</item>
+	    <item>@string/wenku8_warm_paper</item>
     </string-array>
 
 	<string-array name="NavBarColors">
@@ -263,6 +263,7 @@
 	</string-array>
 
 	<string-array name="composeEngine">
+        <item>@string/wenku8_theme_name</item>
         <item>Material Design</item>
         <item>Miuix</item>
         <item>Mochi</item>

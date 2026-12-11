@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 配色圆圈里的「暖纸」：只表示纸色配色，不再代表整机主题风格。 -->
+    <string name="wenku8_warm_paper">暖紙</string>
     <string name="wenku8_theme_name">Wenku8 · 閱讀檔案</string>
     <string name="wenku8_drawer_layout">抽屜式</string>
     <string name="wenku8_open_groups">開啟書架分欄</string>

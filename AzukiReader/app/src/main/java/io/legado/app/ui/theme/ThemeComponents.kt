@@ -231,11 +231,13 @@ fun MiuixThemeWrapper(
 
                 surfaceBright = miuixColorScheme.surface,
                 surfaceDim = miuixColorScheme.background,
-                surfaceContainer = miuixColorScheme.surfaceContainer,
+                surfaceContainer = if (darkTheme) miuixColorScheme.surfaceContainer else miuixColorScheme.surface,
                 surfaceContainerHigh = miuixColorScheme.surfaceContainerHigh,
                 surfaceContainerHighest = miuixColorScheme.surfaceContainerHighest,
-                surfaceContainerLow = miuixColorScheme.surfaceContainer,
-                surfaceContainerLowest = miuixColorScheme.background,
+                // 浅色下低层容器必须是纯白，否则「灰蓝底 + 灰蓝卡片」叠在一起没有层级，
+                // 页面看起来像一整块脏灰。深色保持 Miuix 自带的分层。
+                surfaceContainerLow = if (darkTheme) miuixColorScheme.surfaceContainer else Color.White,
+                surfaceContainerLowest = if (darkTheme) miuixColorScheme.background else Color.White,
 
                 primaryFixed = miuixColorScheme.primaryContainer,
                 primaryFixedDim = miuixColorScheme.primary,
@@ -250,7 +252,8 @@ fun MiuixThemeWrapper(
                 onTertiaryFixed = miuixColorScheme.onTertiaryContainer,
                 onTertiaryFixedVariant = miuixColorScheme.onTertiaryContainer,
 
-                cardContainer = miuixColorScheme.surfaceContainer,
+                // 卡片容器同理：浅色必须是纯白，才和浅灰页面底色分出层次。
+                cardContainer = if (darkTheme) miuixColorScheme.surfaceContainer else Color.White,
                 onCardContainer = miuixColorScheme.onSurface,
                 onSheetContent = miuixColorScheme.surface.copy(alpha = 0.5f),
                 cardPrimaryContainer = miuixColorScheme.primary.copy(alpha = 0.1f)

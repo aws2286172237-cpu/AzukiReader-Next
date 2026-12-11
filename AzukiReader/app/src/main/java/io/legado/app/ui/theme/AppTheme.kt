@@ -92,9 +92,14 @@ private fun AppThemeActual(
     val paletteStyleValue = themeSettings.paletteStyle
     val materialVersion = themeSettings.materialVersion
     val customContrast = themeSettings.customContrast
-    val composeEngine = if (appThemeMode == AppThemeMode.Wenku8) ComposeEngine.Material
-        else ThemeResolver.resolveComposeEngine(appShellSettings.composeEngine)
-    val useCouiDefaultColors = composeEngine == ComposeEngine.Coui && appThemeMode == AppThemeMode.Dynamic
+    // 引擎只由用户选择的 composeEngine 决定。过去这里有一条
+    // `if (appThemeMode == Wenku8) ComposeEngine.Material` 的反向锁：
+    // 只要配色停在「暖纸」，主题风格就被强行掰回 Material，用户在外观页选了
+    // Miuix / COUI / Mochi 也不会生效。配色与引擎是两个独立维度，不再互相劫持。
+    val composeEngine = ThemeResolver.resolveComposeEngine(appShellSettings.composeEngine)
+    // COUI 引擎一律使用它自己的原生配色槽位。原先要求同时满足 Dynamic，
+    // 导致选了 COUI 引擎却套着 Material 的配色跑，卡片与分割线全错位。
+    val useCouiDefaultColors = composeEngine == ComposeEngine.Coui
     val customPrimary = themeSettings.customPrimary
     val customNightPrimary = themeSettings.customNightPrimary
     val appFontPath = themeSettings.appFontPath

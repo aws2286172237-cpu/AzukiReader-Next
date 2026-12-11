@@ -816,28 +816,84 @@ fun MainScreen(
                             val navigationWidth = normalNavigationWidth +
                                     (ReadAloudBarCapsuleSize.coerceAtMost(maxWidth) - normalNavigationWidth) * expansion
                             if (!playbackControlsExpanded && expansion <= .05f) {
-                                Wenku8GlassDock(
-                                    items = destinations.map { destination ->
-                                        Wenku8DockItem(
-                                            destination.route,
-                                            stringResource(if (destination == MainDestination.My) R.string.setting else destination.labelId),
-                                            when (destination) {
-                                                MainDestination.Home -> Icons.Outlined.Home
-                                                MainDestination.Bookshelf -> Icons.AutoMirrored.Outlined.MenuBook
-                                                MainDestination.Explore -> Icons.Outlined.Explore
-                                                MainDestination.Rss -> Icons.Outlined.RssFeed
-                                                MainDestination.Bookmarks -> Icons.Outlined.BookmarkBorder
-                                                MainDestination.My -> Icons.Outlined.Settings
-                                            },
-                                        )
-                                    }.toImmutableList(),
-                                    selectedIndex = pagerState.targetPage,
-                                    onSelected = { index -> destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) } },
-                                    backdrop = floatingBarBackdrop.takeIf { effectsPolicy.optics || effectsPolicy.blur },
-                                    reduceMotion = !effectsPolicy.motion,
-                                    modifier = Modifier.align(Alignment.BottomStart)
-                                        .offset(x = navigationStartInset).width(normalNavigationWidth),
-                                )
+                                // 悬浮底栏按引擎分发：只有「暖纸档案」用 Wenku8 玻璃坞，
+                                // 其余引擎交给 FloatingBottomBar（它内部已按 Miuix / COUI /
+                                // Mochi / Material 各自处理胶囊形状、背板与高亮）。
+                                if (themeSettings.appTheme == ThemeResolver.APP_THEME_WENKU8) {
+                                    Wenku8GlassDock(
+                                        items = destinations.map { destination ->
+                                            Wenku8DockItem(
+                                                destination.route,
+                                                stringResource(if (destination == MainDestination.My) R.string.setting else destination.labelId),
+                                                when (destination) {
+                                                    MainDestination.Home -> Icons.Outlined.Home
+                                                    MainDestination.Bookshelf -> Icons.AutoMirrored.Outlined.MenuBook
+                                                    MainDestination.Explore -> Icons.Outlined.Explore
+                                                    MainDestination.Rss -> Icons.Outlined.RssFeed
+                                                    MainDestination.Bookmarks -> Icons.Outlined.BookmarkBorder
+                                                    MainDestination.My -> Icons.Outlined.Settings
+                                                },
+                                            )
+                                        }.toImmutableList(),
+                                        selectedIndex = pagerState.targetPage,
+                                        onSelected = { index -> destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) } },
+                                        backdrop = floatingBarBackdrop.takeIf { effectsPolicy.optics || effectsPolicy.blur },
+                                        reduceMotion = !effectsPolicy.motion,
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                            .offset(x = navigationStartInset).width(normalNavigationWidth),
+                                    )
+                                } else {
+                                    FloatingBottomBar(
+                                        selectedIndex = { pagerState.targetPage },
+                                        onSelected = { index ->
+                                            destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) }
+                                        },
+                                        backdrop = floatingBarBackdrop,
+                                        tabsCount = destinations.size,
+                                        isBlurEnabled = useLiquidGlass,
+                                        hasCustomIcons = destinations.any { destination ->
+                                            mainUiState.customIconPath(destination).isNotEmpty() ||
+                                                mainUiState.selectedCustomIconPath(destination).isNotEmpty()
+                                        },
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                            .offset(x = navigationStartInset).width(normalNavigationWidth),
+                                    ) {
+                                        destinations.forEachIndexed { index, destination ->
+                                            val selected = pagerState.targetPage == index
+                                            val customIconPath = mainUiState.customIconPath(destination)
+                                            val selectedCustomIconPath =
+                                                mainUiState.selectedCustomIconPath(destination)
+                                            FloatingBottomBarItem(
+                                                onClick = {
+                                                    handleMainDestinationClick(index, destination)
+                                                },
+                                                selected = selected,
+                                            ) {
+                                                NavigationIcon(
+                                                    destination = destination,
+                                                    selected = selected,
+                                                    customIconPath = if (selected) {
+                                                        selectedCustomIconPath.ifEmpty { customIconPath }
+                                                    } else {
+                                                        customIconPath
+                                                    },
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                                if (showLabel) {
+                                                    AppText(
+                                                        stringResource(
+                                                            if (destination == MainDestination.My) {
+                                                                R.string.setting
+                                                            } else {
+                                                                destination.labelId
+                                                            }
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
                                 androidx.compose.material3.IconButton(
                                     onClick = { playbackControlsExpanded = false },

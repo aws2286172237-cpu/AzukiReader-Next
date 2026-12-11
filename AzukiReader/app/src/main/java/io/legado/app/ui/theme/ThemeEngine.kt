@@ -52,8 +52,10 @@ object ThemeEngine {
         composeEngine: ComposeEngine = ComposeEngine.Material,
     ): ColorScheme {
         val resolvedMode = resolveMode(mode = mode, forceOpaque = forceOpaque)
+        // COUI 引擎用自己的原生配色槽位，不再要求配色同时是 Dynamic：
+        // 那个条件会让「COUI 引擎 + 任意配色」掉回 Material 方案，卡片层级直接塌陷。
         val baseColorScheme = if (
-            composeEngine == ComposeEngine.Coui && resolvedMode == AppThemeMode.Dynamic &&
+            composeEngine == ComposeEngine.Coui &&
             ThemeResolver.isCouiSupported()
         ) {
             couiDefaultColorScheme(darkTheme)

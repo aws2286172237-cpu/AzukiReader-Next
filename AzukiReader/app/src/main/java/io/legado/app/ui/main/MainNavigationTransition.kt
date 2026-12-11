@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
@@ -103,11 +104,17 @@ internal fun comfortablePageTransform(forward: Boolean, motionEnabled: Boolean =
 }
 
 private fun sidePushTransform(forward: Boolean, direction: Int, predictive: Boolean): ContentTransform {
+    // 返回方向必须"秒收敛"。
+    //
+    // Nav3 要等 AnimatedContent 真正结束才把下层 NavEntry 从 STARTED 升回 RESUMED，
+    // 而点击守卫（NavigationInteractionGuard）以 RESUMED 为可交互信号。spring 的临界
+    // 阻尼尾巴在 1px 阈值上能拖 1.5~2 秒：用户看到页面已经回来了，点下去却毫无反应。
+    // 所以前进仍用 spring（手感），返回统一用固定时长 tween，与 NAV_POP_DURATION_MILLIS 对齐。
     // NavDisplay seeks the transition by gesture progress. Linear motion keeps that mapping direct.
-    val motion = if (predictive) {
-        tween<IntOffset>(durationMillis = 300, easing = LinearEasing)
-    } else {
-        spring(
+    val motion: FiniteAnimationSpec<IntOffset> = when {
+        predictive -> tween(durationMillis = 300, easing = LinearEasing)
+        !forward -> tween(durationMillis = NAV_POP_DURATION_MILLIS, easing = FastOutSlowInEasing)
+        else -> spring(
             dampingRatio = 1f,
             stiffness = MochiMotions.stiffnessFor(SidePushResponseSeconds),
             visibilityThreshold = IntOffset(1, 1),

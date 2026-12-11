@@ -6,6 +6,8 @@
     <string name="wenku8_rss_code" translatable="false">04 / SUBSCRIPTION ARCHIVE</string>
     <string name="wenku8_my_code" translatable="false">05 / PERSONAL ARCHIVE</string>
     <string name="wenku8_settings_code" translatable="false">SYSTEM / PREFERENCES</string>
+    <!-- 配色圆圈里的「暖纸」：只表示纸色配色，不再代表整机主题风格。 -->
+    <string name="wenku8_warm_paper">Warm Paper</string>
     <string name="wenku8_theme_name">Wenku8 · Reading Archive</string>
     <string name="wenku8_drawer_layout">Drawer</string>
     <string name="wenku8_open_groups">Open bookshelf groups</string>

@@ -14,6 +14,7 @@ import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.CoverSettings
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.ui.main.MainDestination
+import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
@@ -100,8 +101,13 @@ class ThemeConfigViewModel(
                 transform = { it.copy(themeMode = intent.value) },
                 effect = ThemeConfigEffect.ApplyDayNight,
             )
-            is ThemeConfigIntent.SetComposeEngine -> updateAppShell {
-                it.copy(composeEngine = intent.value)
+            is ThemeConfigIntent.SetComposeEngine -> {
+                updateAppShell { it.copy(composeEngine = intent.value) }
+                // 引擎离开「档案」时配色不能还停在暖纸上：那套配色会把页面重新拉回
+                // 档案风（浅米底 + 衬线标题），用户选了 Miuix / COUI / Mochi 却看不到变化。
+                if (_uiState.value.theme.appTheme == ThemeResolver.APP_THEME_WENKU8) {
+                    updateTheme { it.copy(appTheme = ThemeResolver.APP_THEME_DYNAMIC) }
+                }
             }
             is ThemeConfigIntent.SetNavigationAnimationStyle -> updateAppShell {
                 it.copy(navigationAnimationStyle = intent.style)
