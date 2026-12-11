@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme as darkMiuixMaterialScheme
+import androidx.compose.material3.lightColorScheme as lightMiuixMaterialScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -37,6 +40,7 @@ import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 import java.io.File
 
@@ -132,17 +136,37 @@ fun MiuixThemeWrapper(
 
     val keyColor = themeColors.seedColor
 
+    // 「纯黑深色模式」在 Miuix 上必须从 ThemeController 这一层就吃进去。
+    // 之前只在映射出来的 LegadoColorScheme 里改，而 Miuix 自己的组件（Scaffold 容器、
+    // 卡片、顶栏、标签、下拉）读的是 ThemeController 生成的 miuix Colors，
+    // 于是页面壳仍是原来的深灰，纯黑开关看起来没反应。
+    val pureBlack = themeSettings.isPureBlack && darkTheme
+    val miuixDarkColors = remember(pureBlack) {
+        val base = miuixDarkColorScheme()
+        if (!pureBlack) base else base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainer = Color(0xFF121212),
+            surfaceContainerHigh = Color(0xFF1C1C1C),
+            surfaceContainerHighest = Color(0xFF242424),
+        )
+    }
+
     val controller = remember(
         miuixColorSchemeMode,
         useMiuixMonet,
         keyColor,
         miuixPaletteStyle,
         miuixColorSpec,
-        darkTheme
+        darkTheme,
+        miuixDarkColors,
     ) {
         if (useMiuixMonet) {
+            // Monet 模式下颜色由 seed 推导，darkColors 会被 colorsFromSeed 覆盖，
+            // 纯黑在 Monet 下不生效（需要时请关闭 Miuix Monet）。
             ThemeController(
                 colorSchemeMode = miuixColorSchemeMode,
+                darkColors = miuixDarkColors,
                 keyColor = keyColor,
                 paletteStyle = miuixPaletteStyle,
                 colorSpec = miuixColorSpec,
@@ -151,6 +175,7 @@ fun MiuixThemeWrapper(
         } else {
             ThemeController(
                 colorSchemeMode = miuixColorSchemeMode,
+                darkColors = miuixDarkColors,
                 isDark = darkTheme
             )
         }
@@ -191,11 +216,6 @@ fun MiuixThemeWrapper(
             } else {
                 miuixColorScheme.onSurface
             }
-            // 「纯黑深色模式」在 Miuix 上原本完全不生效：
-            // ThemeEngine.applyAmoledIfNeeded 只改 Material 的 ColorScheme，
-            // 而 Miuix 这一层是从 ThemeController 的 miuixColorScheme 重新映射的，
-            // 等于把纯黑覆盖整个绕过去了。这里在映射时补一次。
-            val pureBlack = themeSettings.isPureBlack && darkTheme
 
             LegadoColorScheme(
                 primary = miuixColorScheme.primary,
@@ -295,6 +315,51 @@ fun MiuixThemeWrapper(
             remember { AppGlassOverlayState() }
         } else null
 
+        // Miuix 分支此前**从不提供 MaterialTheme**。
+        // 全 App 有大量组件读 MaterialTheme.colorScheme.*（顶栏、阅读页菜单标题栏、
+        // 3D 书壳的 paper/ink/line 等）；在 Miuix 引擎下它们会静默回落到 Material3
+        // 默认的浅色方案（#FFFBFE 一类近纯白），
+        // 于是深色主题下顶栏是一条白带、阅读页标题栏上方出现一大块纯白。
+        // 这里用同一份映射结果补一个 MaterialTheme，让这些读取点拿到正确深浅色。
+        val materialScheme = remember(mappedColorScheme, darkTheme) {
+            val base = if (darkTheme) darkMiuixMaterialScheme() else lightMiuixMaterialScheme()
+            base.copy(
+                primary = mappedColorScheme.primary,
+                onPrimary = mappedColorScheme.onPrimary,
+                primaryContainer = mappedColorScheme.primaryContainer,
+                onPrimaryContainer = mappedColorScheme.onPrimaryContainer,
+                secondary = mappedColorScheme.secondary,
+                onSecondary = mappedColorScheme.onSecondary,
+                secondaryContainer = mappedColorScheme.secondaryContainer,
+                onSecondaryContainer = mappedColorScheme.onSecondaryContainer,
+                tertiary = mappedColorScheme.tertiary,
+                onTertiary = mappedColorScheme.onTertiary,
+                background = mappedColorScheme.background,
+                onBackground = mappedColorScheme.onBackground,
+                surface = mappedColorScheme.surface,
+                onSurface = mappedColorScheme.onSurface,
+                surfaceVariant = mappedColorScheme.surfaceVariant,
+                onSurfaceVariant = mappedColorScheme.onSurfaceVariant,
+                surfaceTint = mappedColorScheme.surfaceTint,
+                inverseSurface = mappedColorScheme.inverseSurface,
+                inverseOnSurface = mappedColorScheme.inverseOnSurface,
+                error = mappedColorScheme.error,
+                onError = mappedColorScheme.onError,
+                errorContainer = mappedColorScheme.errorContainer,
+                onErrorContainer = mappedColorScheme.onErrorContainer,
+                outline = mappedColorScheme.outline,
+                outlineVariant = mappedColorScheme.outlineVariant,
+                scrim = mappedColorScheme.scrim,
+                surfaceBright = mappedColorScheme.surfaceBright,
+                surfaceDim = mappedColorScheme.surfaceDim,
+                surfaceContainer = mappedColorScheme.surfaceContainer,
+                surfaceContainerHigh = mappedColorScheme.surfaceContainerHigh,
+                surfaceContainerHighest = mappedColorScheme.surfaceContainerHighest,
+                surfaceContainerLow = mappedColorScheme.surfaceContainerLow,
+                surfaceContainerLowest = mappedColorScheme.surfaceContainerLowest,
+            )
+        }
+        MaterialTheme(colorScheme = materialScheme) {
         CompositionLocalProvider(
             LocalLegadoTypography provides legadoTypography,
             LocalLegadoColorScheme provides mappedColorScheme,
@@ -319,6 +384,7 @@ fun MiuixThemeWrapper(
             } else {
                 content()
             }
+        }
         }
     }
 }

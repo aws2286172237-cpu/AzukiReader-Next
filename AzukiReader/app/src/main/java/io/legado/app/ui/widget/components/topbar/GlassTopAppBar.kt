@@ -34,7 +34,10 @@ fun GlassTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    if (io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme.appTheme == "wenku8") {
+    // 同上：HyperOS 4 组件开启时让 Miuix 顶栏优先，否则档案风会把引擎分支整段吃掉。
+    if (io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme.appTheme == "wenku8" &&
+        !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()
+    ) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(title, modifier, navigationIcon = navigationIcon, actions = actions)
         return
     }

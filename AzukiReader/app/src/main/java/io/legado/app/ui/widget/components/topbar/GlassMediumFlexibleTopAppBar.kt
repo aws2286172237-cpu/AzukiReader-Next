@@ -60,7 +60,14 @@ fun GlassMediumFlexibleTopAppBar(
     archiveCode: String? = null,
 ) {
 
-    if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8") {
+    // 「档案风格」的顶栏只在 Miuix 没有接管时才用。
+    // 原来的判断只比 appTheme == "wenku8"、完全不看引擎，而 appTheme 默认就是 wenku8，
+    // 于是「Miuix 引擎 + 暖纸配色」这个合法组合下，顶栏永远走 Wenku8TopBar、
+    // 根本进不到下面的 Miuix 玻璃分支 —— 「HyperOS 4 风格组件」开关怎么点都没反应。
+    // 打开该开关时让 Miuix 优先拥有自己的顶栏（含玻璃背板与 overflow 下拉）。
+    if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8" &&
+        !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()
+    ) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(
             title, modifier, subtitle, navigationIcon, actions, bottomContent, archiveCode,
         )
