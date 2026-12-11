@@ -4042,4 +4042,6 @@
     <string name="reading_data_export_failed">导出失败：请检查目标文件的写入权限或剩余空间</string>
     <string name="flat_ui">Flat UI</string>
     <string name="flat_ui_summary">Disable blur, shadows, and floating dock for a clean flat layout</string>
+    <string name="global_glass_blur">Global Transparent Glass Blur</string>
+    <string name="global_glass_blur_summary">Apply unified frosted glass blur to popups, dropdown menus, and bottom sheets; pure neutral white on White theme and softly tinted with colored themes</string>
 </resources>

@@ -21,10 +21,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
+import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.theme.responsiveHazeEffect
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.text.AppText
@@ -49,18 +54,24 @@ fun UnifiedTabTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val flatUi = LocalFlatUiEnabled.current
+    val globalGlassActive = isGlobalGlassBlurActive()
     val bgColor = LegadoTheme.colorScheme.background
     val containerColor = when {
         flatUi -> bgColor
+        isScrolled && globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = 0.78f)
         isScrolled -> bgColor.copy(alpha = 0.78f)
         else -> bgColor
     }
-    val glassModifier = if (!flatUi && isScrolled && hazeState != null) {
-        Modifier
+    val globalHazeStyle = if (globalGlassActive) rememberGlobalGlassHazeStyle() else null
+    val glassModifier = when {
+        flatUi -> Modifier.background(bgColor)
+        isScrolled && globalGlassActive && hazeState != null && globalHazeStyle != null -> Modifier
+            .hazeBlur(input = HazeInput.Sources(hazeState), style = globalHazeStyle)
+            .background(containerColor.copy(alpha = 0.35f))
+        isScrolled && hazeState != null -> Modifier
             .responsiveHazeEffect(state = hazeState)
             .background(containerColor)
-    } else {
-        Modifier.background(containerColor)
+        else -> Modifier.background(containerColor)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {

@@ -175,6 +175,7 @@
         <item>自定义</item>
         <item>透明</item>
         <item>@string/wenku8_warm_paper</item>
+        <item>纯白</item>
     </string-array>
 
     <string-array name="tabletInterface">

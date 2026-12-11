@@ -299,6 +299,22 @@ fun ThemeConfigScreen(
                             }
                         )
                     }
+                    SearchableSetting("theme.global_glass_blur") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.global_glass_blur),
+                            description = stringResource(R.string.global_glass_blur_summary),
+                            checked = theme.globalGlassBlurEnabled && !theme.flatUiEnabled,
+                            onCheckedChange = { enabled ->
+                                updateTheme {
+                                    it.copy(
+                                        globalGlassBlurEnabled = enabled,
+                                        flatUiEnabled = if (enabled) false else it.flatUiEnabled,
+                                        enableBlur = if (enabled) true else it.enableBlur,
+                                    )
+                                }
+                            }
+                        )
+                    }
                     SearchableSetting("theme.font_setting") {
                         ClickableSettingItem(
                             title = stringResource(R.string.font_setting),

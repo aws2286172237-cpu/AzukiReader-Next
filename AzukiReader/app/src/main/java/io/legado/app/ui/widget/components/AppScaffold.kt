@@ -110,11 +110,16 @@ fun AppScaffold(
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
     val composeEngine = LegadoTheme.composeEngine
     val hasBars = topBar != null || bottomBar != null
-    val hazeState = if (!flatUi && composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) {
+    val globalGlassBlur = !flatUi && themeSettings.globalGlassBlurEnabled
+    val hazeState = if (
+        !flatUi &&
+        !disableContentSampling &&
+        ((composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) || globalGlassBlur)
+    ) {
         remember { HazeState() }
     } else null
     val effectsPolicy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
-    val nativeSamplingSupported = !flatUi && !disableContentSampling && (effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
+    val nativeSamplingSupported = !flatUi && !disableContentSampling && (effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur || globalGlassBlur) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val liquidGlassEnabled = !flatUi && composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"
     val backdropBaseColor = LegadoTheme.colorScheme.background
@@ -127,8 +132,8 @@ fun AppScaffold(
     val density = LocalDensity.current
     val miuixEngine = composeEngine == ComposeEngine.Miuix
     val miuixSurfaceColor = MiuixTheme.colorScheme.surface
-    val miuixBarBlur = miuixEngine && nativeSamplingSupported && hasBars && themeSettings.enableBlur
-    val miuixGlassMenus = !flatUi && miuixEngine && themeSettings.useHyperOs4Components &&
+    val miuixBarBlur = miuixEngine && nativeSamplingSupported && hasBars && (themeSettings.enableBlur || globalGlassBlur)
+    val miuixGlassMenus = !flatUi && miuixEngine && (themeSettings.useHyperOs4Components || globalGlassBlur) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val miuixBackdrop = if (nativeSamplingSupported && (miuixBarBlur || miuixGlassMenus)) {
         rememberMiuixLayerBackdrop {

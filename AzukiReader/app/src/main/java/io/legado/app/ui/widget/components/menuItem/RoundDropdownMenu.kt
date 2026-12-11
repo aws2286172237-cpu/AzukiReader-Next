@@ -62,7 +62,10 @@ import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppContentColor
 import io.legado.app.ui.theme.ProvideAppDensity
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberOpaqueColorScheme
+import io.legado.app.ui.theme.resolveGlobalGlassBorder
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.mochi.AppMochiPopover
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
@@ -100,14 +103,19 @@ fun RoundDropdownMenu(
     glassAnchor: GlassMenuAnchor? = null,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit
 ) {
-    val popupContainerColor = LegadoTheme.colorScheme.surfaceContainer
     val engine = LegadoTheme.composeEngine
     val flatUi = LocalFlatUiEnabled.current
+    val globalGlassActive = isGlobalGlassBlurActive()
+    val popupContainerColor = if (globalGlassActive) {
+        resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+    } else {
+        LegadoTheme.colorScheme.surfaceContainer
+    }
     val glassOverlay = LocalAppGlassOverlay.current
 
     if (!flatUi && engine == ComposeEngine.Miuix && glassOverlay != null && LocalHasMiuixPopupHost.current &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        LocalAppUiConfiguration.current.theme.useHyperOs4Components
+        (LocalAppUiConfiguration.current.theme.useHyperOs4Components || globalGlassActive)
     ) {
         val key = remember { Any() }
         val backdrop = LocalMiuixBarBackdrop.current
@@ -195,19 +203,23 @@ fun RoundDropdownMenu(
         }
         else -> {
             val colorScheme = rememberOpaqueColorScheme()
-            val popupContainerColor = if (engine == ComposeEngine.Coui) {
-                CouiMenuDefaults.style().colors.container
-            } else LegadoTheme.colorScheme.surfaceContainerLow
+            val resolvedContainerColor = when {
+                flatUi -> LegadoTheme.colorScheme.surface
+                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+                engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
+                else -> LegadoTheme.colorScheme.surfaceContainerLow
+            }
+            val glassBorder = if (globalGlassActive) resolveGlobalGlassBorder() else null
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = shape,
-                tonalElevation = if (flatUi) 0.dp else 3.dp,
-                shadowElevation = if (flatUi) 0.dp else shadowElevation,
-                border = null,
-                containerColor = if (flatUi) LegadoTheme.colorScheme.surface else popupContainerColor
+                tonalElevation = if (flatUi || globalGlassActive) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else if (globalGlassActive) 8.dp else shadowElevation,
+                border = glassBorder,
+                containerColor = resolvedContainerColor,
             ) {
                 ProvideAppDensity {
                     MaterialExpressiveTheme(
@@ -287,20 +299,25 @@ fun RoundDropdownMenuLazy(
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
             val flatUi = LocalFlatUiEnabled.current
+            val globalGlassActive = isGlobalGlassBlurActive()
             val colorScheme = rememberOpaqueColorScheme()
-            val popupContainerColor = if (LegadoTheme.composeEngine == ComposeEngine.Coui) {
-                CouiMenuDefaults.style().colors.container
-            } else LegadoTheme.colorScheme.surfaceContainerLow
+            val resolvedContainerColor = when {
+                flatUi -> LegadoTheme.colorScheme.surface
+                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+                LegadoTheme.composeEngine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
+                else -> LegadoTheme.colorScheme.surfaceContainerLow
+            }
+            val glassBorder = if (globalGlassActive) resolveGlobalGlassBorder() else null
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = shape,
-                tonalElevation = if (flatUi) 0.dp else 3.dp,
-                shadowElevation = if (flatUi) 0.dp else shadowElevation,
-                border = null,
-                containerColor = if (flatUi) LegadoTheme.colorScheme.surface else popupContainerColor
+                tonalElevation = if (flatUi || globalGlassActive) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else if (globalGlassActive) 8.dp else shadowElevation,
+                border = glassBorder,
+                containerColor = resolvedContainerColor,
             ) {
                 ProvideAppDensity {
                     MaterialExpressiveTheme(

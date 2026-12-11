@@ -280,14 +280,14 @@ private fun ExploreCoverBox(
 }
 
 // ============================================================================
-// 视图 1：拼接封面墙（Bento / 马赛克无缝拼接）
-// 单一 LazyColumn 渲染固定高度马赛克行，绝不嵌套无限高度 Grid。
+// 视图 1：全宽满屏大+小竖版书封混拼（Bento 竖版瀑布书墙）
+// 全部保持纯正竖版书封比例（无正方形、无横扁图），2.5dp 细缝隙满屏铺开。
 // ============================================================================
 
 private sealed interface BentoBlock {
     val key: String
 
-    /** 2x2 左大块 + 右侧上下两个 1x1 */
+    /** 左 2×2 大竖版主封面 + 右列上下 2 个 1×1 小竖版封面（大、小块均为竖版书封比例） */
     data class LeftHero(
         val blockIndex: Int,
         val hero: Pair<Int, ExploreBookItemUi>,
@@ -297,18 +297,7 @@ private sealed interface BentoBlock {
         override val key: String = "bento_lh_${blockIndex}_${hero.first}_${hero.second.book.bookUrl}"
     }
 
-    /** 1x2 左竖长块 + 右侧上 2x1 宽块 & 下并排两个 1x1 */
-    data class TallAndWide(
-        val blockIndex: Int,
-        val leftTall: Pair<Int, ExploreBookItemUi>,
-        val topWide: Pair<Int, ExploreBookItemUi>?,
-        val bottomLeft: Pair<Int, ExploreBookItemUi>?,
-        val bottomRight: Pair<Int, ExploreBookItemUi>?,
-    ) : BentoBlock {
-        override val key: String = "bento_tw_${blockIndex}_${leftTall.first}_${leftTall.second.book.bookUrl}"
-    }
-
-    /** 左侧上下两个 1x1 + 右 2x2 大块 */
+    /** 左列上下 2 个 1×1 小竖版封面 + 右 2×2 大竖版主封面 */
     data class RightHero(
         val blockIndex: Int,
         val topLeft: Pair<Int, ExploreBookItemUi>,
@@ -318,7 +307,16 @@ private sealed interface BentoBlock {
         override val key: String = "bento_rh_${blockIndex}_${topLeft.first}_${topLeft.second.book.bookUrl}"
     }
 
-    /** 末尾补齐行（1~3 本） */
+    /** 三本等宽中号竖版书封并排（保持全竖版节奏变化） */
+    data class ThreeUpRow(
+        val blockIndex: Int,
+        val items: List<Pair<Int, ExploreBookItemUi>>,
+    ) : BentoBlock {
+        override val key: String =
+            "bento_3u_${blockIndex}_${items.firstOrNull()?.first ?: 0}_${items.firstOrNull()?.second?.book?.bookUrl.orEmpty()}"
+    }
+
+    /** 末尾补齐行（1~2 本竖版书封） */
     data class TailRow(
         val blockIndex: Int,
         val items: List<Pair<Int, ExploreBookItemUi>>,
@@ -347,15 +345,12 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
                 i += 3
                 pattern++
             }
-            pattern % 3 == 1 && remain >= 4 -> {
-                result += BentoBlock.TallAndWide(
+            pattern % 3 == 1 && remain >= 3 -> {
+                result += BentoBlock.ThreeUpRow(
                     blockIndex = blockIndex++,
-                    leftTall = i to books[i],
-                    topWide = (i + 1) to books[i + 1],
-                    bottomLeft = (i + 2) to books[i + 2],
-                    bottomRight = (i + 3) to books[i + 3],
+                    items = listOf(i to books[i], (i + 1) to books[i + 1], (i + 2) to books[i + 2]),
                 )
-                i += 4
+                i += 3
                 pattern++
             }
             pattern % 3 == 2 && remain >= 3 -> {
@@ -409,22 +404,26 @@ fun ExploreBentoWallView(
         if (shouldLoadMore && canLoadMore) onLoadMore()
     }
 
-    val gap = 2.dp
+    val gap = 2.5.dp
+    val sideMargin = 2.5.dp
     val tileRadius = 4.dp
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val safeWidth = maxWidth.coerceAtLeast(180.dp)
-        val unitHeight = ((safeWidth - 4.dp - gap * 2) / 3f).coerceIn(92.dp, 168.dp)
-        val doubleHeight = unitHeight * 2 + gap
+        val safeWidth = (maxWidth - sideMargin * 2).coerceAtLeast(180.dp)
+        // 1 份小列宽 w1，严格按 0.69 竖版书封比例推导高 h1；
+        // 2 份大块宽 2*w1 + gap、高 2*h1 + gap，同样精确保持 0.69 竖版书封比例（绝无正方形/横扁图）！
+        val smallColWidth = (safeWidth - gap * 2) / 3f
+        val smallPortraitHeight = (smallColWidth / 0.69f).coerceIn(136.dp, 260.dp)
+        val doublePortraitHeight = smallPortraitHeight * 2 + gap
 
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = topPadding + 4.dp,
+                top = topPadding + 2.dp,
                 bottom = bottomPadding,
-                start = 2.dp,
-                end = 2.dp,
+                start = sideMargin,
+                end = sideMargin,
             ),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -437,7 +436,7 @@ fun ExploreBentoWallView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(doubleHeight),
+                                .height(doublePortraitHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             BentoTile(
@@ -490,80 +489,26 @@ fun ExploreBentoWallView(
                         }
                     }
 
-                    is BentoBlock.TallAndWide -> {
+                    is BentoBlock.ThreeUpRow -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(doubleHeight),
+                                .height(smallPortraitHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
-                            BentoTile(
-                                entry = block.leftTall,
-                                radius = tileRadius,
-                                isInteractive = isInteractive,
-                                onBookClick = onBookClick,
-                                onBookLongClick = onBookLongClick,
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .weight(2f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(gap),
-                            ) {
-                                block.topWide?.let { entry ->
-                                    BentoTile(
-                                        entry = entry,
-                                        radius = tileRadius,
-                                        isInteractive = isInteractive,
-                                        onBookClick = onBookClick,
-                                        onBookLongClick = onBookLongClick,
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f),
-                                    )
-                                }
-                                Row(
+                            block.items.forEach { entry ->
+                                BentoTile(
+                                    entry = entry,
+                                    radius = tileRadius,
+                                    isInteractive = isInteractive,
+                                    onBookClick = onBookClick,
+                                    onBookLongClick = onBookLongClick,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(gap),
-                                ) {
-                                    block.bottomLeft?.let { entry ->
-                                        BentoTile(
-                                            entry = entry,
-                                            radius = tileRadius,
-                                            isInteractive = isInteractive,
-                                            onBookClick = onBookClick,
-                                            onBookLongClick = onBookLongClick,
-                                            sharedTransitionScope = sharedTransitionScope,
-                                            animatedVisibilityScope = animatedVisibilityScope,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight(),
-                                        )
-                                    }
-                                    block.bottomRight?.let { entry ->
-                                        BentoTile(
-                                            entry = entry,
-                                            radius = tileRadius,
-                                            isInteractive = isInteractive,
-                                            onBookClick = onBookClick,
-                                            onBookLongClick = onBookLongClick,
-                                            sharedTransitionScope = sharedTransitionScope,
-                                            animatedVisibilityScope = animatedVisibilityScope,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight(),
-                                        )
-                                    }
-                                }
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
                             }
                         }
                     }
@@ -572,7 +517,7 @@ fun ExploreBentoWallView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(doubleHeight),
+                                .height(doublePortraitHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             Column(
@@ -629,7 +574,7 @@ fun ExploreBentoWallView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(unitHeight * 1.25f),
+                                .height(smallPortraitHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
                             block.items.forEach { entry ->
@@ -645,6 +590,9 @@ fun ExploreBentoWallView(
                                         .weight(1f)
                                         .fillMaxHeight(),
                                 )
+                            }
+                            repeat((3 - block.items.size).coerceAtLeast(0)) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -728,7 +676,9 @@ fun ExploreFocusCarouselView(
     }
 
     val safeCount = books.size
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { safeCount })
+    // 默认选中第 3 本（index = 2），打开即为「中间放大 + 左右各对称露 2 本」的完整 5 本对称扇形
+    val defaultCenterPage = if (safeCount >= 3) 2 else 0
+    val pagerState = rememberPagerState(initialPage = defaultCenterPage, pageCount = { safeCount })
     val maxValidIndex = (safeCount - 1).coerceAtLeast(0)
     val focusedIndex = pagerState.currentPage.coerceIn(0, maxValidIndex)
     val focusedItem = books.getOrNull(focusedIndex) ?: return
@@ -761,7 +711,7 @@ fun ExploreFocusCarouselView(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = topPadding + 14.dp,
+            top = topPadding + 4.dp,
             bottom = bottomPadding,
         ),
     ) {
@@ -1071,14 +1021,16 @@ fun ExploreWaterfallView(
             val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:waterfall:$index")
             val kinds = remember(book.kind) { parseBookKinds(book, maxCount = 2) }
             val intro = remember(book.intro) { formatCleanIntro(book) }
+            // 明显拉开左右两列错位高度差：偶数列修长竖封 vs 奇数列偏紧凑比例 + 右列首张错落起始偏移
             val aspectRatio = remember(index) {
                 when (index % 4) {
-                    0 -> 0.67f
-                    1 -> 0.80f
-                    2 -> 0.74f
-                    else -> 0.69f
+                    0 -> 0.60f
+                    1 -> 0.88f
+                    2 -> 0.85f
+                    else -> 0.62f
                 }
             }
+            val rightStartStaggerTop = if (index == 1) 18.dp else 0.dp
             val cardShape = RoundedCornerShape(14.dp)
             val cardBg = if (flatUi) {
                 Color.Transparent
@@ -1089,6 +1041,7 @@ fun ExploreWaterfallView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(top = rightStartStaggerTop)
                     .clip(cardShape)
                     .background(cardBg)
                     .combinedClickable(
@@ -1381,13 +1334,13 @@ fun ExplorePosterGridView(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = topPadding + 10.dp,
+            top = topPadding + 6.dp,
             bottom = bottomPadding,
-            start = 12.dp,
-            end = 12.dp,
+            start = 8.dp,
+            end = 8.dp,
         ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         gridItemsIndexed(
             items = books,
@@ -1408,7 +1361,7 @@ fun ExplorePosterGridView(
                     book = book,
                     shelfState = item.shelfState,
                     cornerRadius = 10.dp,
-                    shadowElevation = if (flatUi) 0.dp else 3.dp,
+                    shadowElevation = if (flatUi) 0.dp else 4.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(2f / 3f),
@@ -1416,10 +1369,10 @@ fun ExplorePosterGridView(
                     animatedVisibilityScope = animatedVisibilityScope,
                     sharedCoverKey = sharedKey,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 AppText(
                     text = book.name,
-                    style = LegadoTheme.typography.bodySmall,
+                    style = LegadoTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     fontWeight = FontWeight.Medium,
                     color = LegadoTheme.colorScheme.onSurface,
                     maxLines = 1,

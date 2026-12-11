@@ -267,6 +267,8 @@ object PreferKey {
      * 轻量效果管折射/纸片动画/立体书架；扁平化管毛玻璃、阴影与悬浮底栏。
      */
     const val flatUiEnabled = "flatUiEnabled"
+    /** 全局透明玻璃模糊：将通透毛玻璃效果统一应用到全 App 浮层、下拉菜单与底部面板。 */
+    const val globalGlassBlur = "globalGlassBlur"
     const val enableProgressiveBlur = "enableProgressiveBlur"
     const val topBarBlurRadius = "topBarBlurRadius"
     const val bottomBarBlurRadius = "bottomBarBlurRadius"

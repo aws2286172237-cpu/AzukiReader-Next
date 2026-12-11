@@ -28,6 +28,8 @@ object ThemeResolver {
 
     /** 离开档案风格时回落的配色（动态取色），保证引擎一换立刻有完整配色。 */
     internal const val APP_THEME_DYNAMIC = "0"
+    /** 纯净「白色」主题色标识。 */
+    internal const val APP_THEME_PURE_WHITE = "14"
     private const val MATERIAL_VERSION_EXPRESSIVE = "material3Expressive"
 
     private val appThemeModes = mapOf(
@@ -46,6 +48,7 @@ object ThemeResolver {
         "11" to AppThemeMode.Mujika,
         "12" to AppThemeMode.Custom,
         "13" to AppThemeMode.Transparent,
+        "14" to AppThemeMode.PureWhite,
     )
 
     private val materialPaletteStyles = mapOf(

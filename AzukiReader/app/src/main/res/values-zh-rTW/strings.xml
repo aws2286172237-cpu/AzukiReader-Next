@@ -3127,4 +3127,6 @@
     <string name="paragraph_comment_height_percent">%1$d%%</string>
     <string name="flat_ui">扁平化介面</string>
     <string name="flat_ui_summary">關閉毛玻璃、立體陰影與懸浮底欄，使用純色貼底版面</string>
+    <string name="global_glass_blur">全局透明玻璃模糊</string>
+    <string name="global_glass_blur_summary">復用通透玻璃模糊統一套用於全 App 下拉選單、底部面板與浮層；純白主題純淨無偏色，彩色主題柔和融色</string>
 </resources>

@@ -57,6 +57,11 @@ object SettingsSearchCatalog {
             groupIndex = 0, groupTitleRes = R.string.theme,
             descriptionRes = R.string.flat_ui_summary,
         ),
+        SettingsSearchItem(
+            "theme.global_glass_blur", SettingsSearchPage.Theme, R.string.global_glass_blur,
+            groupIndex = 0, groupTitleRes = R.string.theme,
+            descriptionRes = R.string.global_glass_blur_summary,
+        ),
         SettingsSearchItem("theme.font_setting", SettingsSearchPage.Theme, R.string.font_setting, groupIndex = 0),
         SettingsSearchItem("theme.custom_theme_colors", SettingsSearchPage.Theme, R.string.custom_theme_colors, groupIndex = 0, parentId = "theme.theme"),
         SettingsSearchItem("theme.compose_engine", SettingsSearchPage.Theme, R.string.compose_engine, groupIndex = 0),

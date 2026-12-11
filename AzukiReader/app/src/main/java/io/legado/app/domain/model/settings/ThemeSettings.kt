@@ -44,6 +44,8 @@ data class ThemeSettings(
     val enableBlur: Boolean = false,
     /** 扁平化界面：关毛玻璃、阴影与悬浮底栏，改纯色贴底布局。与 [wenku8ReducedEffects] 互不干扰。 */
     val flatUiEnabled: Boolean = false,
+    /** 全局透明玻璃模糊：统一应用于下拉菜单、底部弹窗与全局浮层，白色主题纯净无偏色、彩色主题柔和融色。 */
+    val globalGlassBlurEnabled: Boolean = false,
     val enableProgressiveBlur: Boolean = false,
     val topBarBlurRadius: Int = 24,
     val bottomBarBlurRadius: Int = 8,

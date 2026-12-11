@@ -4029,4 +4029,6 @@
     <string name="hyper_os4_components_summary">在 Miuix 主题下使用新的玻璃顶栏、标签页与下拉菜单。</string>
     <string name="flat_ui">扁平化界面</string>
     <string name="flat_ui_summary">关闭毛玻璃、立体阴影与悬浮底栏，使用纯色贴底布局</string>
+    <string name="global_glass_blur">全局透明玻璃模糊</string>
+    <string name="global_glass_blur_summary">复用通透玻璃模糊统一应用于全 App 下拉菜单、底部面板与浮层；纯白主题纯净无偏色，彩色主题柔和融色</string>
 </resources>

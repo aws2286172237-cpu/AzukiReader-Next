@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -235,9 +236,9 @@ fun RssScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     val ruleSubscriptionLabel = stringResource(R.string.rule_subscription)
                     val favoriteLabel = stringResource(R.string.favorite)
-                    val quickEntryBg = if (flatUi) {
-                        LegadoTheme.colorScheme.onSurface.copy(alpha = 0.045f)
-                    } else null
+                    // 修正扁平化正反逻辑：flatUi == true 时隐藏圆角浮卡直接融入底色；
+                    // flatUi == false 时恢复正常圆角卡片容器。
+                    val quickEntryBg = if (flatUi) Color.Transparent else null
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)

@@ -643,13 +643,8 @@ fun BookshelfScreen(
         currentVisibleGroup != null -> (uiState.visibleGroupBooks[currentVisibleGroup.groupId]?.isNotEmpty() == true)
         else -> false
     }
-    // 默认 3D 书架列表态：彻底去掉顶部占整行高度的独立顶栏，顶部留出宽敞通透的纯色呼吸空间，
-    // 将分组切换（全部 ▾）、搜索（🔍）、视图切换/更多（⋮）整合进下方「书目 ⌃」标题行右侧。
-    val hideStandaloneTopBar = !isEditMode &&
-        !uiState.isSearch &&
-        currentLayoutMode == 0 &&
-        !(bookGroupStyle == 2 && isShowingFolderRoot) &&
-        currentPageHasBooks
+    // 恢复单行融入底色的极简搜索顶栏（左菜单/分组 ☰ + 中轻盈圆角搜索框 + 右四宫格切换 ⊞ & 更多）
+    val hideStandaloneTopBar = false
 
     val toggleLayoutModeAction: () -> Unit = {
         val nextMode = if (currentLayoutMode == 0) 1 else 0
@@ -2109,16 +2104,10 @@ fun BookshelfPage(
             }
         }
         if (discoveryLayout && !isGridMode && !canReorderBooks) {
-            // 统一单 LazyColumn 容器：顶部宽敞通透大留白 + 满宽 3D 书架（右侧最后一本完整不被截断）
-            // + 宽敞呼吸空隙 + 「书目 ⌃」整合工具条 + 下方清爽书籍列表，整页丝滑上下滚动到底。
+            // 统一单 LazyColumn 容器：极简搜索顶栏下方留出宽敞对称的上下呼吸留白（42dp 上 + 42dp 下），
+            // 满宽 3D 书架独立居中悬浮（右侧最后一本完整不被截断），下方自然衔接「书目 ⌃」与书籍列表。
             val showShelf = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
-            val density = LocalDensity.current
-            val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-            val listTopPadding = if (hideTopBar) {
-                statusBarTopDp + if (showShelf) 44.dp else 14.dp
-            } else {
-                paddingValues.calculateTopPadding() + 8.dp
-            }
+            val listTopPadding = paddingValues.calculateTopPadding() + if (showShelf) 42.dp else 10.dp
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -2161,8 +2150,8 @@ fun BookshelfPage(
                                 focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
                             ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
                         }
-                        // 3D 书架信息与下方「书目」区之间保留宽敞呼吸间隔，绝不黏连
-                        Spacer(Modifier.height(34.dp))
+                        // 与上方 42dp 对称的宽敞下留白，首屏干净通透、下方列表自然承接
+                        Spacer(Modifier.height(42.dp))
                     }
                 }
                 item(key = "shelf-catalogue-heading") {

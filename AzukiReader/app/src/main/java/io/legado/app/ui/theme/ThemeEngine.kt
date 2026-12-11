@@ -16,6 +16,7 @@ import io.legado.app.ui.theme.colorScheme.KoharuColorScheme
 import io.legado.app.ui.theme.colorScheme.LemonColorScheme
 import io.legado.app.ui.theme.colorScheme.MujikaColorScheme
 import io.legado.app.ui.theme.colorScheme.PhoebeColorScheme
+import io.legado.app.ui.theme.colorScheme.PureWhiteColorScheme
 import io.legado.app.ui.theme.colorScheme.SoraColorScheme
 import io.legado.app.ui.theme.colorScheme.TransparentColorScheme
 import io.legado.app.ui.theme.colorScheme.WHColorScheme
@@ -37,6 +38,7 @@ object ThemeEngine {
         AppThemeMode.Phoebe to PhoebeColorScheme,
         AppThemeMode.Mujika to MujikaColorScheme,
         AppThemeMode.Transparent to TransparentColorScheme,
+        AppThemeMode.PureWhite to PureWhiteColorScheme,
     )
 
     fun getColorScheme(
