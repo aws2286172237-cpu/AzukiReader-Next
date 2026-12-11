@@ -79,14 +79,20 @@ fun AppNavigationBar(
     } else {
         Modifier
     }
+    // 颜色必须在 @Composable 上下文里取：LegadoTheme.colorScheme 是 @Composable 属性，
+    // 不能出现在 drawBehind 的绘制 lambda 里（那里只有 DrawScope）。
+    val flatDividerColor = if (flatUi) {
+        LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f)
+    } else {
+        Color.Transparent
+    }
     val flatDividerModifier = if (flatUi) {
         Modifier.drawBehind {
-            val stroke = 0.5.dp.toPx()
             drawLine(
-                color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f),
+                color = flatDividerColor,
                 start = Offset(0f, 0f),
                 end = Offset(size.width, 0f),
-                strokeWidth = stroke,
+                strokeWidth = 0.5.dp.toPx(),
             )
         }
     } else {
