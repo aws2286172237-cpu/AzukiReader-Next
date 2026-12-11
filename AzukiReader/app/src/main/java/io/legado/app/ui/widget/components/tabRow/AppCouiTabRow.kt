@@ -57,10 +57,11 @@ internal fun AppCouiTabRow(
     if (titles.isEmpty()) return
     val selectedIndex = selectedTabIndex.coerceIn(titles.indices)
     val isDark = LegadoTheme.isDark
-    val slotColor = if (isDark) {
-        LegadoTheme.colorScheme.surfaceContainer
-    } else {
-        Color(0xFFECEEF0)
+    val flatUi = LocalFlatUiEnabled.current
+    val slotColor = when {
+        flatUi -> Color.Transparent
+        isDark -> LegadoTheme.colorScheme.surfaceContainer
+        else -> Color(0xFFECEEF0)
     }
 
     // 外层留上下呼吸间距，内层浅灰胶囊槽紧凑包裹所有分段标签
@@ -145,7 +146,7 @@ private fun AppCouiSegmentedTab(
     val flatUi = LocalFlatUiEnabled.current
     val pillColor by animateColorAsState(
         targetValue = when {
-            !selected -> Color.Transparent
+            flatUi || !selected -> Color.Transparent
             isDark -> Color(0xFF323236)
             else -> Color.White
         },
@@ -169,12 +170,6 @@ private fun AppCouiSegmentedTab(
             clip = false,
             ambientColor = shadowColor,
             spotColor = shadowColor,
-        )
-    } else if (selected && flatUi) {
-        Modifier.border(
-            width = 0.5.dp,
-            color = LegadoTheme.colorScheme.outline,
-            shape = CircleShape,
         )
     } else {
         Modifier

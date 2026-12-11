@@ -14,16 +14,20 @@ import org.koin.compose.koinInject
 @Composable
 fun AppBackground(
     darkTheme: Boolean,
+    enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val themeSettings = LocalAppUiConfiguration.current.theme
-    val hasImageBg = themeSettings.hasBackgroundImage(darkTheme)
+    val flatUi = LocalFlatUiEnabled.current
+    val hasImageBg = enabled && themeSettings.hasBackgroundImage(darkTheme)
     val bgImagePath = if (darkTheme) {
         themeSettings.backgroundImageDark
     } else {
         themeSettings.backgroundImageLight
     }
-    val blur = if (darkTheme) {
+    val blur = if (flatUi) {
+        0
+    } else if (darkTheme) {
         themeSettings.backgroundImageDarkBlurring
     } else {
         themeSettings.backgroundImageBlurring
@@ -38,7 +42,7 @@ fun AppBackground(
                 imageLoader = koinInject(),
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(blur.dp),
+                    .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier),
                 contentScale = ContentScale.Crop
             )
         }

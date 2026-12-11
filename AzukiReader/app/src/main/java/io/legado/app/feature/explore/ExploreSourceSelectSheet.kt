@@ -25,14 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ui.book.explore.ExploreLayoutPickerStrip
+import io.legado.app.ui.book.explore.ExploreLayoutStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.EmptyMessage
 import io.legado.app.ui.widget.components.SearchBar
-import io.legado.app.ui.widget.components.ValueStepper
-import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.card.SelectionItemCard
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
-import io.legado.app.ui.widget.components.settingItem.TinyClickableSettingItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,12 +39,10 @@ fun ExploreSourceSelectSheet(
     show: Boolean,
     sources: List<ExploreMainSourceItem>,
     selectedSourceUrl: String?,
-    layoutMode: Int?,
-    gridCount: Int,
+    layoutStyle: ExploreLayoutStyle,
     onDismissRequest: () -> Unit,
     onSelectSource: (ExploreMainSourceItem) -> Unit,
-    onToggleLayout: () -> Unit,
-    onSaveGridCount: (Int) -> Unit,
+    onSelectLayoutStyle: (ExploreLayoutStyle) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val filteredSources = remember(query, sources) {
@@ -61,46 +58,11 @@ fun ExploreSourceSelectSheet(
         onDismissRequest = onDismissRequest,
     ) {
         Column {
-            AnimatedVisibility (layoutMode != null) {
-                val isGridMode = layoutMode == 1
-                Row(
-                    Modifier.animateContentSize(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TinyClickableSettingItem(
-                        modifier = Modifier.weight(1f),
-                        title = stringResource(R.string.layout_mode),
-                        description = stringResource(
-                            if (isGridMode) R.string.layout_mode_grid else R.string.layout_mode_list
-                        ),
-                        imageVector = Icons.Default.GridView,
-                        color = LegadoTheme.colorScheme.onSheetContent,
-                        onClick = onToggleLayout,
-                    )
-                    AnimatedVisibility(
-                        isGridMode
-                    ) {
-                        NormalCard(
-                            modifier = Modifier.padding(bottom = 4.dp),
-                            cornerRadius = 32.dp,
-                            containerColor = LegadoTheme.colorScheme.onSheetContent,
-                        ) {
-                            ValueStepper(
-                                modifier = Modifier.padding(10.dp),
-                                value = gridCount.toFloat(),
-                                displayValue = gridCount.toFloat(),
-                                valueRange = 1f..10f,
-                                onValueChange = {
-                                    onSaveGridCount(it.toInt().coerceIn(1, 10))
-                                },
-                            )
-                        }
-                    }
-
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+            ExploreLayoutPickerStrip(
+                selectedStyle = layoutStyle,
+                onSelectStyle = onSelectLayoutStyle,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
             SearchBar(
                 query = query,
                 backgroundColor = LegadoTheme.colorScheme.onSheetContent,

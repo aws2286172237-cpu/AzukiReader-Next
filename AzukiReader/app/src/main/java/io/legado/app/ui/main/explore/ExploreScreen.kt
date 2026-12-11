@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -65,6 +66,7 @@ import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.util.rememberGuardedNavigation
@@ -374,11 +376,14 @@ fun ExploreSourceHeader(
     val loadingLabel = stringResource(R.string.loading)
     val moreMenuLabel = stringResource(R.string.more_menu)
 
+    val flatUi = LocalFlatUiEnabled.current
     val containerColor by animateColorAsState(
-        targetValue = if (isExpanded)
-            if (isMiuix) MiuixTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer
-        else
-            if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        targetValue = when {
+            flatUi && isExpanded -> LegadoTheme.colorScheme.primary.copy(alpha = 0.08f)
+            flatUi -> Color.Transparent
+            isExpanded -> if (isMiuix) MiuixTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer
+            else -> if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+        },
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "CardColor"
     )
@@ -392,100 +397,109 @@ fun ExploreSourceHeader(
         label = "CardColor"
     )
 
-    GlassCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        cornerRadius = 12.dp,
-        containerColor = containerColor,
-    ) {
-        ListItem(
+    androidx.compose.foundation.layout.Column(modifier = modifier.fillMaxWidth()) {
+        GlassCard(
             modifier = Modifier
-                .combinedClickable(
-                    role = Role.Button,
-                    onClickLabel = expandActionLabel,
-                    onLongClickLabel = moreMenuLabel,
-                    onClick = onClick,
-                    onLongClick = { showMenu = true }
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = item.bookSourceName
-                    role = Role.Button
-                    if (loadingKinds) {
-                        stateDescription = loadingLabel
-                    }
-                }
-                .fillMaxWidth(),
-            colors = ListItemDefaults.colors(
-                containerColor = Color.Transparent
-            ),
-            trailingContent = {
-                AnimatedContent(
-                    targetState = loadingKinds,
-                    label = "LoadingSwitch"
-                ) { loading ->
-                    if (loading) {
-                        AppContainedLoadingIndicator(
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .rotate(rotation)
-                                .size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                RoundDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                    PillHeaderDivider(title = item.bookSourceName)
-                    RoundDropdownMenuItem(
-                        leadingIcon = { MenuItemIcon(Icons.Default.VerticalAlignTop) },
-                        text = stringResource(R.string.to_top),
-                        onClick = { onTop(); showMenu = false }
-                    )
-                    RoundDropdownMenuItem(
-                        leadingIcon = { MenuItemIcon(Icons.Default.Edit) },
-                        text = stringResource(R.string.edit),
-                        onClick = { onEdit(); showMenu = false }
-                    )
-                    RoundDropdownMenuItem(
-                        leadingIcon = { MenuItemIcon(Icons.Default.Search) },
-                        text = stringResource(R.string.search),
-                        onClick = { onSearch(); showMenu = false }
-                    )
-                    if (item.hasLoginUrl) {
-                        RoundDropdownMenuItem(
-                            leadingIcon = { MenuItemIcon(Icons.AutoMirrored.Filled.Login) },
-                            text = stringResource(R.string.login),
-                            onClick = { onLogin(); showMenu = false }
-                        )
-                    }
-                    RoundDropdownMenuItem(
-                        leadingIcon = { MenuItemIcon(Icons.Default.Refresh) },
-                        text = stringResource(R.string.refresh),
-                        onClick = { onRefresh(); showMenu = false }
-                    )
-                    RoundDropdownMenuItem(
-                        leadingIcon = {
-                            MenuItemIcon(
-                                Icons.Default.Delete,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        text = stringResource(R.string.delete),
-                        color = LegadoTheme.colorScheme.error,
-                        onClick = { onDelete(); showMenu = false }
-                    )
-                }
-            },
+                .fillMaxWidth()
+                .padding(vertical = if (flatUi) 2.dp else 4.dp),
+            cornerRadius = if (flatUi) 8.dp else 12.dp,
+            containerColor = containerColor,
         ) {
-            AppText(
-                text = item.bookSourceName,
-                style = LegadoTheme.typography.titleMedium,
-                color = contentColor
+            ListItem(
+                modifier = Modifier
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = expandActionLabel,
+                        onLongClickLabel = moreMenuLabel,
+                        onClick = onClick,
+                        onLongClick = { showMenu = true }
+                    )
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = item.bookSourceName
+                        role = Role.Button
+                        if (loadingKinds) {
+                            stateDescription = loadingLabel
+                        }
+                    }
+                    .fillMaxWidth(),
+                colors = ListItemDefaults.colors(
+                    containerColor = Color.Transparent
+                ),
+                trailingContent = {
+                    AnimatedContent(
+                        targetState = loadingKinds,
+                        label = "LoadingSwitch"
+                    ) { loading ->
+                        if (loading) {
+                            AppContainedLoadingIndicator(
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .rotate(rotation)
+                                    .size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    RoundDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        PillHeaderDivider(title = item.bookSourceName)
+                        RoundDropdownMenuItem(
+                            leadingIcon = { MenuItemIcon(Icons.Default.VerticalAlignTop) },
+                            text = stringResource(R.string.to_top),
+                            onClick = { onTop(); showMenu = false }
+                        )
+                        RoundDropdownMenuItem(
+                            leadingIcon = { MenuItemIcon(Icons.Default.Edit) },
+                            text = stringResource(R.string.edit),
+                            onClick = { onEdit(); showMenu = false }
+                        )
+                        RoundDropdownMenuItem(
+                            leadingIcon = { MenuItemIcon(Icons.Default.Search) },
+                            text = stringResource(R.string.search),
+                            onClick = { onSearch(); showMenu = false }
+                        )
+                        if (item.hasLoginUrl) {
+                            RoundDropdownMenuItem(
+                                leadingIcon = { MenuItemIcon(Icons.AutoMirrored.Filled.Login) },
+                                text = stringResource(R.string.login),
+                                onClick = { onLogin(); showMenu = false }
+                            )
+                        }
+                        RoundDropdownMenuItem(
+                            leadingIcon = { MenuItemIcon(Icons.Default.Refresh) },
+                            text = stringResource(R.string.refresh),
+                            onClick = { onRefresh(); showMenu = false }
+                        )
+                        RoundDropdownMenuItem(
+                            leadingIcon = {
+                                MenuItemIcon(
+                                    Icons.Default.Delete,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            text = stringResource(R.string.delete),
+                            color = LegadoTheme.colorScheme.error,
+                            onClick = { onDelete(); showMenu = false }
+                        )
+                    }
+                },
+            ) {
+                AppText(
+                    text = item.bookSourceName,
+                    style = LegadoTheme.typography.titleMedium,
+                    color = contentColor
+                )
+            }
+        }
+        if (flatUi && !isExpanded) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.5.dp,
+                color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
             )
         }
     }

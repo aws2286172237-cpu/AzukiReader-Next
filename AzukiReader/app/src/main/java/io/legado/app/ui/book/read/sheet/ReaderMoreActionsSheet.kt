@@ -18,7 +18,10 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Toc
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
+import io.legado.app.ai.illustration.LocalAiIllustrationActions
+import io.legado.app.ui.widget.components.button.SecondaryButton
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BugReport
@@ -102,8 +105,36 @@ fun ReaderMoreActionsSheet(
         onDismissRequest = onDismissRequest,
         contentPaddingEnabled = false,
     ) {
+        val aiIllustrationActions = LocalAiIllustrationActions.current
         Box(modifier = Modifier.padding(horizontal = 16.dp)) {
             ReaderBookHeader(book = state.book)
+        }
+        if (aiIllustrationActions != null && !editing) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SecondaryButton(
+                    text = if (aiIllustrationActions.isGenerating) "插图生成中..." else "为当前页生成插图",
+                    enabled = !aiIllustrationActions.isGenerating,
+                    onClick = {
+                        onDismissRequest()
+                        aiIllustrationActions.onGenerateCurrentPage()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                SecondaryButton(
+                    text = "AI 插图设置",
+                    onClick = {
+                        onDismissRequest()
+                        aiIllustrationActions.onOpenSettings()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(16.dp))
         if (editing) {

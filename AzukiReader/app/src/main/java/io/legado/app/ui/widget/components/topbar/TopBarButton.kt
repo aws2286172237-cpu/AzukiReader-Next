@@ -262,12 +262,16 @@ private fun TopBarButton(
         // 深色模式下采用深炭灰圆形底 + 纯白图标，扁平化模式下去阴影改极细边框。
         val isDark = LegadoTheme.isDark
         val flatUi = LocalFlatUiEnabled.current
-        val containerColor = if (isDark) Color(0xFF222224) else Color.White
+        val containerColor = when {
+            flatUi -> Color.Transparent
+            isDark -> Color(0xFF222224)
+            else -> Color.White
+        }
         val defaultTint = if (isDark) Color.White else Color(0xFF111111)
         val resolvedTint = if (iconTint == Color.Unspecified) defaultTint else iconTint
         val shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.08f)
         val borderColor = when {
-            flatUi -> LegadoTheme.colorScheme.outline
+            flatUi -> Color.Transparent
             isDark -> Color.White.copy(alpha = 0.10f)
             else -> Color.Black.copy(alpha = 0.04f)
         }
@@ -295,7 +299,7 @@ private fun TopBarButton(
                 )
                 .clip(CircleShape)
                 .background(containerColor, CircleShape)
-                .border(0.5.dp, borderColor, CircleShape)
+                .then(if (!flatUi) Modifier.border(0.5.dp, borderColor, CircleShape) else Modifier)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true),

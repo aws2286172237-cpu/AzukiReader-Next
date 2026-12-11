@@ -29,8 +29,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.legado.app.domain.model.settings.customColors
 import io.legado.app.core.designsystem.wenku8.Wenku8Design
+import ui.feice.mochi.basic.mochiSheetBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
@@ -372,31 +374,23 @@ fun MiuixThemeWrapper(
             )
         }
         MaterialTheme(colorScheme = materialScheme) {
-        CompositionLocalProvider(
-            LocalLegadoTypography provides legadoTypography,
-            LocalLegadoColorScheme provides mappedColorScheme,
-            LocalHasMiuixPopupHost provides (glassOverlay != null),
-            LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
-            LocalAppGlassOverlay provides glassOverlay,
-        ) {
-            if (glassOverlay != null) {
+            CompositionLocalProvider(
+                LocalLegadoTypography provides legadoTypography,
+                LocalLegadoColorScheme provides mappedColorScheme,
+                LocalHasMiuixPopupHost provides (glassOverlay != null),
+                LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
+                LocalAppGlassOverlay provides glassOverlay,
+            ) {
                 Box(Modifier.fillMaxSize()) {
-                    MiuixScaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        containerColor = Color.Transparent,
-                        contentWindowInsets = WindowInsets(0),
-                    ) {
-                        AppBackground(darkTheme = darkTheme) { content() }
+                    AppBackground(darkTheme = darkTheme, enabled = applyBackground) {
+                        content()
                     }
                     // Menus opened inside a native sheet or dialog must draw above that surface.
-                    AppGlassOverlayLayer(glassOverlay)
+                    if (glassOverlay != null) {
+                        AppGlassOverlayLayer(glassOverlay)
+                    }
                 }
-            } else if (applyBackground) {
-                AppBackground(darkTheme = darkTheme) { content() }
-            } else {
-                content()
             }
-        }
         }
     }
 }
@@ -467,7 +461,361 @@ fun MaterialThemeWrapper(
             LocalLegadoTypography provides legadoTypography,
             LocalLegadoColorScheme provides semanticColors
         ) {
-            if (applyBackground) AppBackground(darkTheme = darkTheme) { content() } else content()
+            AppBackground(darkTheme = darkTheme, enabled = applyBackground) { content() }
+        }
+    }
+}
+
+/**
+ * 全引擎单一稳定主题宿主：
+ *
+ * 将 Miuix / Material3 / COUI / Mochi 四套引擎的 CompositionLocal 提供者合并在一条
+ * 固定槽位路径中，彻底消除切换 `composeEngine` / `appTheme` / `flatUiEnabled` 时
+ * 跨分支搬移 `movableContentOf` 或销毁重挂整棵 `NavDisplay` 的风险（修复 Navigation3
+ * 在 `GapComposer.recomposeMovableContent` 中丢失 `LocalLifecycleOwner` 的崩溃）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun UnifiedEngineThemeHost(
+    themeColors: LegadoThemeMode,
+    customFontFamily: FontFamily?,
+    useCouiDefaultColors: Boolean,
+    applyBackground: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val configuration = LocalAppUiConfiguration.current
+    val themeSettings = configuration.theme
+    val flatUi = LocalFlatUiEnabled.current
+    val darkTheme = themeColors.isDark
+    val engine = themeColors.composeEngine
+    val isMiuix = engine == ComposeEngine.Miuix
+    val isMochi = engine == ComposeEngine.Mochi
+    val isWenku8 = engine == ComposeEngine.Material && themeSettings.appTheme == Wenku8Design.ThemeValue
+
+    // --- 1. Miuix ThemeController & TextStyles（仅提供 Miuix locals，零布局节点） ---
+    val useMiuixMonet = themeSettings.useMiuixMonet
+    val paletteStyleValue = themeSettings.paletteStyle
+    val materialVersion = themeSettings.materialVersion
+    val miuixColorSchemeMode = remember(darkTheme, useMiuixMonet) {
+        when {
+            useMiuixMonet && darkTheme -> ColorSchemeMode.MonetDark
+            useMiuixMonet -> ColorSchemeMode.MonetLight
+            darkTheme -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.Light
+        }
+    }
+    val miuixPaletteStyle = remember(paletteStyleValue) {
+        ThemeResolver.resolveMiuixPaletteStyle(paletteStyleValue)
+    }
+    val miuixColorSpec = remember(materialVersion, paletteStyleValue) {
+        ThemeResolver.resolveMiuixColorSpec(materialVersion, paletteStyleValue)
+    }
+    val keyColor = themeColors.seedColor
+    val pureBlack = themeSettings.isPureBlack && darkTheme
+    val miuixDarkColors = remember(pureBlack) {
+        val base = miuixDarkColorScheme()
+        if (!pureBlack) base else base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainer = Color(0xFF121212),
+            surfaceContainerHigh = Color(0xFF1C1C1C),
+            surfaceContainerHighest = Color(0xFF242424),
+        )
+    }
+    val miuixController = remember(
+        miuixColorSchemeMode,
+        useMiuixMonet,
+        keyColor,
+        miuixPaletteStyle,
+        miuixColorSpec,
+        darkTheme,
+        miuixDarkColors,
+    ) {
+        if (useMiuixMonet) {
+            ThemeController(
+                colorSchemeMode = miuixColorSchemeMode,
+                darkColors = miuixDarkColors,
+                keyColor = keyColor,
+                paletteStyle = miuixPaletteStyle,
+                colorSpec = miuixColorSpec,
+                isDark = darkTheme,
+            )
+        } else {
+            ThemeController(
+                colorSchemeMode = miuixColorSchemeMode,
+                darkColors = miuixDarkColors,
+                isDark = darkTheme,
+            )
+        }
+    }
+    val miuixTextStyles = remember(customFontFamily) {
+        defaultTextStyles()
+            .withFont(customFontFamily)
+            .withMaterialLineHeights()
+    }
+
+    // --- 2. Material 3 Typography ---
+    val materialTypography = remember(customFontFamily, isWenku8) {
+        val base = Typography()
+        if (customFontFamily != null) {
+            base.copy(
+                headlineLarge = base.headlineLarge.copy(fontFamily = customFontFamily),
+                headlineMedium = base.headlineMedium.copy(fontFamily = customFontFamily),
+                headlineSmall = base.headlineSmall.copy(fontFamily = customFontFamily),
+                titleLarge = base.titleLarge.copy(fontFamily = customFontFamily),
+                titleMedium = base.titleMedium.copy(fontFamily = customFontFamily),
+                titleSmall = base.titleSmall.copy(fontFamily = customFontFamily),
+                bodyLarge = base.bodyLarge.copy(fontFamily = customFontFamily),
+                bodyMedium = base.bodyMedium.copy(fontFamily = customFontFamily),
+                bodySmall = base.bodySmall.copy(fontFamily = customFontFamily),
+                labelLarge = base.labelLarge.copy(fontFamily = customFontFamily),
+                labelMedium = base.labelMedium.copy(fontFamily = customFontFamily),
+                labelSmall = base.labelSmall.copy(fontFamily = customFontFamily),
+            )
+        } else {
+            base
+        }
+    }
+    val resolvedTypography = remember(materialTypography, isWenku8, customFontFamily) {
+        if (isWenku8) Wenku8Design.typography(materialTypography, customFontFamily)
+        else materialTypography
+    }
+
+    val parentMochiRegistry = LocalMochiBackdropRegistry.current
+    val mochiRegistry = parentMochiRegistry ?: remember { MochiBackdropRegistry() }
+
+    MiuixTheme(
+        controller = miuixController,
+        textStyles = miuixTextStyles,
+    ) {
+        val miuixStyles = MiuixTheme.textStyles
+        val miuixColorScheme = MiuixTheme.colorScheme
+        val customColors = themeSettings.customColors(darkTheme)
+        val isDeepPersonalizationActive =
+            themeSettings.appTheme == "12" && themeSettings.enableDeepPersonalization
+        val miuixMappedScheme = remember(
+            miuixColorScheme.primary,
+            miuixColorScheme.background,
+            miuixColorScheme.surface,
+            miuixColorScheme.onSurface,
+            miuixColorScheme.surfaceContainer,
+            darkTheme,
+            pureBlack,
+            isDeepPersonalizationActive,
+            customColors,
+            themeSettings.bookInfoInputColor,
+        ) {
+            val customBgColor = if (isDeepPersonalizationActive && customColors.background != 0) {
+                Color(customColors.background)
+            } else {
+                miuixColorScheme.background
+            }
+            val customFontColor = if (isDeepPersonalizationActive && customColors.primaryText != 0) {
+                Color(customColors.primaryText)
+            } else {
+                miuixColorScheme.onSurface
+            }
+            LegadoColorScheme(
+                primary = miuixColorScheme.primary,
+                onPrimary = miuixColorScheme.onPrimary,
+                primaryContainer = miuixColorScheme.primaryContainer,
+                onPrimaryContainer = miuixColorScheme.onPrimaryContainer,
+                inversePrimary = miuixColorScheme.primaryVariant,
+                secondary = miuixColorScheme.secondary,
+                onSecondary = miuixColorScheme.onSecondary,
+                secondaryContainer = miuixColorScheme.secondaryContainer,
+                onSecondaryContainer = miuixColorScheme.onSecondaryContainer,
+                tertiary = miuixColorScheme.primary,
+                onTertiary = miuixColorScheme.onPrimary,
+                tertiaryContainer = miuixColorScheme.primaryContainer,
+                onTertiaryContainer = miuixColorScheme.primaryVariant,
+                background = if (pureBlack) Color.Black else customBgColor,
+                onBackground = customFontColor,
+                surface = if (pureBlack) Color.Black else miuixColorScheme.surface,
+                onSurface = customFontColor,
+                surfaceVariant = miuixColorScheme.surfaceVariant,
+                onSurfaceVariant = customFontColor,
+                surfaceTint = miuixColorScheme.primary,
+                inverseSurface = miuixColorScheme.onSurface,
+                inverseOnSurface = miuixColorScheme.surface,
+                error = miuixColorScheme.error,
+                onError = miuixColorScheme.onError,
+                errorContainer = miuixColorScheme.errorContainer,
+                onErrorContainer = miuixColorScheme.onErrorContainer,
+                outline = miuixColorScheme.outline,
+                outlineVariant = miuixColorScheme.secondary.copy(alpha = 0.32f),
+                scrim = miuixColorScheme.windowDimming,
+                surfaceBright = if (pureBlack) Color(0xFF1C1C1C) else miuixColorScheme.surface,
+                surfaceDim = if (pureBlack) Color.Black else miuixColorScheme.background,
+                surfaceContainer = when {
+                    pureBlack -> Color(0xFF161616)
+                    darkTheme -> miuixColorScheme.surfaceContainer
+                    else -> miuixColorScheme.surface
+                },
+                surfaceContainerHigh = if (pureBlack) Color(0xFF1C1C1C) else miuixColorScheme.surfaceContainerHigh,
+                surfaceContainerHighest = if (pureBlack) Color(0xFF242424) else miuixColorScheme.surfaceContainerHighest,
+                surfaceContainerLow = when {
+                    pureBlack -> Color(0xFF121212)
+                    darkTheme -> miuixColorScheme.surfaceContainer
+                    else -> Color.White
+                },
+                surfaceContainerLowest = when {
+                    pureBlack -> Color.Black
+                    darkTheme -> miuixColorScheme.background
+                    else -> Color.White
+                },
+                primaryFixed = miuixColorScheme.primaryContainer,
+                primaryFixedDim = miuixColorScheme.primary,
+                onPrimaryFixed = miuixColorScheme.onPrimaryContainer,
+                onPrimaryFixedVariant = miuixColorScheme.onPrimary,
+                secondaryFixed = miuixColorScheme.secondaryContainer,
+                secondaryFixedDim = miuixColorScheme.secondary,
+                onSecondaryFixed = miuixColorScheme.onSecondaryContainer,
+                onSecondaryFixedVariant = miuixColorScheme.onSecondary,
+                tertiaryFixed = miuixColorScheme.tertiaryContainer,
+                tertiaryFixedDim = miuixColorScheme.tertiaryContainerVariant,
+                onTertiaryFixed = miuixColorScheme.onTertiaryContainer,
+                onTertiaryFixedVariant = miuixColorScheme.onTertiaryContainer,
+                cardContainer = when {
+                    pureBlack -> Color(0xFF161616)
+                    darkTheme -> miuixColorScheme.surfaceContainer
+                    else -> Color.White
+                },
+                onCardContainer = miuixColorScheme.onSurface,
+                onSheetContent = miuixColorScheme.surface.copy(alpha = 0.5f),
+                cardPrimaryContainer = miuixColorScheme.primary.copy(alpha = 0.1f)
+                    .compositeOver(miuixColorScheme.surface),
+                surfaceInput = if (themeSettings.bookInfoInputColor != 0) {
+                    Color(themeSettings.bookInfoInputColor)
+                } else {
+                    Color.Unspecified
+                },
+            )
+        }
+        val miuixMaterialScheme = remember(miuixMappedScheme, darkTheme) {
+            val base = if (darkTheme) darkMiuixMaterialScheme() else lightMiuixMaterialScheme()
+            base.copy(
+                primary = miuixMappedScheme.primary,
+                onPrimary = miuixMappedScheme.onPrimary,
+                primaryContainer = miuixMappedScheme.primaryContainer,
+                onPrimaryContainer = miuixMappedScheme.onPrimaryContainer,
+                secondary = miuixMappedScheme.secondary,
+                onSecondary = miuixMappedScheme.onSecondary,
+                secondaryContainer = miuixMappedScheme.secondaryContainer,
+                onSecondaryContainer = miuixMappedScheme.onSecondaryContainer,
+                tertiary = miuixMappedScheme.tertiary,
+                onTertiary = miuixMappedScheme.onTertiary,
+                background = miuixMappedScheme.background,
+                onBackground = miuixMappedScheme.onBackground,
+                surface = miuixMappedScheme.surface,
+                onSurface = miuixMappedScheme.onSurface,
+                surfaceVariant = miuixMappedScheme.surfaceVariant,
+                onSurfaceVariant = miuixMappedScheme.onSurfaceVariant,
+                surfaceTint = miuixMappedScheme.surfaceTint,
+                inverseSurface = miuixMappedScheme.inverseSurface,
+                inverseOnSurface = miuixMappedScheme.inverseOnSurface,
+                error = miuixMappedScheme.error,
+                onError = miuixMappedScheme.onError,
+                errorContainer = miuixMappedScheme.errorContainer,
+                onErrorContainer = miuixMappedScheme.onErrorContainer,
+                outline = miuixMappedScheme.outline,
+                outlineVariant = miuixMappedScheme.outlineVariant,
+                scrim = miuixMappedScheme.scrim,
+                surfaceBright = miuixMappedScheme.surfaceBright,
+                surfaceDim = miuixMappedScheme.surfaceDim,
+                surfaceContainer = miuixMappedScheme.surfaceContainer,
+                surfaceContainerHigh = miuixMappedScheme.surfaceContainerHigh,
+                surfaceContainerHighest = miuixMappedScheme.surfaceContainerHighest,
+                surfaceContainerLow = miuixMappedScheme.surfaceContainerLow,
+                surfaceContainerLowest = miuixMappedScheme.surfaceContainerLowest,
+            )
+        }
+
+        val activeMaterialScheme = if (isMiuix) miuixMaterialScheme else themeColors.colorScheme
+        val surfaceInput = themeSettings.bookInfoInputColor
+            .takeIf { it != 0 }
+            ?.let(::Color)
+            ?: Color.Unspecified
+        val materialSemanticColors = remember(themeColors.colorScheme, surfaceInput) {
+            themeColors.colorScheme.toLegadoColorScheme(
+                customBgColor = themeColors.colorScheme.background,
+                customFontColor = themeColors.colorScheme.onSurface,
+                customTopBarColor = themeColors.colorScheme.surface,
+                customNavBarColor = themeColors.colorScheme.surface,
+                surfaceInput = surfaceInput,
+            )
+        }
+        val activeLegadoScheme = if (isMiuix) miuixMappedScheme else materialSemanticColors
+        val miuixLegadoTypography = remember(miuixStyles, customFontFamily) {
+            miuixStylesToM3Typography(miuixStyles)
+                .toLegadoTypography()
+                .withFont(customFontFamily)
+        }
+        val materialLegadoTypography = remember(resolvedTypography, customFontFamily) {
+            resolvedTypography.toLegadoTypography().withFont(customFontFamily)
+        }
+        val activeLegadoTypography = if (isMiuix) miuixLegadoTypography else materialLegadoTypography
+
+        val glassOverlay = if (isMiuix && !flatUi && themeSettings.useHyperOs4Components && applyBackground &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            remember { AppGlassOverlayState() }
+        } else null
+
+        MaterialExpressiveTheme(
+            colorScheme = activeMaterialScheme,
+            typography = resolvedTypography,
+            motionScheme = if (isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
+            shapes = if (isWenku8) Wenku8Design.shapes else Shapes(),
+        ) {
+            val innerHost: @Composable () -> Unit = {
+                ProvideMochiTheme(
+                    colorScheme = activeMaterialScheme,
+                    isDark = darkTheme,
+                    enableOverscroll = isMochi,
+                ) {
+                    CompositionLocalProvider(
+                        LocalLifecycleOwner provides lifecycleOwner,
+                        LocalLegadoTypography provides activeLegadoTypography,
+                        LocalLegadoColorScheme provides activeLegadoScheme,
+                        LocalHasMiuixPopupHost provides (glassOverlay != null),
+                        LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
+                        LocalAppGlassOverlay provides glassOverlay,
+                        LocalMochiBackdropRegistry provides mochiRegistry,
+                    ) {
+                        val mochiSheetModifier = if (isMochi && parentMochiRegistry == null) {
+                            mochiRegistry.currentSheet?.let { Modifier.mochiSheetBackdrop(it) } ?: Modifier
+                        } else {
+                            Modifier
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(mochiSheetModifier),
+                            propagateMinConstraints = true,
+                        ) {
+                            AppBackground(darkTheme = darkTheme, enabled = applyBackground) {
+                                content()
+                            }
+                            if (glassOverlay != null) {
+                                AppGlassOverlayLayer(glassOverlay)
+                            }
+                        }
+                    }
+                }
+            }
+            // isCouiSupported() 只取决于设备 API 级别（Build.VERSION.SDK_INT >= 34），
+            // 进程期内永远不变，因此该分支永不会在运行时翻转，槽位 100% 恒定。
+            if (ThemeResolver.isCouiSupported()) {
+                ProvideCouiTheme(
+                    isDark = darkTheme,
+                    useDefaultColors = useCouiDefaultColors,
+                    content = innerHost,
+                )
+            } else {
+                innerHost()
+            }
         }
     }
 }

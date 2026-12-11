@@ -1,26 +1,21 @@
 package io.legado.app.ui.theme
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.materialkolor.PaletteStyle
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.domain.model.settings.customColors
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
-import ui.feice.mochi.basic.mochiSheetBackdrop
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -30,13 +25,15 @@ fun AppTheme(
     applyBackground: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val currentContent by rememberUpdatedState(content)
-    val themedContent = remember { movableContentOf { currentContent() } }
-    CompositionLocalProvider(LocalAppUiConfiguration provides configuration) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    CompositionLocalProvider(
+        LocalLifecycleOwner provides lifecycleOwner,
+        LocalAppUiConfiguration provides configuration,
+    ) {
         if (LocalInspectionMode.current) {
-            AppThemePreview(darkTheme, applyBackground, themedContent)
+            AppThemePreview(darkTheme, applyBackground, content)
         } else {
-            AppThemeActual(configuration, darkTheme, applyBackground, themedContent)
+            AppThemeActual(configuration, darkTheme, applyBackground, content)
         }
     }
 }
@@ -188,55 +185,24 @@ private fun AppThemeActual(
         )
     }
 
-    // 7. 提供主题数据并根据引擎渲染
-    // 扁平化开关与主题色一起在根部下发：底栏、卡片、顶栏都靠它决定要不要走玻璃/阴影分支。
+    // 7. 提供主题数据并走单一稳定宿主渲染（不再按引擎拆分支或移动 movableContentOf，
+    // 切换引擎 / 扁平化 / 深浅色时整棵 NavDisplay 槽位恒定不重挂，彻底杜绝 LocalLifecycleOwner 丢失崩溃）。
     val flatUiEnabled = themeSettings.flatUiEnabled
+    val lifecycleOwner = LocalLifecycleOwner.current
     CompositionLocalProvider(
+        LocalLifecycleOwner provides lifecycleOwner,
         LocalLegadoThemeColors provides themeColors,
         LocalDensity provides appDensity,
         LocalFlatUiEnabled provides flatUiEnabled,
         io.legado.app.core.designsystem.wenku8.effects.LocalWenku8Effects provides
             io.legado.app.core.designsystem.wenku8.effects.observeWenku8Effects(),
     ) {
-        when (themeColors.composeEngine) {
-            ComposeEngine.Miuix -> {
-                MiuixThemeWrapper(
-                    themeColors = themeColors,
-                    customFontFamily = customFontFamily,
-                    applyBackground = applyBackground,
-                    content = content
-                )
-            }
-            ComposeEngine.Mochi -> {
-                val parentRegistry = LocalMochiBackdropRegistry.current
-                val registry = parentRegistry ?: remember { MochiBackdropRegistry() }
-                CompositionLocalProvider(LocalMochiBackdropRegistry provides registry) {
-                    val themedContent: @Composable () -> Unit = {
-                        MaterialThemeWrapper(themeColors, customFontFamily, applyBackground) {
-                            ProvideMochiTheme(themeColors.colorScheme, themeColors.isDark, content = content)
-                        }
-                    }
-                    if (parentRegistry == null) {
-                        val backdrop = registry.currentSheet?.let { Modifier.mochiSheetBackdrop(it) }
-                        Box(backdrop ?: Modifier, propagateMinConstraints = true) { themedContent() }
-                    } else {
-                        themedContent()
-                    }
-                }
-            }
-            ComposeEngine.Material, ComposeEngine.Coui -> {
-                MaterialThemeWrapper(
-                    themeColors = themeColors,
-                    customFontFamily = customFontFamily,
-                    applyBackground = applyBackground,
-                ) {
-                    if (themeColors.composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported()) {
-                        ProvideCouiTheme(themeColors.isDark, useCouiDefaultColors, content)
-                    } else {
-                        content()
-                    }
-                }
-            }
-        }
+        UnifiedEngineThemeHost(
+            themeColors = themeColors,
+            customFontFamily = customFontFamily,
+            useCouiDefaultColors = useCouiDefaultColors,
+            applyBackground = applyBackground,
+            content = content,
+        )
     }
 }

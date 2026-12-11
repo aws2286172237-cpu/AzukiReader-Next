@@ -55,6 +55,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -830,7 +831,10 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                     MainNavigator.onBackStackChanged()
                 }
         }
-        CompositionLocalProvider(io.legado.app.core.designsystem.wenku8.effects.LocalWenku8Returning provides returning) {
+        CompositionLocalProvider(
+            LocalLifecycleOwner provides this@MainActivity,
+            io.legado.app.core.designsystem.wenku8.effects.LocalWenku8Returning provides returning,
+        ) {
         SharedTransitionLayout {
             // 启动验证做成单独的 screen：门槛未过时完全不组合应用界面，
             // 因此验证页背后看不到书架/阅读界面，也没有可交互的入口

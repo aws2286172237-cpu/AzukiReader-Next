@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -58,6 +59,7 @@ import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.rememberCouiTextStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.LocalMochiSettingsGroup
 import io.legado.app.ui.widget.components.LocalCouiSettingsGroup
 import io.legado.app.ui.widget.components.card.SettingCard
@@ -223,18 +225,23 @@ fun SettingItem(
         )
     }
 
+    val flatUi = LocalFlatUiEnabled.current
     SettingCard(
         modifier = modifier
             .fillMaxWidth()
             .then(if (LegadoTheme.isWenku8 && interactionSource != null) Modifier.wenku8Press(interactionSource) else Modifier)
             .then(
-                if (mochiGrouped) Modifier.mochiListDivider(if (painter != null || imageVector != null) 56.dp else 16.dp)
+                if (mochiGrouped && !flatUi) Modifier.mochiListDivider(if (painter != null || imageVector != null) 56.dp else 16.dp)
                 else Modifier
             ),
-        cornerRadius = cornerRadius,
+        cornerRadius = if (flatUi) 0.dp else cornerRadius,
         colors = CardDefaults.cardColors(
-            containerColor = color ?: if (LegadoTheme.isWenku8) MaterialTheme.colorScheme.surface
+            containerColor = if (flatUi) {
+                Color.Transparent
+            } else {
+                color ?: if (LegadoTheme.isWenku8) MaterialTheme.colorScheme.surface
                 else if (grouped) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow
+            }
         ),
     ) {
         Column {
@@ -286,6 +293,13 @@ fun SettingItem(
                         expandContent.invoke(this)
                     }
                 }
+            }
+            if (flatUi) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                )
             }
         }
     }

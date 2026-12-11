@@ -206,10 +206,8 @@ fun RoundDropdownMenu(
                 shape = shape,
                 tonalElevation = if (flatUi) 0.dp else 3.dp,
                 shadowElevation = if (flatUi) 0.dp else shadowElevation,
-                border = if (flatUi) {
-                    BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                } else null,
-                containerColor = popupContainerColor
+                border = null,
+                containerColor = if (flatUi) LegadoTheme.colorScheme.surface else popupContainerColor
             ) {
                 ProvideAppDensity {
                     MaterialExpressiveTheme(
@@ -301,10 +299,8 @@ fun RoundDropdownMenuLazy(
                 shape = shape,
                 tonalElevation = if (flatUi) 0.dp else 3.dp,
                 shadowElevation = if (flatUi) 0.dp else shadowElevation,
-                border = if (flatUi) {
-                    BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                } else null,
-                containerColor = popupContainerColor
+                border = null,
+                containerColor = if (flatUi) LegadoTheme.colorScheme.surface else popupContainerColor
             ) {
                 ProvideAppDensity {
                     MaterialExpressiveTheme(

@@ -89,13 +89,10 @@ fun BoxScope.ReaderMenuAnimatedBottom(
 fun DefaultReaderMenuTopSurface(content: @Composable () -> Unit) {
     val flatUi = LocalFlatUiEnabled.current
     Surface(
-        color = LegadoTheme.colorScheme.surfaceContainerHigh,
+        color = if (flatUi) LegadoTheme.colorScheme.surface else LegadoTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = if (flatUi) androidx.compose.foundation.BorderStroke(
-            0.5.dp,
-            LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        ) else null,
+        border = null,
         content = content,
     )
 }
@@ -109,11 +106,11 @@ fun DefaultReaderMenuBottomSurface(content: @Composable () -> Unit) {
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 16.dp),
         shape = RoundedCornerShape(if (LegadoTheme.isWenku8) 12.dp else 32.dp),
-        color = LegadoTheme.colorScheme.surfaceContainerHigh,
+        color = if (flatUi) LegadoTheme.colorScheme.surface else LegadoTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            if (flatUi) 0.5.dp else 1.dp,
+        border = if (flatUi) null else androidx.compose.foundation.BorderStroke(
+            1.dp,
             LegadoTheme.colorScheme.outlineVariant,
         ),
         content = content,

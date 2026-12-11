@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.LocalMochiSettingsGroup
 import io.legado.app.ui.widget.components.LocalCouiSettingsGroup
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -34,15 +35,19 @@ fun SettingCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val composeEngine = LegadoTheme.composeEngine
-    if (composeEngine == ComposeEngine.Mochi && LocalMochiSettingsGroup.current ||
-        composeEngine == ComposeEngine.Coui && LocalCouiSettingsGroup.current != null
+    val flatUi = LocalFlatUiEnabled.current
+    if (flatUi ||
+        (composeEngine == ComposeEngine.Mochi && LocalMochiSettingsGroup.current) ||
+        (composeEngine == ComposeEngine.Coui && LocalCouiSettingsGroup.current != null)
     ) {
         Surface(
             modifier = modifier.then(
                 onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier
             ),
-            color = colors?.containerColor ?: Color.Transparent,
+            color = if (flatUi) Color.Transparent else (colors?.containerColor ?: Color.Transparent),
             contentColor = colors?.contentColor ?: LegadoTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(content = content)
         }

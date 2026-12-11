@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ai.illustration.LocalAiIllustrationActions
 import io.legado.app.data.repository.ReadPreferences
 import io.legado.app.domain.model.settings.ReadSettings
 import io.legado.app.ui.book.read.ConfigUpdate
@@ -47,6 +48,26 @@ fun MoreConfigSheet(
                 .padding(bottom = 16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            val aiIllustrationActions = LocalAiIllustrationActions.current
+            if (aiIllustrationActions != null) {
+                SectionTitle("AI 插图")
+                TinyClickableSettingItem(
+                    title = "AI 自动插图设置",
+                    description = "配置画风、触发页数、免 Key / 自定义接口与角色外貌锁定",
+                    onClick = {
+                        onDismissRequest()
+                        aiIllustrationActions.onOpenSettings()
+                    },
+                )
+                TinyClickableSettingItem(
+                    title = "为当前页生成插图",
+                    description = if (aiIllustrationActions.isGenerating) "正在后台绘制中..." else "立即结合当前页正文与画风生成一张插图",
+                    onClick = {
+                        onDismissRequest()
+                        aiIllustrationActions.onGenerateCurrentPage()
+                    },
+                )
+            }
             // Screen settings
             SectionTitle(stringResource(R.string.screen_settings))
             ScreenSettings(

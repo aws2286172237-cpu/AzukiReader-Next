@@ -71,7 +71,7 @@ fun AppNavigationBar(
     val customSecondaryColor = themeSettings.customColors(LegadoTheme.isDark).secondary
     val hasCustomSecondary = themeSettings.appTheme == "12" &&
         themeSettings.enableDeepPersonalization && customSecondaryColor != 0
-    // 扁平化：贴底底栏不要毛玻璃，改纯色 + 一条 0.5dp 细分割线划出边界。
+    // 扁平化：贴底底栏不要毛玻璃，也不画顶部横线，直接与统一页面纯色底自然融合。
     val flatUi = LocalFlatUiEnabled.current
     val hazeState = LocalHazeState.current
     val hazeModifier = if (!flatUi && hazeState != null) {
@@ -79,37 +79,18 @@ fun AppNavigationBar(
     } else {
         Modifier
     }
-    // 颜色必须在 @Composable 上下文里取：LegadoTheme.colorScheme 是 @Composable 属性，
-    // 不能出现在 drawBehind 的绘制 lambda 里（那里只有 DrawScope）。
-    val flatDividerColor = if (flatUi) {
-        LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f)
-    } else {
-        Color.Transparent
-    }
-    val flatDividerModifier = if (flatUi) {
-        Modifier.drawBehind {
-            drawLine(
-                color = flatDividerColor,
-                start = Offset(0f, 0f),
-                end = Offset(size.width, 0f),
-                strokeWidth = 0.5.dp.toPx(),
-            )
-        }
-    } else {
-        Modifier
-    }
+    val flatDividerModifier = Modifier
 
     when (LegadoTheme.composeEngine) {
         ComposeEngine.Miuix -> {
-            val baseColor =
-                if (hasCustomSecondary) {
-                    Color(customSecondaryColor)
-                } else {
-                    GlassDefaults.glassColor(
-                        noBlurColor = MiuixTheme.colorScheme.surface,
-                        blurAlpha = GlassDefaults.TransparentAlpha
-                    )
-                }
+            val baseColor = when {
+                hasCustomSecondary -> Color(customSecondaryColor)
+                flatUi -> MiuixTheme.colorScheme.background
+                else -> GlassDefaults.glassColor(
+                    noBlurColor = MiuixTheme.colorScheme.surface,
+                    blurAlpha = GlassDefaults.TransparentAlpha
+                )
+            }
             val finalColor = baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
 
             MiuixNavigationBar(
@@ -121,15 +102,14 @@ fun AppNavigationBar(
             )
         }
         ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
-            val baseColor =
-                if (hasCustomSecondary) {
-                    Color(customSecondaryColor)
-                } else {
-                    GlassDefaults.glassColor(
-                        noBlurColor = BottomAppBarDefaults.containerColor,
-                        blurAlpha = GlassDefaults.TransparentAlpha
-                    )
-                }
+            val baseColor = when {
+                hasCustomSecondary -> Color(customSecondaryColor)
+                flatUi -> LegadoTheme.colorScheme.background
+                else -> GlassDefaults.glassColor(
+                    noBlurColor = BottomAppBarDefaults.containerColor,
+                    blurAlpha = GlassDefaults.TransparentAlpha
+                )
+            }
             val finalColor = baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
 
             ShortNavigationBar(

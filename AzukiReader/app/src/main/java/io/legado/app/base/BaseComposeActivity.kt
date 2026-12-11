@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -18,6 +19,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -85,29 +87,33 @@ abstract class BaseComposeActivity(
         val initialUiConfiguration = appUiConfigurationGateway.currentConfiguration
         val initialThemeSettings = themeSettingsGateway.currentSettings
         setContent {
-            val uiConfiguration by appUiConfigurationGateway.configuration
-                .collectAsStateWithLifecycle(initialUiConfiguration)
-            AppTheme(configuration = uiConfiguration) {
-                SyncWindowBackground()
-                val themeSettings by themeSettingsGateway.settings
-                    .collectAsStateWithLifecycle(initialThemeSettings)
-                val eyeProtectionActive = rememberEyeProtectionActive(
-                    enabled = themeSettings.eyeProtectionEnabled,
-                    autoNight = themeSettings.eyeProtectionAutoNight,
-                    isDark = uiConfiguration.isDarkTheme,
-                    schedule = themeSettings.eyeProtectionSchedule,
-                    startTime = themeSettings.eyeProtectionStartTime,
-                    endTime = themeSettings.eyeProtectionEndTime,
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .eyeProtectionColorFilter(
-                            enabled = eyeProtectionActive,
-                            intensity = themeSettings.colorTemperature,
-                        )
-                ) {
-                    Content()
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides this@BaseComposeActivity,
+            ) {
+                val uiConfiguration by appUiConfigurationGateway.configuration
+                    .collectAsStateWithLifecycle(initialUiConfiguration)
+                AppTheme(configuration = uiConfiguration) {
+                    SyncWindowBackground()
+                    val themeSettings by themeSettingsGateway.settings
+                        .collectAsStateWithLifecycle(initialThemeSettings)
+                    val eyeProtectionActive = rememberEyeProtectionActive(
+                        enabled = themeSettings.eyeProtectionEnabled,
+                        autoNight = themeSettings.eyeProtectionAutoNight,
+                        isDark = uiConfiguration.isDarkTheme,
+                        schedule = themeSettings.eyeProtectionSchedule,
+                        startTime = themeSettings.eyeProtectionStartTime,
+                        endTime = themeSettings.eyeProtectionEndTime,
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .eyeProtectionColorFilter(
+                                enabled = eyeProtectionActive,
+                                intensity = themeSettings.colorTemperature,
+                            )
+                    ) {
+                        Content()
+                    }
                 }
             }
         }

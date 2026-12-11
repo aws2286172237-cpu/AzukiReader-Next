@@ -28,6 +28,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.dp
+import io.legado.app.ai.illustration.AiIllustrationController
+import io.legado.app.ai.illustration.AiIllustrationCornerBadge
+import io.legado.app.ai.illustration.AiIllustrationReaderActions
+import io.legado.app.ai.illustration.AiIllustrationSettingsSheet
+import io.legado.app.ai.illustration.AiIllustrationViewerDialog
+import io.legado.app.ai.illustration.LocalAiIllustrationActions
+import kotlinx.coroutines.launch
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -203,6 +214,63 @@ fun ReadBookRouteScreen(
     )
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val illustrationScope = rememberCoroutineScope()
+    val illustrationController = remember(context) {
+        AiIllustrationController(context = context, scope = illustrationScope)
+    }
+    DisposableEffect(illustrationController) {
+        onDispose { illustrationController.cancel() }
+    }
+    val illustrationConfig by illustrationController.config.collectAsStateWithLifecycle()
+    val illustrationState by illustrationController.uiState.collectAsStateWithLifecycle()
+    var showIllustrationViewer by remember { mutableStateOf(false) }
+    var showIllustrationSettings by remember { mutableStateOf(false) }
+    val currentReaderPage = readerPageWindow.current
+    LaunchedEffect(
+        state.book?.bookUrl,
+        currentReaderPage?.id,
+        currentReaderPage?.isPlaceholder,
+    ) {
+        val book = state.book ?: return@LaunchedEffect
+        val page = currentReaderPage ?: return@LaunchedEffect
+        if (page.isPlaceholder) return@LaunchedEffect
+        illustrationController.onPageChanged(
+            bookUrl = book.bookUrl,
+            bookName = book.name,
+            chapterIndex = page.id.chapterIndex,
+            pageIndex = page.id.pageIndex,
+            chapterTitle = page.chapterTitle,
+            pageText = page.text,
+        )
+    }
+    LaunchedEffect(illustrationState.lastError) {
+        val err = illustrationState.lastError
+        if (!err.isNullOrBlank()) {
+            context.toastOnUi(err)
+        }
+    }
+    val illustrationActions = remember(
+        illustrationState.isGenerating,
+        illustrationState.currentImageFile,
+    ) {
+        AiIllustrationReaderActions(
+            onGenerateCurrentPage = {
+                viewModel.onIntent(ReadBookIntent.HideMenu)
+                illustrationController.generateForCurrentPage(forceRegenerate = true)
+            },
+            onOpenSettings = {
+                viewModel.onIntent(ReadBookIntent.HideMenu)
+                illustrationController.refreshCacheStats()
+                showIllustrationSettings = true
+            },
+            onOpenViewer = {
+                illustrationController.markBadgeViewed()
+                showIllustrationViewer = true
+            },
+            isGenerating = illustrationState.isGenerating,
+            hasCurrentImage = illustrationState.currentImageFile != null,
+        )
+    }
     val appUiConfiguration = LocalAppUiConfiguration.current
     val isDarkTheme = appUiConfiguration.isDarkTheme
     val isEInkMode = appUiConfiguration.theme.appTheme == "4"
@@ -846,6 +914,21 @@ fun ReadBookRouteScreen(
             preferences = readPreferences,
             isDarkTheme = isDarkTheme,
         ) {
+            CompositionLocalProvider(LocalAiIllustrationActions provides illustrationActions) {
+            Box(Modifier.fillMaxSize()) {
+                AiIllustrationCornerBadge(
+                    state = illustrationState,
+                    visible = !state.menuVisible && selectionMenuState.value == null && hasReadablePage,
+                    onClick = {
+                        illustrationController.markBadgeViewed()
+                        showIllustrationViewer = true
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 52.dp),
+                )
+            }
             ReadBookMenuBar(
                 state = state,
                 preferences = readPreferences,
@@ -1023,6 +1106,47 @@ fun ReadBookRouteScreen(
                         viewModel.onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.TextSelectMenuConfig))
                     },
                 )
+            }
+            AiIllustrationViewerDialog(
+                show = showIllustrationViewer,
+                imageFile = illustrationState.currentImageFile,
+                imageRevision = illustrationState.imageRevision,
+                isGenerating = illustrationState.isGenerating,
+                chapterTitle = currentReaderPage?.chapterTitle ?: state.chapterName,
+                pageIndex = currentReaderPage?.id?.pageIndex ?: 0,
+                errorMessage = illustrationState.lastError,
+                onDismiss = { showIllustrationViewer = false },
+                onRegenerate = { illustrationController.generateForCurrentPage(forceRegenerate = true) },
+                onSaveToGallery = { file ->
+                    illustrationScope.launch {
+                        val result = illustrationController.saveCurrentImageToGallery(file)
+                        context.toastOnUi(
+                            result.fold(
+                                onSuccess = { "已保存到相册：$it" },
+                                onFailure = { "保存失败：${it.message}" },
+                            )
+                        )
+                    }
+                },
+                onOpenSettings = {
+                    showIllustrationViewer = false
+                    illustrationController.refreshCacheStats()
+                    showIllustrationSettings = true
+                },
+            )
+            AiIllustrationSettingsSheet(
+                show = showIllustrationSettings,
+                config = illustrationConfig,
+                uiState = illustrationState,
+                bookName = state.book?.name.orEmpty(),
+                onDismissRequest = { showIllustrationSettings = false },
+                onUpdateConfig = illustrationController::updateConfig,
+                onSaveCharacterLock = illustrationController::saveCharacterLock,
+                onGenerateNow = {
+                    illustrationController.generateForCurrentPage(forceRegenerate = true)
+                },
+                onClearCache = illustrationController::clearCache,
+            )
             }
             ReaderPerfTrace.marker("compose.selection.end")
         }

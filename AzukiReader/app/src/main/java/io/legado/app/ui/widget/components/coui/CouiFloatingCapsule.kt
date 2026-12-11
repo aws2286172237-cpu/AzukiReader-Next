@@ -61,13 +61,7 @@ internal fun Modifier.couiLiquidGlassCapsule(
         if (flatUi) Color(0xFF1C1C1E) else Color(0xFF1C1C1E).copy(alpha = 0.92f)
     }
     if (flatUi) {
-        return this
-            .background(surfaceFill, CircleShape)
-            .border(
-                width = 0.5.dp,
-                color = LegadoTheme.colorScheme.outline,
-                shape = CircleShape,
-            )
+        return this.background(surfaceFill, CircleShape)
     }
     val borderBrush = if (!isDark) {
         Brush.verticalGradient(

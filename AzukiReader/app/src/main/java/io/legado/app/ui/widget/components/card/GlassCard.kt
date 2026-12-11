@@ -133,25 +133,29 @@ private fun BaseCard(
     } else {
         modifier
     }
-    // 扁平化：去掉立体阴影，改用 0.5dp 弱化细边框划出边界，保持纯色圆角卡片。
+    // 融入式极简扁平化：彻底去条条框框、去阴影、去独立圆角白盒子，
+    // 未指定特殊底色时直接融入统一页面底色（仅留极微弱 3% 色差区块以保持内容层次）。
     val flatUi = LocalFlatUiEnabled.current
-    val finalBorder = if (flatUi && !isTransparent) {
-        BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f))
-    } else {
-        resolvedBorder
+    val finalBorder = if (flatUi) null else resolvedBorder
+    val finalContainerColor = when {
+        isTransparent -> Color.Transparent
+        flatUi && containerColor == null -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.032f)
+        flatUi -> resolvedContainerColor
+        else -> resolvedContainerColor
     }
+    val finalShape = if (flatUi) RoundedCornerShape(10.dp) else resolvedShape
     Surface(
         modifier = clickableModifier,
-        shape = resolvedShape,
-        color = if (isTransparent) Color.Transparent else resolvedContainerColor,
+        shape = finalShape,
+        color = finalContainerColor,
         contentColor = contentColor ?: LegadoTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = if (flatUi) 0.dp else elevation,
         border = finalBorder
     ) {
         BaseCardContent(
-            shape = resolvedShape,
-            useItemBackground = useItemBackground,
+            shape = finalShape,
+            useItemBackground = useItemBackground && !flatUi,
             content = content,
         )
     }

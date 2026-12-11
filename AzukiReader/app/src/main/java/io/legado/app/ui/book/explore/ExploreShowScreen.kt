@@ -97,6 +97,7 @@ fun ExploreShowRouteScreen(
     embeddedInMain: Boolean = false,
     embeddedPadding: PaddingValues = PaddingValues(0.dp),
     embeddedScrollBehavior: GlassTopAppBarScrollBehavior? = null,
+    sourceName: String? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // 本页还在退场动画里时 ViewModel 可能才把「打开书籍简介」的 effect 推上来，
@@ -133,6 +134,7 @@ fun ExploreShowRouteScreen(
         embeddedInMain = embeddedInMain,
         embeddedPadding = embeddedPadding,
         embeddedScrollBehavior = embeddedScrollBehavior,
+        sourceName = sourceName,
     )
 }
 
@@ -153,12 +155,14 @@ fun ExploreShowScreen(
     embeddedInMain: Boolean = false,
     embeddedPadding: PaddingValues = PaddingValues(0.dp),
     embeddedScrollBehavior: GlassTopAppBarScrollBehavior? = null,
+    sourceName: String? = null,
 ) {
 
     var previewBook by remember { mutableStateOf<SearchBook?>(null) }
     var previewSharedCoverKey by remember { mutableStateOf<String?>(null) }
     var showJumpPageDialog by remember { mutableStateOf(false) }
     var jumpPageInput by remember { mutableStateOf("") }
+    val layoutStyle by ExploreLayoutStore.style.collectAsStateWithLifecycle()
 
     val filterStateId = state.filterStateId
     val books = remember(state.books, filterStateId) {
@@ -170,14 +174,11 @@ fun ExploreShowScreen(
             BookFilterState.SHOW_NOT_IN_SHELF_ONLY -> state.books.filter { it.shelfState == BookShelfState.NOT_IN_SHELF }
         }
     }
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyStaggeredGridState()
     val defaultScrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-    val scrollBehavior = embeddedScrollBehavior ?: defaultScrollBehavior
+    val scrollBehavior = if (embeddedInMain) embeddedScrollBehavior else defaultScrollBehavior
     // 退场动画还没收尾时这一屏仍盖在发现页之上，列表项若继续响应点击，点标签的落点
     // 就会被翻译成「打开这一坐标上的那本书」。所以整页的点击都要跟着生命周期走。
     val isInteractive = rememberInteractiveLifecycle()
-    val isGridMode = state.layoutState == 1
     val showLoadMoreFooter = !state.isRefreshing &&
         (state.isLoading || state.errorMsg != null || state.isEnd)
     val canLoadMore = state.books.isNotEmpty() &&
@@ -185,30 +186,6 @@ fun ExploreShowScreen(
         !state.isRefreshing &&
         !state.isEnd &&
         state.errorMsg == null
-    val shouldLoadMore by remember(isGridMode) {
-        derivedStateOf {
-            if (isGridMode) {
-                val total = gridState.layoutInfo.totalItemsCount
-                val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                total > 0 && last >= total - 1
-            } else {
-                val total = listState.layoutInfo.totalItemsCount
-                val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                total > 0 && last >= total - 3
-            }
-        }
-    }
-
-    LaunchedEffect(
-        shouldLoadMore,
-        isGridMode,
-        canLoadMore,
-        state.books.size,
-    ) {
-        if (shouldLoadMore && canLoadMore) {
-            onIntent(ExploreShowIntent.LoadMore)
-        }
-    }
 
     // Auto-load next page when filter removes all books on the current page
     // but the ViewModel hasn't reached the end of data yet.
@@ -218,46 +195,18 @@ fun ExploreShowScreen(
         }
     }
 
-    LaunchedEffect(isGridMode) {
-        if (isGridMode) {
-            if (listState.firstVisibleItemIndex > 0) {
-                gridState.scrollToItem(listState.firstVisibleItemIndex)
-            }
-        } else {
-            if (gridState.firstVisibleItemIndex > 0) {
-                listState.scrollToItem(gridState.firstVisibleItemIndex)
-            }
-        }
-    }
-
     AppModalBottomSheet(
         show = state.sheet == ExploreShowSheet.GridCount,
         onDismissRequest = { onIntent(ExploreShowIntent.DismissSheet) }
     ) {
-        CompactClickableSettingItem(
-            title = stringResource(R.string.layout_mode),
-            description = stringResource(
-                if (isGridMode) R.string.layout_mode_grid else R.string.layout_mode_list
-            ),
-            imageVector = Icons.Default.GridView,
-            onClick = { onIntent(ExploreShowIntent.ToggleLayout) }
+        ExploreLayoutPickerStrip(
+            selectedStyle = layoutStyle,
+            onSelectStyle = { style ->
+                ExploreLayoutStore.setStyle(style)
+            },
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
         )
-        if (isGridMode) {
-            Spacer(modifier = Modifier.height(8.dp))
-            CompactSliderSettingItem(
-                title = stringResource(R.string.a11y_grid_columns),
-                value = state.gridCount.toFloat(),
-                valueRange = 1f..10f,
-                steps = 8,
-                imageVector = Icons.Default.GridView,
-                onValueChange = {
-                    onIntent(ExploreShowIntent.SaveGridCount(it.toInt().coerceIn(1, 10)))
-                }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
+        Spacer(modifier = Modifier.height(24.dp))
     }
 
     ExploreKindSelectSheet(
@@ -285,125 +234,115 @@ fun ExploreShowScreen(
     )
 
     val resultContent: @Composable (PaddingValues) -> Unit = { paddingValues ->
+        val topPad = paddingValues.calculateTopPadding()
+        val bottomPad = paddingValues.calculateBottomPadding() +
+            if (embeddedInMain) 108.dp.coerceAtLeast(LocalBottomOverlayPadding.current) else 20.dp
+        val activeCategoryTitle = state.selectedKindTitle ?: title
+        val openBook: (SearchBook, String?) -> Unit = { book, coverKey ->
+            onIntent(ExploreShowIntent.OpenBook(book, coverKey))
+        }
+        val openPreview: (SearchBook, String?) -> Unit = { book, coverKey ->
+            previewBook = book
+            previewSharedCoverKey = coverKey
+        }
+        val loadMoreCallback: () -> Unit = { onIntent(ExploreShowIntent.LoadMore) }
+        val footerSlot: @Composable () -> Unit = {
+            ExploreShowLoadMoreFooter(
+                state = state,
+                onRetry = { onIntent(ExploreShowIntent.LoadMore) },
+                onLoadMore = { onIntent(ExploreShowIntent.ForceLoadNext) },
+            )
+        }
+
         AppPullToRefresh(
             modifier = Modifier.fillMaxSize(),
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(ExploreShowIntent.Refresh) },
-            topPadding = paddingValues.calculateTopPadding(),
+            topPadding = topPad,
             scrollBehavior = scrollBehavior
         ) {
             Crossfade(
-                targetState = isGridMode,
-                animationSpec = tween(250),
-                label = "LayoutCrossfade"
-            ) { isGrid ->
-                if (isGrid) {
-                    LazyVerticalStaggeredGrid(
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        columns = StaggeredGridCells.Fixed(state.gridCount),
-                        contentPadding = PaddingValues(
-                            top = paddingValues.calculateTopPadding() + 12.dp,
-                            bottom = paddingValues.calculateBottomPadding() +
-                                if (embeddedInMain) 108.dp.coerceAtLeast(LocalBottomOverlayPadding.current) else 12.dp,
-                            start = 12.dp,
-                            end = 12.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalItemSpacing = 8.dp
-                    ) {
-                        staggeredItemsIndexed(
-                            items = books,
-                            key = { index, item -> "${item.book.bookUrl}:$index" }
-                        ) { index, item ->
-                            val sharedCoverKey = bookCoverSharedElementKey(
-                                item.book.bookUrl,
-                                "explore:grid:$index"
-                            )
-                            ExploreBookGridItem(
-                                book = item.book,
-                                shelfState = item.shelfState,
-                                onClick = {
-                                    onIntent(
-                                        ExploreShowIntent.OpenBook(
-                                            item.book,
-                                            sharedCoverKey
-                                        )
-                                    )
-                                },
-                                onLongClick = { book, coverKey ->
-                                    previewBook = book
-                                    previewSharedCoverKey = coverKey
-                                },
-                                modifier = Modifier.animateItem(),
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                sharedCoverKey = sharedCoverKey,
-                                enabled = isInteractive,
-                            )
-                        }
+                targetState = layoutStyle,
+                animationSpec = tween(220),
+                label = "ExploreLayoutCrossfade"
+            ) { currentStyle ->
+                when (currentStyle) {
+                    ExploreLayoutStyle.BENTO_WALL -> ExploreBentoWallView(
+                        books = books,
+                        topPadding = topPad,
+                        bottomPadding = bottomPad,
+                        canLoadMore = canLoadMore,
+                        showLoadMoreFooter = showLoadMoreFooter,
+                        isInteractive = isInteractive,
+                        onLoadMore = loadMoreCallback,
+                        onBookClick = openBook,
+                        onBookLongClick = openPreview,
+                        loadMoreFooter = footerSlot,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
 
-                        if (showLoadMoreFooter) {
-                            item(span = StaggeredGridItemSpan.FullLine) {
-                                ExploreShowLoadMoreFooter(
-                                    state = state,
-                                    onRetry = { onIntent(ExploreShowIntent.LoadMore) },
-                                    onLoadMore = { onIntent(ExploreShowIntent.ForceLoadNext) },
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        state = listState,
-                        contentPadding = PaddingValues(
-                            top = paddingValues.calculateTopPadding(),
-                            bottom = paddingValues.calculateBottomPadding() +
-                                if (embeddedInMain) 108.dp.coerceAtLeast(LocalBottomOverlayPadding.current) else 16.dp
-                        )
-                    ) {
-                        itemsIndexed(
-                            items = books,
-                            key = { index, item -> "${item.book.bookUrl}:$index" }
-                        ) { index, item ->
-                            val sharedCoverKey = bookCoverSharedElementKey(
-                                item.book.bookUrl,
-                                "explore:list:$index"
-                            )
-                            ExploreBookItem(
-                                book = item.book,
-                                shelfState = item.shelfState,
-                                onClick = {
-                                    onIntent(
-                                        ExploreShowIntent.OpenBook(
-                                            item.book,
-                                            sharedCoverKey
-                                        )
-                                    )
-                                },
-                                onLongClick = { book, coverKey ->
-                                    previewBook = book
-                                    previewSharedCoverKey = coverKey
-                                },
-                                modifier = Modifier.animateItem(),
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                                sharedCoverKey = sharedCoverKey,
-                                enabled = isInteractive,
-                            )
-                        }
+                    ExploreLayoutStyle.FOCUS_CAROUSEL -> ExploreFocusCarouselView(
+                        books = books,
+                        categoryTitle = activeCategoryTitle,
+                        sourceName = sourceName ?: books.firstOrNull()?.book?.originName,
+                        topPadding = topPad,
+                        bottomPadding = bottomPad,
+                        canLoadMore = canLoadMore,
+                        showLoadMoreFooter = showLoadMoreFooter,
+                        isInteractive = isInteractive,
+                        onLoadMore = loadMoreCallback,
+                        onBookClick = openBook,
+                        onBookLongClick = openPreview,
+                        loadMoreFooter = footerSlot,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
 
-                        if (showLoadMoreFooter) {
-                            item {
-                                ExploreShowLoadMoreFooter(
-                                    state = state,
-                                    onRetry = { onIntent(ExploreShowIntent.LoadMore) },
-                                    onLoadMore = { onIntent(ExploreShowIntent.ForceLoadNext) },
-                                )
-                            }
-                        }
-                    }
+                    ExploreLayoutStyle.WATERFALL -> ExploreWaterfallView(
+                        books = books,
+                        topPadding = topPad,
+                        bottomPadding = bottomPad,
+                        canLoadMore = canLoadMore,
+                        showLoadMoreFooter = showLoadMoreFooter,
+                        isInteractive = isInteractive,
+                        onLoadMore = loadMoreCallback,
+                        onBookClick = openBook,
+                        onBookLongClick = openPreview,
+                        loadMoreFooter = footerSlot,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
+
+                    ExploreLayoutStyle.CAPSULE_LIST -> ExploreCapsuleListView(
+                        books = books,
+                        topPadding = topPad,
+                        bottomPadding = bottomPad,
+                        canLoadMore = canLoadMore,
+                        showLoadMoreFooter = showLoadMoreFooter,
+                        isInteractive = isInteractive,
+                        onLoadMore = loadMoreCallback,
+                        onBookClick = openBook,
+                        onBookLongClick = openPreview,
+                        loadMoreFooter = footerSlot,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
+
+                    ExploreLayoutStyle.POSTER_GRID -> ExplorePosterGridView(
+                        books = books,
+                        topPadding = topPad,
+                        bottomPadding = bottomPad,
+                        canLoadMore = canLoadMore,
+                        showLoadMoreFooter = showLoadMoreFooter,
+                        isInteractive = isInteractive,
+                        onLoadMore = loadMoreCallback,
+                        onBookClick = openBook,
+                        onBookLongClick = openPreview,
+                        loadMoreFooter = footerSlot,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
                 }
             }
         }
@@ -413,13 +352,13 @@ fun ExploreShowScreen(
         resultContent(embeddedPadding)
     } else {
         AppScaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.nestedScroll(defaultScrollBehavior.nestedScrollConnection),
             topBar = {
                 GlassMediumFlexibleTopAppBar(
                     title = state.selectedKindTitle ?: title,
                     navigationIcon = { TopBarNavigationButton(onClick = onBack) },
                     actions = {
-                        // 列表 / 网格切换与列数都收进同一个 sheet，顶栏只留一个入口。
+                        // 5 种发现排版视图切换入口。
                         TopBarActionButton(
                             onClick = {
                                 onIntent(ExploreShowIntent.ShowSheet(ExploreShowSheet.GridCount))
@@ -443,7 +382,7 @@ fun ExploreShowScreen(
                             )
                         }
                     },
-                    scrollBehavior = scrollBehavior
+                    scrollBehavior = defaultScrollBehavior
                 )
             }
         ) { paddingValues -> resultContent(paddingValues) }

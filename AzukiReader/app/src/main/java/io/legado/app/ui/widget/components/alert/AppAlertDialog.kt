@@ -204,15 +204,9 @@ fun AppAlertDialog(
                     androidx.compose.foundation.shape.RoundedCornerShape(4.dp) else AlertDialogDefaults.shape
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = if (flatUi) {
-                        modifier.border(
-                            0.5.dp,
-                            LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                            dialogShape,
-                        )
-                    } else modifier,
+                    modifier = modifier,
                     shape = dialogShape,
-                    containerColor = LegadoTheme.colorScheme.surfaceContainer,
+                    containerColor = if (flatUi) LegadoTheme.colorScheme.surface else LegadoTheme.colorScheme.surfaceContainer,
                     iconContentColor = LegadoTheme.colorScheme.primary,
                     titleContentColor = LegadoTheme.colorScheme.onSurface,
                     textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,

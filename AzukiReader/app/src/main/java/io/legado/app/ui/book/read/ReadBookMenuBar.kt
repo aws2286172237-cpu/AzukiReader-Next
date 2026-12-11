@@ -248,9 +248,7 @@ fun ReadBookMenuBar(
                     contentColor = LegadoTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
-                    border = if (flatUi) {
-                        BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                    } else null,
+                    border = null,
                 ) {
                     BrightnessBar(
                         brightness = state.menuConfig.readBrightness,
@@ -516,9 +514,7 @@ private fun ReadBookMenuSurface(
         contentColor = colors.content,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = if (flatUi && bottomBarBorderWidth == 0) {
-            BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-        } else null,
+        border = null,
     ) {
         AnimatedContent(
             targetState = contentTarget,

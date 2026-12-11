@@ -84,6 +84,7 @@ fun AppScaffold(
      * 因此 WebView 类页面必须把两个采样源一起关掉。
      */
     disableContentSampling: Boolean = false,
+    showArchiveGrid: Boolean = true,
     content: @Composable (PaddingValues) -> Unit
 ) {
     io.legado.app.core.designsystem.wenku8.effects.Wenku8ScreenMotion {
@@ -94,7 +95,7 @@ fun AppScaffold(
         // 扁平化：去掉网格纸纹，改纯色底。
         val flatUi = LocalFlatUiEnabled.current
         Box(Modifier.fillMaxSize().then(
-            if (!flatUi && LegadoTheme.isWenku8 && !theme.hasBackgroundImage(LegadoTheme.isDark))
+            if (showArchiveGrid && !flatUi && LegadoTheme.isWenku8 && !theme.hasBackgroundImage(LegadoTheme.isDark))
                 Modifier.wenku8ArchiveBackdrop(LegadoTheme.colorScheme.onSurface, top)
             else Modifier
         )) {

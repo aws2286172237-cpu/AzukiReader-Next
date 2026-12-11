@@ -10,7 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.HorizontalDivider
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,54 +82,67 @@ fun SelectionItemCard(
     moreContentDescription: String? = null
 ) {
     val isMiuix = composeEngine == ComposeEngine.Miuix
+    val flatUi = LocalFlatUiEnabled.current
     val animatedContainerColor by animateColorAsState(
-        targetValue = if (isSelected)
-            selectedContainerColor
-                ?: if (isMiuix) LegadoTheme.colorScheme.secondaryContainer else LegadoTheme.colorScheme.secondaryContainer
-        else
-            containerColor
-                ?: if (isMiuix) LegadoTheme.colorScheme.surfaceContainer else LegadoTheme.colorScheme.surfaceContainerLow,
+        targetValue = when {
+            flatUi && isSelected -> selectedContainerColor
+                ?: LegadoTheme.colorScheme.primary.copy(alpha = 0.08f)
+            flatUi -> Color.Transparent
+            isSelected -> selectedContainerColor
+                ?: LegadoTheme.colorScheme.secondaryContainer
+            else -> containerColor
+                ?: if (isMiuix) LegadoTheme.colorScheme.surfaceContainer else LegadoTheme.colorScheme.surfaceContainerLow
+        },
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "CardColor"
     )
 
-    GlassCard(
-        onClick = onToggleSelection,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (contentDescription != null || inSelectionMode) {
-                    Modifier.semantics {
-                        contentDescription?.let { this.contentDescription = it }
-                        if (inSelectionMode) {
-                            selected = isSelected
+    Column(modifier = modifier.fillMaxWidth()) {
+        GlassCard(
+            onClick = onToggleSelection,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (contentDescription != null || inSelectionMode) {
+                        Modifier.semantics {
+                            contentDescription?.let { this.contentDescription = it }
+                            if (inSelectionMode) {
+                                selected = isSelected
+                            }
+                            role = Role.Button
                         }
-                        role = Role.Button
+                    } else {
+                        Modifier
                     }
-                } else {
-                    Modifier
-                }
-            ),
-        cornerRadius = 12.dp,
-        containerColor = animatedContainerColor,
-        elevation = elevation
-    ) {
-        SelectionItemCardContent(
-            title = title,
-            subtitle = subtitle,
-            supportingContent = supportingContent,
-            isEnabled = isEnabled,
-            isSelected = isSelected,
-            inSelectionMode = inSelectionMode,
-            leadingContent = leadingContent,
-            onEnabledChange = onEnabledChange,
-            onClickEdit = onClickEdit,
-            trailingAction = trailingAction,
-            dropdownContent = dropdownContent,
-            enableSwitchContentDescription = enableSwitchContentDescription,
-            editContentDescription = editContentDescription,
-            moreContentDescription = moreContentDescription
-        )
+                ),
+            cornerRadius = if (flatUi) 8.dp else 12.dp,
+            containerColor = animatedContainerColor,
+            elevation = if (flatUi) 0.dp else elevation
+        ) {
+            SelectionItemCardContent(
+                title = title,
+                subtitle = subtitle,
+                supportingContent = supportingContent,
+                isEnabled = isEnabled,
+                isSelected = isSelected,
+                inSelectionMode = inSelectionMode,
+                leadingContent = leadingContent,
+                onEnabledChange = onEnabledChange,
+                onClickEdit = onClickEdit,
+                trailingAction = trailingAction,
+                dropdownContent = dropdownContent,
+                enableSwitchContentDescription = enableSwitchContentDescription,
+                editContentDescription = editContentDescription,
+                moreContentDescription = moreContentDescription
+            )
+        }
+        if (flatUi) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.5.dp,
+                color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+            )
+        }
     }
 }
 

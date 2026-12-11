@@ -138,13 +138,11 @@ fun SearchBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
-                shape = RoundedCornerShape(32.dp),
-                color = resolvedBackgroundColor,
+                shape = RoundedCornerShape(if (flatUi) 12.dp else 32.dp),
+                color = if (flatUi) LegadoTheme.colorScheme.surfaceContainerLow else resolvedBackgroundColor,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                border = if (flatUi) {
-                    BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                } else null,
+                border = null,
             ) {
                 AppDenseTextField(
                     state = textFieldState,

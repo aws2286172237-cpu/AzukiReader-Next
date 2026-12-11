@@ -1,5 +1,6 @@
 package io.legado.app.ui.theme
 
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -26,6 +27,7 @@ internal val LocalMochiScrollBlurProgress = compositionLocalOf<MutableState<() -
 internal fun ProvideMochiTheme(
     colorScheme: ColorScheme,
     isDark: Boolean,
+    enableOverscroll: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val typography = MaterialTheme.typography
@@ -34,6 +36,7 @@ internal fun ProvideMochiTheme(
     val registry = LocalMochiBackdropRegistry.current ?: remember { MochiBackdropRegistry() }
     val colors = remember(colorScheme, isDark) { colorScheme.toMochiColorScheme(isDark) }
     val textStyles = remember(typography) { typography.toMochiTextStyles() }
+    val inheritedOverscroll = LocalOverscrollFactory.current
     MochiTheme(
         colors = colors,
         textStyles = textStyles,
@@ -46,7 +49,14 @@ internal fun ProvideMochiTheme(
         ),
         content = {
             CompositionLocalProvider(LocalMochiBackdropRegistry provides registry) {
-                ProvideMochiOverscroll(content = content)
+                ProvideMochiOverscroll {
+                    val mochiOverscroll = LocalOverscrollFactory.current
+                    CompositionLocalProvider(
+                        LocalOverscrollFactory provides if (enableOverscroll) mochiOverscroll else inheritedOverscroll
+                    ) {
+                        content()
+                    }
+                }
             }
         },
     )

@@ -91,8 +91,9 @@ fun SplicedColumnGroup(
         else -> 16.dp
     }
     val flatUi = LocalFlatUiEnabled.current
+    // 极简扁平化：彻底去掉外框描边，内容平铺在干净纯色页面底上，仅靠留白与内部淡分隔线区分。
     val border = if (flatUi) {
-        BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+        null
     } else if (themeSettings.appTheme == "wenku8") {
         BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant)
     } else if (themeSettings.overrideBaseCardBorder) {
@@ -154,9 +155,9 @@ fun SplicedColumnGroup(
                     .fillMaxWidth()
                     .onPlaced { couiGroup.coordinates = it }
                     .clip(shape)
-                    .background(colors.card)
+                    .background(if (flatUi) Color.Transparent else colors.card)
                     .then(border?.let { Modifier.border(it, shape) } ?: Modifier)
-                    .appContainerBackground(AppContainerBackgroundType.Large),
+                    .then(if (flatUi) Modifier else Modifier.appContainerBackground(AppContainerBackgroundType.Large)),
                 content = groupContent,
             )
         }
@@ -172,8 +173,8 @@ fun SplicedColumnGroup(
                 modifier = Modifier
                     .clip(shape)
                     .then(border?.let { Modifier.border(it, shape) } ?: Modifier)
-                    .background(colors.container)
-                    .appContainerBackground(AppContainerBackgroundType.Large),
+                    .background(if (flatUi) Color.Transparent else colors.container)
+                    .then(if (flatUi) Modifier else Modifier.appContainerBackground(AppContainerBackgroundType.Large)),
                 colors = MochiListDefaults.colors(
                     container = Color.Transparent,
                     divider = if (enableItemDivider && themeSettings.itemDividerColor != 0) {
@@ -200,27 +201,34 @@ fun SplicedColumnGroup(
         CompositionLocalProvider(LocalSplicedColumnGroupState provides groupState) {
             when (composeEngine) {
                 ComposeEngine.Miuix -> {
-                    MiuixCard(
-                        modifier = Modifier.then(
-                            border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) }
-                                ?: Modifier
-                        ),
-                        cornerRadius = cornerRadius,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize()
-                                .clip(RoundedCornerShape(cornerRadius))
+                    if (flatUi) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            currentIndex[0] = 0
+                            items()
+                        }
+                    } else {
+                        MiuixCard(
+                            modifier = Modifier.then(
+                                border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) }
+                                    ?: Modifier
+                            ),
+                            cornerRadius = cornerRadius,
                         ) {
-                            Spacer(
+                            Box(
                                 modifier = Modifier
-                                    .matchParentSize()
-                                    .appContainerBackground(AppContainerBackgroundType.Large)
-                            )
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                currentIndex[0] = 0
-                                items()
+                                    .fillMaxWidth()
+                                    .animateContentSize()
+                                    .clip(RoundedCornerShape(cornerRadius))
+                            ) {
+                                Spacer(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .appContainerBackground(AppContainerBackgroundType.Large)
+                                )
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    currentIndex[0] = 0
+                                    items()
+                                }
                             }
                         }
                     }
@@ -233,14 +241,16 @@ fun SplicedColumnGroup(
                             .clip(RoundedCornerShape(cornerRadius))
                             .then(border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) } ?: Modifier)
                     ) {
-                        Spacer(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .appContainerBackground(AppContainerBackgroundType.Large)
-                        )
+                        if (!flatUi) {
+                            Spacer(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .appContainerBackground(AppContainerBackgroundType.Large)
+                            )
+                        }
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (flatUi) 0.dp else 2.dp)
                         ) {
                             currentIndex[0] = 0
                             items()

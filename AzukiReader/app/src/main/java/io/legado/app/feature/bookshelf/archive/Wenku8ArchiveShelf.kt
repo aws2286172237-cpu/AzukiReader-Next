@@ -25,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -100,6 +102,8 @@ fun Wenku8ArchiveShelf(
     /** 书架 3D 轮播是否无限循环；关闭时按实际藏书数量摆几本，翻到头即止。 */
     infiniteLoop: Boolean = false,
     author: (Int) -> String = { "" },
+    /** 可选副标题（如「作者 · 阅读进度」），未提供时回退为 [author]。 */
+    subtitle: ((Int) -> String)? = null,
     focusedBook: (@Composable (Int) -> Unit)? = null,
     book: @Composable (Int) -> Unit,
 ) {
@@ -160,10 +164,16 @@ fun Wenku8ArchiveShelf(
             val cover = ArchiveShelfGeometry.cover(width)
             val height = ArchiveShelfGeometry.height(cover)
             val pitch = if (effects.shelf3d) spine + 11f else cover + 24f
-            val rowHeight = if (effects.shelf3d) ArchiveShelfGeometry.baseY(cover, height) + height + 60f else height + 28f
+            // 收紧底部留白，使 3D 书架比例舒展
+            val rowHeight = if (effects.shelf3d) ArchiveShelfGeometry.baseY(cover, height) + height + 16f else height + 18f
             val density = LocalDensity.current.density
             val footprint = spine + cover * ArchiveShelfGeometry.depthX
-            val center = width / 2 - footprint / 2 + cover * .84f * ArchiveShelfGeometry.depthX
+            // 精确水平居中：抽出态偏移按视觉重心折中，并针对少量藏书自动居中补偿，避免整排偏右
+            val pullOffset = cover * .84f * ArchiveShelfGeometry.depthX
+            val smallShelfBalance = if (!infiniteLoop && count in 1..4) {
+                -((count - 1) * pitch * 0.16f)
+            } else 0f
+            val center = width / 2f - footprint / 2f + pullOffset * .30f + smallShelfBalance
             val radius = ceil((width / 2 + footprint + cover) / pitch).toInt()
             val lanes = remember(count, poolCenter, radius, infiniteLoop) {
                 if (count == 1) listOf(0)
@@ -197,16 +207,19 @@ fun Wenku8ArchiveShelf(
                         if (effects.shelf3d) ArchiveShelfGeometry.contains(local, spine, cover, height)
                         else local.x in 0f..cover && local.y in 0f..height
                     }
-                    detectTapGestures(onPress = {
-                        settling?.cancel()
-                        entrance.snapTo(1f)
-                        tryAwaitRelease()
-                    }, onTap = { point -> hit(point)?.let { lane ->
-                        if (abs(lane - focus) >= .03f) settle(lane.toFloat())
-                        else currentOpen?.invoke(slotIndex(lane))
-                    } }, onLongPress = { point -> hit(point)?.let { lane ->
-                        if (lane == archiveLaneRound(focus).toInt()) currentLongOpen?.invoke(slotIndex(lane))
-                    } })
+                    detectTapGestures(
+                        onTap = { point -> hit(point)?.let { lane ->
+                            settling?.cancel()
+                            scope.launch { entrance.snapTo(1f) }
+                            if (abs(lane - focus) >= .03f) settle(lane.toFloat())
+                            else currentOpen?.invoke(slotIndex(lane))
+                        } },
+                        onLongPress = { point -> hit(point)?.let { lane ->
+                            settling?.cancel()
+                            scope.launch { entrance.snapTo(1f) }
+                            if (lane == archiveLaneRound(focus).toInt()) currentLongOpen?.invoke(slotIndex(lane))
+                        } },
+                    )
                 }
                 .draggable(rememberDraggableState { delta -> if (count > 1) { settling?.cancel()
                         val oldLane = archiveLaneRound(focus)
@@ -260,17 +273,17 @@ fun Wenku8ArchiveShelf(
                                     withTransform({ transform(projection) }) { this@drawWithContent.drawContent() }
                                 } else drawContent()
                             }) {
-                                Column(Modifier.fillMaxSize().background(paper).padding(start = 10.dp, top = 9.dp, end = 10.dp, bottom = 8.dp)) {
-                                    Text("NO.%03d".format(index + 1), fontSize = 8.sp, fontFamily = FontFamily.Monospace, color = ink)
-                                    Spacer(Modifier.height(5.dp))
-                                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                                        // Match _LazyArchiveCover: distant volumes remain blank paper.
-                                        if (abs(lane - activeLane) <= 1) {
-                                            if (focused && focusedBook != null) focusedBook(index) else book(index)
-                                        }
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(paper)
+                                        .padding(4.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                ) {
+                                    // Match _LazyArchiveCover: distant volumes remain blank paper.
+                                    if (abs(lane - activeLane) <= 1) {
+                                        if (focused && focusedBook != null) focusedBook(index) else book(index)
                                     }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text("FILE / %03d".format(index + 1), fontSize = 8.sp, fontFamily = FontFamily.Monospace, color = ink)
                                 }
                             }
                             if (effects.shelf3d) {
@@ -314,33 +327,80 @@ fun Wenku8ArchiveShelf(
             }
         }
         val active = slotIndex(activeLane)
-        val labelHeight = with(LocalDensity.current) { (17.sp.toDp() * 1.35f * 2 + 12.sp.toDp() * 1.4f) } + 16.dp
-        Row(Modifier.fillMaxWidth().archiveShelfReveal(entrance.asState(), .52f).clickable { onOpen?.invoke(active) }
-            .height(labelHeight)
-            .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title(active), color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, lineHeight = (17 * 1.35f).sp, fontWeight = FontWeight.W700, minLines = 2, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
-                Text(author(active), fontSize = 12.sp, lineHeight = (12 * 1.4f).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(Modifier.fillMaxWidth().archiveShelfReveal(entrance.asState(), .72f), horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically) {
-            if (count > 1) IconButton(
-                onClick = { settle(stepLane(-1)) },
-                enabled = infiniteLoop || archiveLaneRound(focus).toInt() > 0,
+        val metaText = subtitle?.invoke(active)?.takeIf { it.isNotBlank() } ?: author(active)
+        // 3D 书架下方极简两行信息：
+        // 第 1 行：加粗书名；
+        // 第 2 行：左侧「作者 · 阅读进度」，右侧与作者行水平对齐「01 / 05」。
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .archiveShelfReveal(entrance.asState(), .52f)
+                .clickable { onOpen?.invoke(active) }
+                .padding(top = 6.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = title(active),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.W700,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, previous, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text("%02d / %02d".format(active + 1, count), fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (count > 1) IconButton(
-                onClick = { settle(stepLane(1)) },
-                enabled = infiniteLoop || archiveLaneRound(focus).toInt() < count - 1,
-            ) {
-                Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, next, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = metaText,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (count > 1) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Default.KeyboardArrowLeft,
+                            contentDescription = previous,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable(enabled = infiniteLoop || archiveLaneRound(focus).toInt() > 0) {
+                                    settle(stepLane(-1))
+                                },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (infiniteLoop || archiveLaneRound(focus).toInt() > 0) 0.75f else 0.25f
+                            ),
+                        )
+                    }
+                    Text(
+                        text = "%02d / %02d".format(active + 1, count),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (count > 1) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Default.KeyboardArrowRight,
+                            contentDescription = next,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable(enabled = infiniteLoop || archiveLaneRound(focus).toInt() < count - 1) {
+                                    settle(stepLane(1))
+                                },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (infiniteLoop || archiveLaneRound(focus).toInt() < count - 1) 0.75f else 0.25f
+                            ),
+                        )
+                    }
+                }
             }
         }
     }

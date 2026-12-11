@@ -438,12 +438,14 @@ internal fun upgradeDefaultReadingBackground(configs: List<ReadBookConfig.Config
         } else config
     }
 
-internal const val READ_CONFIG_PRESET_VERSION = 2
+internal const val READ_CONFIG_PRESET_VERSION = 3
 
 private val LEGACY_BUNDLED_PRESET_NAMES = setOf(
     "浅绿护眼",
     "默认",
+    "番茄",
     "微信读书",
+    "起点",
     "预设1",
     "预设2",
     "预设3",

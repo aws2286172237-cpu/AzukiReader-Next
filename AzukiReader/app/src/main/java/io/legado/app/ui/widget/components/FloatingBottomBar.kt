@@ -379,9 +379,7 @@ fun FloatingBottomBar(
                             lensRadius = themeSettings.bottomBarLensRadius.dp,
                         )
                         mochiBackdrop != null -> Modifier
-                        flatUi -> Modifier
-                            .background(containerColor.copy(alpha = 1f), capsuleShape)
-                            .border(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), capsuleShape)
+                        flatUi -> Modifier.background(containerColor.copy(alpha = 1f), capsuleShape)
                         else -> Modifier.shadow(4.dp, capsuleShape, clip = false)
                             .background(containerColor.copy(alpha = 1f), capsuleShape)
                     },
