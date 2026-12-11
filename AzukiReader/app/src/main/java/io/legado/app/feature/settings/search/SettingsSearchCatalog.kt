@@ -49,6 +49,14 @@ object SettingsSearchCatalog {
         SettingsSearchItem("theme.miuix_monet", SettingsSearchPage.Theme, R.string.miuix_monet, groupIndex = 0, groupTitleRes = R.string.theme, descriptionRes = R.string.miuix_monet_summary, parentId = "theme.compose_engine"),
         SettingsSearchItem("theme.theme", SettingsSearchPage.Theme, R.string.theme, groupIndex = 0, groupTitleRes = R.string.theme, parentId = "theme.miuix_monet"),
         SettingsSearchItem("theme.pure_black", SettingsSearchPage.Theme, R.string.pure_black, groupIndex = 0, parentId = "theme.compose_engine"),
+        // 扁平化界面：与「轻量效果」并列的全局外观开关。
+        // 页面里的 SearchableSetting("theme.flat_ui") 需要有这条描述符，否则打开外观页会抛
+        // "Unknown setting target: theme.flat_ui"（SearchableSettingsList.requireNotNull）。
+        SettingsSearchItem(
+            "theme.flat_ui", SettingsSearchPage.Theme, R.string.flat_ui,
+            groupIndex = 0, groupTitleRes = R.string.theme,
+            descriptionRes = R.string.flat_ui_summary,
+        ),
         SettingsSearchItem("theme.font_setting", SettingsSearchPage.Theme, R.string.font_setting, groupIndex = 0),
         SettingsSearchItem("theme.custom_theme_colors", SettingsSearchPage.Theme, R.string.custom_theme_colors, groupIndex = 0, parentId = "theme.theme"),
         SettingsSearchItem("theme.compose_engine", SettingsSearchPage.Theme, R.string.compose_engine, groupIndex = 0),
