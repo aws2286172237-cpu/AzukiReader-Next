@@ -109,6 +109,9 @@ enum class TopBarButtonStyle(val storageValue: String) {
 /** M3 顶栏按钮是否共享一个容器。 */
 internal val LocalTopBarMergeState = staticCompositionLocalOf { false }
 
+/** 一级页面非扁平化统一顶栏：功能按钮统一包裹精致纯白圆形外圈（深色深炭圆圈），与悬浮白色底栏呼应。 */
+internal val LocalUnifiedTopBarCircleButtons = staticCompositionLocalOf { false }
+
 @Composable
 private fun currentTopBarButtonStyle(): TopBarButtonStyle =
     if (LegadoTheme.composeEngine == ComposeEngine.Coui) TopBarButtonStyle.Plain
@@ -257,14 +260,15 @@ private fun TopBarButton(
     iconTint: Color = Color.Unspecified,
 ) {
     val engine = LegadoTheme.composeEngine
-    if (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported()) {
-        // ColorOS 16 顶栏按钮：纯白圆形按钮（CircleShape + #FFFFFF + 轻阴影），
-        // 深色模式下采用深炭灰圆形底 + 纯白图标，扁平化模式下去阴影改极细边框。
+    val useUnifiedCircle = LocalUnifiedTopBarCircleButtons.current
+    if (useUnifiedCircle || (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported())) {
+        // 一级页面非扁平化 / ColorOS 16 顶栏按钮：纯白圆形按钮（CircleShape + #FFFFFF + 轻阴影），
+        // 深色模式下采用深炭灰圆形底 + 纯白图标，扁平化模式下去阴影去圆框。
         val isDark = LegadoTheme.isDark
         val flatUi = LocalFlatUiEnabled.current
         val containerColor = when {
             flatUi -> Color.Transparent
-            isDark -> Color(0xFF222224)
+            isDark -> Color(0xFF262629)
             else -> Color.White
         }
         val defaultTint = if (isDark) Color.White else Color(0xFF111111)
@@ -272,8 +276,8 @@ private fun TopBarButton(
         val shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.08f)
         val borderColor = when {
             flatUi -> Color.Transparent
-            isDark -> Color.White.copy(alpha = 0.10f)
-            else -> Color.Black.copy(alpha = 0.04f)
+            isDark -> Color.White.copy(alpha = 0.14f)
+            else -> Color.Black.copy(alpha = 0.06f)
         }
         val sizeModifier = if (text != null) {
             Modifier.height(38.dp).defaultMinSize(minWidth = 38.dp)

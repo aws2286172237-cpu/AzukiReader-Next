@@ -118,6 +118,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -145,15 +146,19 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.feature.bookshelf.drawer.BookshelfGroupDrawer
 import io.legado.app.domain.model.PrivateUnlockTarget
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.ui.book.group.GroupEditSheet
 import io.legado.app.ui.book.info.GroupSelectSheet
 import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.adaptiveContentPaddingBookshelf
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
+import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.widget.components.AppPullToRefresh
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
@@ -1525,10 +1530,20 @@ private fun BookshelfTopBar(
     val filterContentDescription = stringResource(R.string.bookshelf_filter)
     val searchFirst = uiState.settings.bookshelfSearchActionDirectToSearch
     val exitEditModeDescription = stringResource(R.string.cancel_select)
-    val barColor = LegadoTheme.colorScheme.background
-    val searchPillBg = LegadoTheme.colorScheme.onSurface.copy(
-        alpha = if (LegadoTheme.isDark) 0.10f else 0.055f
-    )
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val hasImageBg = LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark)
+    val barColor = when {
+        hasImageBg -> Color.Transparent
+        flatUi -> resolveFlatBarSurfaceColor()
+        else -> LegadoTheme.colorScheme.background
+    }
+    val searchPillBg = when {
+        hasImageBg -> (if (isDark) Color(0xFF1C1C1E) else Color.White).copy(alpha = if (flatUi) 0.54f else 0.72f)
+        flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.055f)
+        isDark -> LegadoTheme.colorScheme.surfaceContainerHigh
+        else -> Color.White
+    }
     val placeholderText = remember(currentGroupName, uiState.upBooksCount) {
         val groupHint = if (currentGroupName.isNotBlank() && currentGroupName != "全部") {
             "在「$currentGroupName」中搜索"

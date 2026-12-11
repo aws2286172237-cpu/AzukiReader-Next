@@ -1,8 +1,11 @@
 package io.legado.app.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.ContentScale
@@ -11,6 +14,12 @@ import coil3.compose.AsyncImage
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import org.koin.compose.koinInject
 
+/**
+ * 标记根级 [AppBackground] 是否已绘制自定义全屏背景图 + 雾化蒙版，
+ * 避免内层页面在不需要独立模糊采样时重复绘制壁纸。
+ */
+internal val LocalAppBackgroundRendered = compositionLocalOf { false }
+
 @Composable
 fun AppBackground(
     darkTheme: Boolean,
@@ -18,24 +27,21 @@ fun AppBackground(
     content: @Composable () -> Unit
 ) {
     val themeSettings = LocalAppUiConfiguration.current.theme
-    val flatUi = LocalFlatUiEnabled.current
     val hasImageBg = enabled && themeSettings.hasBackgroundImage(darkTheme)
     val bgImagePath = if (darkTheme) {
         themeSettings.backgroundImageDark
     } else {
         themeSettings.backgroundImageLight
     }
-    val blur = if (flatUi) {
-        0
-    } else if (darkTheme) {
+    val blur = if (darkTheme) {
         themeSettings.backgroundImageDarkBlurring
     } else {
         themeSettings.backgroundImageBlurring
     }
+    val rendered = hasImageBg && !bgImagePath.isNullOrBlank()
 
     Box(modifier = Modifier.fillMaxSize()) {
-
-        if (hasImageBg && !bgImagePath.isNullOrBlank()) {
+        if (rendered) {
             AsyncImage(
                 model = bgImagePath,
                 contentDescription = null,
@@ -45,8 +51,16 @@ fun AppBackground(
                     .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier),
                 contentScale = ContentScale.Crop
             )
+            // 自适应柔和雾化遮罩：兼顾全屏壁纸氛围与扁平化无卡片文字 100% 可读性
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(resolveWallpaperScrimColor(darkTheme))
+            )
         }
 
-        content()
+        CompositionLocalProvider(LocalAppBackgroundRendered provides rendered) {
+            content()
+        }
     }
 }

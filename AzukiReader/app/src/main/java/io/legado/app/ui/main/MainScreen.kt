@@ -94,6 +94,7 @@ import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.legado.app.R
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.feature.explore.ExploreMainRoute
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleEndPadding
 import io.legado.app.ui.book.readaloud.ReadAloudBarCapsuleSize
@@ -568,7 +569,8 @@ fun MainScreen(
             modifier = Modifier.weight(1f),
             bottomBar = if (!useRail && mainUiState.showBottomView && !useFloatingBottomBar) {
                 {
-                    if (isMochi) AppMochiNavigationBar(
+                    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
+                    if (isMochi && !flatUi && !hasImageBg) AppMochiNavigationBar(
                         mochiTabs, pagerState.targetPage, onMochiTabSelect,
                         showLabel = showLabel, alwaysShowLabel = alwaysShowLabel,
                     ) else {

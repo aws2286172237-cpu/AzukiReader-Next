@@ -67,9 +67,12 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.hazeStyle.HazeLegado
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
+import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.R
 import io.legado.app.data.entities.BookSourcePart
@@ -148,7 +151,7 @@ fun ExploreMainRoute(
             }
 
             // 追踪列表上滑距离，驱动紧凑大标题收起 + 白色高斯柔焦吸顶栏（绝不拦截任何滚动手势）
-            val collapseRangeDp = 38.dp
+            val collapseRangeDp = 42.dp
             val collapseRangePx = with(density) { collapseRangeDp.toPx() }
             var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
 
@@ -179,7 +182,7 @@ fun ExploreMainRoute(
             }
 
             val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-            val actionRowHeightDp = 46.dp
+            val actionRowHeightDp = 50.dp
             val tabRowHeightDp = if (kinds.isNotEmpty()) 44.dp else 0.dp
             val expandedHeaderHeightDp = statusBarTopDp + actionRowHeightDp + collapseRangeDp + tabRowHeightDp
 
@@ -414,6 +417,8 @@ private fun ExploreGlassStickyTopBar(
 ) {
     val isDark = LegadoTheme.isDark
     val bgColor = LegadoTheme.colorScheme.background
+    val flatBarColor = resolveFlatBarSurfaceColor()
+    val hasImageBg = LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark)
     val isSticky = collapseProgress > 0.08f
     val globalGlassActive = isGlobalGlassBlurActive()
 
@@ -437,7 +442,15 @@ private fun ExploreGlassStickyTopBar(
         )
     }
     val surfaceModifier = when {
-        flatUi -> Modifier.background(bgColor)
+        hasImageBg && isSticky && !flatUi && hazeState != null -> Modifier
+            .hazeBlur(
+                input = HazeInput.Sources(hazeState),
+                style = frostStyle,
+            )
+            .background(frostTintColor.copy(alpha = (0.30f * collapseProgress).coerceIn(0f, 0.30f)))
+        hasImageBg && isSticky -> Modifier.background(bgColor.copy(alpha = 0.54f))
+        hasImageBg -> Modifier.background(Color.Transparent)
+        flatUi -> Modifier.background(flatBarColor)
         isSticky && hazeState != null -> Modifier
             .hazeBlur(
                 input = HazeInput.Sources(hazeState),
@@ -450,10 +463,11 @@ private fun ExploreGlassStickyTopBar(
 
     // 严格互斥两段式显隐，彻底根除半截被截断重影文字：
     // 展开大标题在 0..0.42 区间内干净消失；居中简洁标题在 0.52..1.0 区间内优雅淡入。
-    val expandedTitleHeight = 38.dp * (1f - collapseProgress).coerceIn(0f, 1f)
+    val expandedTitleHeight = 42.dp * (1f - collapseProgress).coerceIn(0f, 1f)
     val largeTitleAlpha = (1f - collapseProgress / 0.42f).coerceIn(0f, 1f)
     val collapsedTitleAlpha = ((collapseProgress - 0.52f) / 0.48f).coerceIn(0f, 1f)
-    val useCircleButtons = !flatUi && collapseProgress > 0.28f
+    // 非扁平化模式全站顶栏功能按钮统一包裹精致纯白圆形外圈，与底部悬浮白胶囊呼应；扁平模式无圆框。
+    val useCircleButtons = !flatUi
     val stickyCenterTitle = activeKindTitle?.takeIf { it.isNotBlank() } ?: title
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -463,12 +477,12 @@ private fun ExploreGlassStickyTopBar(
                 .then(surfaceModifier)
                 .statusBarsPadding(),
         ) {
-            // 第一行：左搜索 / 中吸顶居中简洁标题 / 右切源 + 更多（吸顶态包裹精致纯白圆形按钮）
+            // 第一行：左搜索 / 中吸顶居中简洁标题 / 右切源 + 更多（非扁平化统一纯白圆形按钮）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
-                    .padding(horizontal = 12.dp),
+                    .height(50.dp)
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExploreTopBarCircleButton(
@@ -534,8 +548,8 @@ private fun ExploreGlassStickyTopBar(
                         ) {
                             AppText(
                                 text = title,
-                                style = LegadoTheme.typography.headlineSmall.copy(
-                                    fontSize = 24.sp,
+                                style = LegadoTheme.typography.headlineMedium.copy(
+                                    fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
                                 color = LegadoTheme.colorScheme.onSurface,
@@ -622,7 +636,7 @@ private fun ExploreTopBarCircleButton(
         shadowElevation = if (showCircleChrome) 3.dp else 0.dp,
         tonalElevation = 0.dp,
         modifier = Modifier
-            .size(36.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
     ) {

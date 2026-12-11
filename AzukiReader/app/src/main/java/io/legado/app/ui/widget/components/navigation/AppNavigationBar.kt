@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.domain.model.settings.customColors
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.core.designsystem.wenku8.Wenku8Design
 import io.legado.app.core.designsystem.wenku8.Wenku8NavigationBar
 import io.legado.app.core.designsystem.wenku8.Wenku8NavigationItem
@@ -42,6 +43,7 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.regularHazeEffect
 import io.legado.app.ui.theme.miuixBottomBarBlur
+import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.widget.components.GlassDefaults
 import io.legado.app.ui.widget.components.text.AnimatedText
 import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
@@ -71,8 +73,12 @@ fun AppNavigationBar(
     val customSecondaryColor = themeSettings.customColors(LegadoTheme.isDark).secondary
     val hasCustomSecondary = themeSettings.appTheme == "12" &&
         themeSettings.enableDeepPersonalization && customSecondaryColor != 0
-    // 扁平化：贴底底栏不要毛玻璃，也不画顶部横线，直接与统一页面纯色底自然融合。
+    // 扁平化与壁纸适配：
+    // 1. 开启自定义背景图时：底栏与顶栏一致透明融入背景图，彻底消除底部硬白条；
+    // 2. 无背景图 + 扁平化模式：使用与纯白通栏顶栏 100% 一致的 resolveFlatBarSurfaceColor()，无顶部分割线，上下严格呼应。
     val flatUi = LocalFlatUiEnabled.current
+    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
+    val flatBarSurfaceColor = resolveFlatBarSurfaceColor()
     val hazeState = LocalHazeState.current
     val hazeModifier = if (!flatUi && hazeState != null) {
         Modifier.regularHazeEffect(hazeState)
@@ -84,14 +90,19 @@ fun AppNavigationBar(
     when (LegadoTheme.composeEngine) {
         ComposeEngine.Miuix -> {
             val baseColor = when {
+                hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.background.copy(alpha = 0.20f)
                 hasCustomSecondary -> Color(customSecondaryColor)
-                flatUi -> MiuixTheme.colorScheme.background
+                flatUi -> flatBarSurfaceColor
                 else -> GlassDefaults.glassColor(
                     noBlurColor = MiuixTheme.colorScheme.surface,
                     blurAlpha = GlassDefaults.TransparentAlpha
                 )
             }
-            val finalColor = baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
+            val finalColor = if (hasImageBg) {
+                baseColor
+            } else {
+                baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
+            }
 
             MiuixNavigationBar(
                 modifier = modifier.then(flatDividerModifier)
@@ -103,14 +114,19 @@ fun AppNavigationBar(
         }
         ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
             val baseColor = when {
+                hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.background.copy(alpha = 0.20f)
                 hasCustomSecondary -> Color(customSecondaryColor)
-                flatUi -> LegadoTheme.colorScheme.background
+                flatUi -> flatBarSurfaceColor
                 else -> GlassDefaults.glassColor(
                     noBlurColor = BottomAppBarDefaults.containerColor,
                     blurAlpha = GlassDefaults.TransparentAlpha
                 )
             }
-            val finalColor = baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
+            val finalColor = if (hasImageBg) {
+                baseColor
+            } else {
+                baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
+            }
 
             ShortNavigationBar(
                 modifier = modifier.then(flatDividerModifier).then(hazeModifier),

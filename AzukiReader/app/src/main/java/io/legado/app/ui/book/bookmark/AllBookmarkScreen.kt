@@ -16,6 +16,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -190,6 +192,7 @@ fun AllBookmarkScreen(
     val useUnifiedTabBar = embeddedInNavigation && selectedBook == null
     AppScaffold(
         modifier = if (useUnifiedTabBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = if (useUnifiedTabBar) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (useUnifiedTabBar) {
                 UnifiedTabTopBar(

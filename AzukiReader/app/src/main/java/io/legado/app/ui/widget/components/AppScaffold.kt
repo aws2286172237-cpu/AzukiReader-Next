@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.components
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import io.legado.app.core.designsystem.wenku8.wenku8ArchiveBackdrop
@@ -38,10 +39,12 @@ import dev.chrisbanes.haze.hazeSource
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.resolveWallpaperScrimColor
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.LocalTopBarBackdrop
 import io.legado.app.ui.theme.LocalMochiBackdropRegistry
@@ -169,7 +172,7 @@ fun AppScaffold(
         LegadoTheme.colorScheme.background
     }
 
-    val miuixContainerColor = if (hasImageBg && miuixBackdrop == null) {
+    val miuixContainerColor = if (hasImageBg) {
         Color.Transparent
     } else {
         miuixSurfaceColor
@@ -210,7 +213,7 @@ fun AppScaffold(
                     else -> MiuixFabPosition.End
                 }
                 Box(modifier = modifier.fillMaxSize()) {
-                    if (miuixBackdrop == null) {
+                    if (miuixBackdrop == null && !LocalAppBackgroundRendered.current) {
                         BackgroundImageContent(isDark = isDark, hazeState = null)
                     }
                     MiuixScaffold(
@@ -257,7 +260,9 @@ fun AppScaffold(
 
             ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
                 Box(modifier = modifier.fillMaxSize()) {
-                    if (mochiBackdrop == null && !mochiScrollBlur && couiBackdrop == null) {
+                    if (mochiBackdrop == null && !mochiScrollBlur && couiBackdrop == null &&
+                        (!LocalAppBackgroundRendered.current || hazeState != null || topBarBackgroundBackdrop != null)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -367,25 +372,26 @@ private fun BackgroundImageContent(
     }
 
     if (hasImageBg && !bgImagePath.isNullOrBlank()) {
-        if (hazeState != null) {
+        val imageModifier = Modifier
+            .fillMaxSize()
+            .then(if (blur > 0) Modifier.blur(blur.dp) else Modifier)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier)
+        ) {
             AsyncImage(
                 model = bgImagePath,
                 contentDescription = null,
                 imageLoader = org.koin.compose.koinInject(),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(hazeState),
+                modifier = imageModifier,
                 contentScale = ContentScale.Crop
             )
-        } else {
-            AsyncImage(
-                model = bgImagePath,
-                contentDescription = null,
-                imageLoader = org.koin.compose.koinInject(),
+            // 与根 AppBackground 一致的单层自适应柔和雾化遮罩，兼顾 Haze 采样与高可读性
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(blur.dp),
-                contentScale = ContentScale.Crop
+                    .background(resolveWallpaperScrimColor(isDark))
             )
         }
     }

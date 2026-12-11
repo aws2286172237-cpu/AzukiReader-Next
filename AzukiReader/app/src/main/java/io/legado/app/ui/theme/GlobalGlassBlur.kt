@@ -70,3 +70,28 @@ fun rememberGlobalGlassHazeStyle(
         blurAlpha = (tintAlpha * 100f).roundToInt().coerceIn(0, 100),
     )
 }
+
+/**
+ * 扁平化模式（无自定义背景图）下全站顶栏与贴底底栏共用的统一纯色底：
+ * 浅色模式为纯净纯白（与浅灰内容区形成上下对称呼应），深色模式跟随纯黑或统一深炭底。
+ */
+@Composable
+fun resolveFlatBarSurfaceColor(): Color {
+    val isDark = LegadoTheme.isDark
+    val pureBlack = LocalAppUiConfiguration.current.theme.isPureBlack
+    return when {
+        !isDark -> Color.White
+        pureBlack -> Color.Black
+        else -> Color(0xFF141416)
+    }
+}
+
+/**
+ * 自定义背景图上方的自适应柔和雾化遮罩：
+ * 保留壁纸氛围感，同时确保扁平化无卡片状态下的文字、图标与开关 100% 清晰可读。
+ */
+@Composable
+fun resolveWallpaperScrimColor(isDark: Boolean = LegadoTheme.isDark): Color {
+    val base = LegadoTheme.colorScheme.background
+    return base.copy(alpha = if (isDark) 0.65f else 0.72f)
+}

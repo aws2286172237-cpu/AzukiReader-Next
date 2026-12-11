@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
@@ -135,7 +136,9 @@ private fun BaseCard(
     }
     // 真正无框融入式扁平化：彻底去条条框框、去阴影、去贴在背景上的圆角白卡片，
     // 常规卡片容器色直接透明融入页面纯色背景，仅保留明确功能强调色（如主色选中态/错误提示）。
+    // 非扁平化且开启自定义背景图时，中性卡片使用轻度半透明白/深灰底（alpha = 0.82f），与壁纸自然融合。
     val flatUi = LocalFlatUiEnabled.current
+    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
     val finalBorder = if (flatUi) null else resolvedBorder
     val isNeutralCardColor = containerColor == null ||
         containerColor == LegadoTheme.colorScheme.cardContainer ||
@@ -147,6 +150,10 @@ private fun BaseCard(
     val finalContainerColor = when {
         isTransparent -> Color.Transparent
         flatUi && isNeutralCardColor -> Color.Transparent
+        !flatUi && hasImageBg && isNeutralCardColor -> {
+            val baseSurface = if (LegadoTheme.isDark) Color(0xFF1C1C1E) else Color.White
+            baseSurface.copy(alpha = (0.82f * alpha).coerceIn(0f, 1f))
+        }
         flatUi -> resolvedContainerColor
         else -> resolvedContainerColor
     }

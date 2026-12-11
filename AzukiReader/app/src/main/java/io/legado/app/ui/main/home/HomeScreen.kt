@@ -118,9 +118,9 @@ import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.progressIndicator.AppContainedLoadingIndicator
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
-import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
+import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.takePersistablePermissionSafely
@@ -414,6 +414,7 @@ fun HomeScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
+    val dashboardScrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -449,13 +450,13 @@ fun HomeScreen(
     }
 
     AppScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            GlassMediumFlexibleTopAppBar(
+            UnifiedTabTopBar(
                 title = stringResource(R.string.home),
                 subtitle = currentPageSourceName,
-                scrollBehavior = scrollBehavior,
+                showSearchBar = false,
+                isScrolled = dashboardScrollState.canScrollBackward,
                 actions = {
                     TopBarActionButton(
                         onClick = onToggleHomepageManage,
@@ -513,7 +514,6 @@ fun HomeScreen(
             scrollBehavior = scrollBehavior,
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val dashboardScrollState = rememberScrollState()
                 val moduleNestedScrollConnection = remember(dashboardScrollState) {
                     object : NestedScrollConnection {
                         override fun onPreScroll(

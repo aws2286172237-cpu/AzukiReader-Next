@@ -139,7 +139,7 @@ fun SearchBar(
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
                 shape = RoundedCornerShape(if (flatUi) 12.dp else 32.dp),
-                color = if (flatUi) LegadoTheme.colorScheme.surfaceContainerLow else resolvedBackgroundColor,
+                color = resolvedBackgroundColor,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 border = null,
