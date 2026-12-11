@@ -60,14 +60,11 @@ fun GlassMediumFlexibleTopAppBar(
     archiveCode: String? = null,
 ) {
 
-    // 「档案风格」的顶栏只在 Miuix 没有接管时才用。
-    // 原来的判断只比 appTheme == "wenku8"、完全不看引擎，而 appTheme 默认就是 wenku8，
-    // 于是「Miuix 引擎 + 暖纸配色」这个合法组合下，顶栏永远走 Wenku8TopBar、
-    // 根本进不到下面的 Miuix 玻璃分支 —— 「HyperOS 4 风格组件」开关怎么点都没反应。
-    // 打开该开关时让 Miuix 优先拥有自己的顶栏（含玻璃背板与 overflow 下拉）。
-    if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8" &&
-        !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()
-    ) {
+    val composeEngine = LegadoTheme.composeEngine
+    // 「档案风格」的顶栏只在 Material + 暖纸组合下生效；
+    // Miuix / COUI / Mochi 引擎始终拥有自己的顶栏（含 HyperOS 4 玻璃顶栏与 COUI 顶栏），
+    // 不再被 appTheme == "wenku8" 提前短路。
+    if (LegadoTheme.isWenku8 && !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(
             title, modifier, subtitle, navigationIcon, actions, bottomContent, archiveCode,
         )
@@ -75,7 +72,6 @@ fun GlassMediumFlexibleTopAppBar(
     }
     val hazeState = LocalHazeState.current
     val themeSettings = LocalAppUiConfiguration.current.theme
-    val composeEngine = LegadoTheme.composeEngine
     if (composeEngine == ComposeEngine.Coui) {
         AppCouiTopBar(
             title = title,
@@ -227,14 +223,18 @@ object GlassTopAppBarDefaults {
         val configuration = LocalAppUiConfiguration.current
         val composeEngine = ThemeResolver.resolveComposeEngine(configuration.appShell.composeEngine)
 
-        return if (configuration.theme.appTheme == "wenku8") {
+        val isWenku8Archive = composeEngine == ComposeEngine.Material &&
+            configuration.theme.appTheme == "wenku8"
+        val flatUi = io.legado.app.ui.theme.LocalFlatUiEnabled.current
+
+        return if (isWenku8Archive) {
             val behavior = TopAppBarDefaults.pinnedScrollBehavior()
             remember(behavior) { M3GlassScrollBehavior(behavior) }
         } else if (composeEngine == ComposeEngine.Miuix) {
             val miuixBehavior = MiuixScrollBehavior()
             remember(miuixBehavior) { MiuixGlassScrollBehavior(miuixBehavior) }
         } else if (composeEngine == ComposeEngine.Coui && configuration.theme.useFlexibleTopAppBar &&
-            configuration.theme.enableBlur
+            !flatUi && configuration.theme.enableBlur
         ) {
             val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior()
             remember(behavior) { CouiGlassScrollBehavior(behavior) }

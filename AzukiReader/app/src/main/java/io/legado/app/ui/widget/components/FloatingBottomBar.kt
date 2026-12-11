@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -79,17 +80,18 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.capsule.ContinuousCapsule
-import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.theme.CouiTheme
-import com.itos.coui.effect.couiNavigationFeedback
 import io.legado.app.domain.model.settings.customColors
 import io.legado.app.ui.animation.DampedDragAnimation
 import io.legado.app.ui.animation.InteractiveHighlight
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.appPressScale
 import io.legado.app.ui.theme.miuixCapsuleGlass
+import io.legado.app.ui.widget.components.coui.couiLiquidGlassCapsule
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import ui.feice.mochi.effect.glass.MochiGlassSurface
 import ui.feice.mochi.theme.MochiTheme
@@ -113,17 +115,19 @@ fun RowScope.FloatingBottomBarItem(
     val scale = LocalFloatingBottomBarTabScale.current
     val interactive = enabled && LocalFloatingBottomBarTabInteractive.current
     val isCoui = LegadoTheme.composeEngine == ComposeEngine.Coui
+    val pressSource = remember { MutableInteractionSource() }
     val interaction = if (isCoui && interactive) {
-        val source = remember { MutableInteractionSource() }
         Modifier
-            .couiNavigationFeedback(LegadoTheme.isDark, source)
-            .selectable(selected, source, indication = null, role = Role.Tab, onClick = onClick)
+            .appPressScale(pressSource)
+            .selectable(selected, pressSource, indication = null, role = Role.Tab, onClick = onClick)
     } else if (interactive) {
-        Modifier.clickable(interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
+        Modifier
+            .appPressScale(pressSource)
+            .clickable(interactionSource = pressSource, indication = null, role = Role.Tab, onClick = onClick)
     } else Modifier
     Column(
         modifier
-            .clip(if (isCoui) CouiCapsuleShape else ContinuousCapsule)
+            .clip(if (isCoui) CircleShape else ContinuousCapsule)
             // 背景采样副本与隐藏的导航项不能保留触摸节点，alpha=0 不会取消命中。
             .then(interaction)
             .fillMaxHeight()
@@ -159,10 +163,11 @@ fun FloatingBottomBar(
     val isInLightTheme = !LegadoTheme.isDark
     val themeSettings = LocalAppUiConfiguration.current.theme
     val engine = LegadoTheme.composeEngine
+    val flatUi = LocalFlatUiEnabled.current
     val isCoui = engine == ComposeEngine.Coui
-    val capsuleShape = if (isCoui) CouiCapsuleShape else ContinuousCapsule
-    val horizontalPadding = if (isCoui) 12.dp else 4.dp
-    val barHeight = if (isCoui) lerp(56f, 64f, compactProgress).dp else 64.dp
+    val capsuleShape = if (isCoui) CircleShape else ContinuousCapsule
+    val horizontalPadding = if (isCoui) 10.dp else 4.dp
+    val barHeight = if (isCoui) lerp(60f, 64f, compactProgress).dp else 64.dp
     val materialBackdrop = backdrop.takeIf { engine == ComposeEngine.Material && isBlurEnabled }
     val miuixGlass = engine == ComposeEngine.Miuix && isBlurEnabled && LocalMiuixBarBackdrop.current != null
     val mochiBackdrop = if (engine == ComposeEngine.Mochi && isBlurEnabled) LocalMochiBackdrop.current else null
@@ -207,24 +212,9 @@ fun FloatingBottomBar(
     }
 
     val tabsBackdrop = if (materialBackdrop != null) rememberLayerBackdrop() else null
-    // COUI 胶囊底面：浅色用高明度纯白（微透一点，保留"浮起"感），深色用深灰面。
-    // 描边极细且弱化，只用来勾出胶囊边界，不再压出灰蓝。
-    val couiDockFill = if (isInLightTheme) {
-        Color.White.copy(alpha = 0.92f)
-    } else {
-        Color(0xFF1C1C1E).copy(alpha = 0.94f)
-    }
-    val couiDockBorder = if (isInLightTheme) {
-        Color(0xFFE6E6E6)
-    } else {
-        Color.White.copy(alpha = 0.08f)
-    }
     val indicatorColor = when {
-        // 选中态用 COUI 强调色（= 该引擎的 primary），做柔和底胶囊；
-        // 原来是 Transparent，选中项只能靠缩放区分，看起来像块突兀的灰白块。
-        isCoui -> LegadoTheme.colorScheme.primary.copy(
-            alpha = if (isInLightTheme) 0.14f else 0.22f
-        )
+        // COUI 采用 ColorOS 16 极简黑白选中态：不画选中底块与横杠，靠实心纯黑/纯白图标与粗体字区分。
+        isCoui -> Color.Transparent
         isInLightTheme -> Color.Black.copy(alpha = 0.1f)
         else -> Color.White.copy(alpha = 0.1f)
     }
@@ -296,7 +286,7 @@ fun FloatingBottomBar(
                 }
             },
             onDrag = { _, dragAmount ->
-                if (tabWidthPx > 0f) {
+                if (tabWidthPx > 0f && !isCoui) {
                     updateValue(
                         (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
@@ -352,15 +342,14 @@ fun FloatingBottomBar(
                 )
                 .then(
                     when {
-                        // COUI 用「单层干净胶囊」，不再走 couiFloatingCapsule。
-                        //
-                        // 浮动材料是固定半透明 + COLOR_DODGE 混合的（浅色 firstColor=0xA3666666），
-                        // 与下层页面混色后整体发灰蓝；材料层、描边层和外面的 Wenku8DockUnderlay
-                        // 又各画一次，圆角处就叠出双层裁切的暗边杂影。
-                        // 这里只保留一层 shape 裁切 + 一道 0.5dp 弱化描边，颜色完全可控。
-                        engine == ComposeEngine.Coui -> Modifier
-                            .background(couiDockFill, capsuleShape)
-                            .border(0.5.dp, couiDockBorder, capsuleShape)
+                        // COUI 采用单层干净 CircleShape 液态亮白玻璃胶囊：
+                        // 浅色 White@0.85 + 28dp 实时模糊（回退 White@0.94），1dp 顶亮底淡白边 + 8dp 柔和浅阴影；
+                        // 深色对应深炭灰玻璃 + 微弱白边，彻底消除多层叠影与外框杂边。
+                        engine == ComposeEngine.Coui -> Modifier.couiLiquidGlassCapsule(
+                            backdrop = backdrop,
+                            isBlurEnabled = isBlurEnabled,
+                            isDark = !isInLightTheme,
+                        )
                         materialBackdrop != null -> Modifier.drawBackdrop(
                             backdrop = materialBackdrop,
                             shape = { ContinuousCapsule },
@@ -390,6 +379,9 @@ fun FloatingBottomBar(
                             lensRadius = themeSettings.bottomBarLensRadius.dp,
                         )
                         mochiBackdrop != null -> Modifier
+                        flatUi -> Modifier
+                            .background(containerColor.copy(alpha = 1f), capsuleShape)
+                            .border(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), capsuleShape)
                         else -> Modifier.shadow(4.dp, capsuleShape, clip = false)
                             .background(containerColor.copy(alpha = 1f), capsuleShape)
                     },
@@ -498,7 +490,7 @@ fun FloatingBottomBar(
             )
         }
 
-        if (tabWidthPx > 0f) {
+        if (tabWidthPx > 0f && !isCoui) {
             Box(
                 Modifier
                     .matchParentSize()

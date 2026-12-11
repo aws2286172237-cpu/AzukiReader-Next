@@ -29,7 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ui.theme.AppMotion
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.AppSlider
 
 @Composable
@@ -62,8 +64,8 @@ fun BoxScope.ReaderMenuAnimatedTop(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(tween(420, easing = Wenku8Motion.Ease), initialOffsetY = { -it }),
-        exit = slideOutVertically(tween(320, easing = Wenku8Motion.Retract), targetOffsetY = { -it }),
+        enter = AppMotion.readerTopEnter(),
+        exit = AppMotion.readerTopExit(),
         modifier = Modifier.align(Alignment.TopCenter),
         content = { content() },
     )
@@ -76,8 +78,8 @@ fun BoxScope.ReaderMenuAnimatedBottom(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(tween(420, easing = Wenku8Motion.Ease), initialOffsetY = { it }),
-        exit = slideOutVertically(tween(320, easing = Wenku8Motion.Retract), targetOffsetY = { it }),
+        enter = AppMotion.readerBottomEnter(),
+        exit = AppMotion.readerBottomExit(),
         modifier = Modifier.align(Alignment.BottomCenter),
         content = { content() },
     )
@@ -85,14 +87,22 @@ fun BoxScope.ReaderMenuAnimatedBottom(
 
 @Composable
 fun DefaultReaderMenuTopSurface(content: @Composable () -> Unit) {
+    val flatUi = LocalFlatUiEnabled.current
     Surface(
         color = LegadoTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = if (flatUi) androidx.compose.foundation.BorderStroke(
+            0.5.dp,
+            LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        ) else null,
         content = content,
     )
 }
 
 @Composable
 fun DefaultReaderMenuBottomSurface(content: @Composable () -> Unit) {
+    val flatUi = LocalFlatUiEnabled.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -100,8 +110,10 @@ fun DefaultReaderMenuBottomSurface(content: @Composable () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 16.dp),
         shape = RoundedCornerShape(if (LegadoTheme.isWenku8) 12.dp else 32.dp),
         color = LegadoTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         border = androidx.compose.foundation.BorderStroke(
-            1.dp,
+            if (flatUi) 0.5.dp else 1.dp,
             LegadoTheme.colorScheme.outlineVariant,
         ),
         content = content,

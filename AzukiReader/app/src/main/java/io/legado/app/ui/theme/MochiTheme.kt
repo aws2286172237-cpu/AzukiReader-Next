@@ -30,6 +30,7 @@ internal fun ProvideMochiTheme(
 ) {
     val typography = MaterialTheme.typography
     val settings = LocalAppUiConfiguration.current
+    val flatUi = LocalFlatUiEnabled.current
     val registry = LocalMochiBackdropRegistry.current ?: remember { MochiBackdropRegistry() }
     val colors = remember(colorScheme, isDark) { colorScheme.toMochiColorScheme(isDark) }
     val textStyles = remember(typography) { typography.toMochiTextStyles() }
@@ -39,8 +40,8 @@ internal fun ProvideMochiTheme(
         systemBarAppearance = false,
         materials = iosMaterials(
             isDark = isDark,
-            glass = Build.VERSION.SDK_INT >= 33 && settings.appShell.useFloatingBottomBarLiquidGlass,
-            blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && settings.theme.mochiScrollEdgeBlurEnabled,
+            glass = !flatUi && Build.VERSION.SDK_INT >= 33 && settings.appShell.useFloatingBottomBarLiquidGlass,
+            blur = !flatUi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && settings.theme.mochiScrollEdgeBlurEnabled,
             themeAccent = true,
         ),
         content = {

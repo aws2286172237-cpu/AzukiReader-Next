@@ -49,6 +49,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
+import io.legado.app.ui.theme.AppMotion
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import ui.feice.mochi.anim.MochiMotions
@@ -90,35 +91,16 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
 /** Fade only the upper surface, so the window never shows through two translucent pages.
  * Explicit alpha transitions keep NavDisplay lifecycle/predictive cancellation seekable.
  */
-internal fun comfortablePageTransform(forward: Boolean, motionEnabled: Boolean = true): ContentTransform {
-    if (!motionEnabled) return EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-    val spec = tween<Float>(
-        io.legado.app.core.designsystem.wenku8.chrome.Wenku8Motion.Page,
-        easing = io.legado.app.core.designsystem.wenku8.chrome.Wenku8Motion.Ease,
-    )
-    return if (forward) {
-        (fadeIn(spec) togetherWith fadeOut(spec, targetAlpha = 1f)).apply { targetContentZIndex = 1f }
-    } else {
-        (fadeIn(spec, initialAlpha = 1f) togetherWith fadeOut(spec)).apply { targetContentZIndex = -1f }
-    }
-}
+internal fun comfortablePageTransform(forward: Boolean, motionEnabled: Boolean = true): ContentTransform =
+    AppMotion.bookOpenTransform(forward = forward, motionEnabled = motionEnabled)
 
 private fun sidePushTransform(forward: Boolean, direction: Int, predictive: Boolean): ContentTransform {
-    // 返回方向必须"秒收敛"。
-    //
-    // Nav3 要等 AnimatedContent 真正结束才把下层 NavEntry 从 STARTED 升回 RESUMED，
-    // 而点击守卫（NavigationInteractionGuard）以 RESUMED 为可交互信号。spring 的临界
-    // 阻尼尾巴在 1px 阈值上能拖 1.5~2 秒：用户看到页面已经回来了，点下去却毫无反应。
-    // 所以前进仍用 spring（手感），返回统一用固定时长 tween，与 NAV_POP_DURATION_MILLIS 对齐。
-    // NavDisplay seeks the transition by gesture progress. Linear motion keeps that mapping direct.
+    // 返回方向必须"秒收敛"，避免拖延 Nav3 将下层 NavEntry 升回 RESUMED 的时机导致点击假死。
+    // 前进方向采用统一轻量轻阻尼弹簧，干脆顺滑无长拖尾。
     val motion: FiniteAnimationSpec<IntOffset> = when {
-        predictive -> tween(durationMillis = 300, easing = LinearEasing)
+        predictive -> tween(durationMillis = 260, easing = LinearEasing)
         !forward -> tween(durationMillis = NAV_POP_DURATION_MILLIS, easing = FastOutSlowInEasing)
-        else -> spring(
-            dampingRatio = 1f,
-            stiffness = MochiMotions.stiffnessFor(SidePushResponseSeconds),
-            visibilityThreshold = IntOffset(1, 1),
-        )
+        else -> AppMotion.pageSpring(visibilityThreshold = IntOffset(1, 1))
     }
     return if (forward) {
         slideInHorizontally(motion) { width -> direction * width } togetherWith

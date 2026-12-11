@@ -151,8 +151,14 @@ fun ProvideColorSchemeOverride(
     ) {
         when (composeEngine) {
             ComposeEngine.Miuix -> {
-                MiuixTheme(controller = requireNotNull(miuixController)) {
-                    content()
+                MaterialTheme(
+                    colorScheme = colorScheme,
+                    typography = MaterialTheme.typography,
+                    shapes = MaterialTheme.shapes,
+                ) {
+                    MiuixTheme(controller = requireNotNull(miuixController)) {
+                        content()
+                    }
                 }
             }
             ComposeEngine.Mochi -> {

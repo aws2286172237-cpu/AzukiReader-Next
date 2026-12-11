@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +86,7 @@ import io.legado.app.ui.book.read.sheet.TypographySection
 import io.legado.app.ui.book.readaloud.ReadAloudTimerConfig
 import io.legado.app.ui.book.readaloud.ReadAloudTimerSheet
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
 import io.legado.app.ui.widget.components.reader.ReaderMenuAnimatedBottom
 import io.legado.app.ui.widget.components.reader.ReaderMenuAnimatedTop
@@ -183,11 +185,12 @@ fun ReadBookMenuBar(
         }
 
         // Vertical brightness bar (right or left side)
+        val flatUi = LocalFlatUiEnabled.current
         val brightnessMode = state.menuConfig.showBrightnessView
         val brightnessVwPos = state.menuConfig.brightnessVwPos
         val brightnessIsLeft = brightnessVwPos == "0"
         val brightnessShape = RoundedCornerShape(if (LegadoTheme.isWenku8) 20.dp else 40.dp)
-        val useBrightnessHaze = readMenuBottomBarHazeEnabled(
+        val useBrightnessHaze = !flatUi && readMenuBottomBarHazeEnabled(
             hazeState = hazeState,
             menuConfig = state.menuConfig,
             isFloating = false,
@@ -235,12 +238,19 @@ fun ReadBookMenuBar(
                     shape = brightnessShape,
                     color = if (useBrightnessHaze) {
                         Color.Transparent
+                    } else if (flatUi) {
+                        menuColors.background.copy(alpha = 1f)
                     } else {
                         menuColors.background.copy(
                             alpha = state.menuConfig.readMenuBlurAlpha.coerceIn(0, 100) / 100f
                         )
                     },
                     contentColor = LegadoTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = if (flatUi) {
+                        BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    } else null,
                 ) {
                     BrightnessBar(
                         brightness = state.menuConfig.readBrightness,
@@ -392,7 +402,8 @@ private fun ReadBookMenuSurface(
     } else {
         560.dp
     }
-    val isFloating = state.menuConfig.readMenuFloatingBottomBar
+    val flatUi = LocalFlatUiEnabled.current
+    val isFloating = !flatUi && state.menuConfig.readMenuFloatingBottomBar
     val orientation = LocalConfiguration.current.orientation
     val currentNavBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     var lastValidNavBarHeightValue by rememberSaveable(orientation) { mutableFloatStateOf(currentNavBarHeight.value) }
@@ -502,7 +513,12 @@ private fun ReadBookMenuSurface(
             },
         shape = surfaceShape,
         color = colors.background.copy(alpha = 1f),
-        contentColor = colors.content
+        contentColor = colors.content,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = if (flatUi && bottomBarBorderWidth == 0) {
+            BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        } else null,
     ) {
         AnimatedContent(
             targetState = contentTarget,

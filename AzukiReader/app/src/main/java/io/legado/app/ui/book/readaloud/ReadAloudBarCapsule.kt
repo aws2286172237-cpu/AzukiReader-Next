@@ -88,12 +88,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.miuixCapsuleGlass
-import com.itos.coui.shape.CouiCapsuleShape
-import com.itos.coui.theme.CouiTheme
-import io.legado.app.ui.theme.ThemeResolver
-import io.legado.app.ui.widget.components.coui.LocalCouiFloatingNavigation
-import io.legado.app.ui.widget.components.coui.couiFloatingCapsule
-import io.legado.app.ui.widget.components.coui.rememberCouiCapsuleRenderer
+import io.legado.app.ui.widget.components.coui.couiLiquidGlassCapsule
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import ui.feice.mochi.effect.glass.MochiGlassSurface
 import ui.feice.mochi.theme.MochiTheme
@@ -173,22 +168,14 @@ fun ReadAloudBarCapsule(
         )
     }
     val engine = LegadoTheme.composeEngine
-    val capsuleShape = if (engine == ComposeEngine.Coui) CouiCapsuleShape else ContinuousCapsule
-    val couiBackdrop = LocalCouiFloatingNavigation.current?.backdrop
-    val couiSurface = if (engine == ComposeEngine.Coui && isBlurEnabled && couiBackdrop != null &&
-        ThemeResolver.isCouiSupported()
-    ) {
-        val renderer = rememberCouiCapsuleRenderer()
-        if (renderer != null) {
-            couiFloatingCapsule(couiBackdrop, renderer, shadowAlpha = if (showCapsuleShadow) shadowStrength else 0f)
-        } else null
-    } else null
+    val isCoui = engine == ComposeEngine.Coui
+    val capsuleShape = if (isCoui) CircleShape else ContinuousCapsule
     val materialGlass = engine == ComposeEngine.Material && isBlurEnabled && backdrop != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val miuixGlass = engine == ComposeEngine.Miuix && isBlurEnabled && LocalMiuixBarBackdrop.current != null
     val mochiBackdrop = if (engine == ComposeEngine.Mochi && isBlurEnabled) LocalMochiBackdrop.current else null
-    val containerColor = if (engine == ComposeEngine.Coui) {
-        CouiTheme.colorScheme.surface
+    val containerColor = if (isCoui) {
+        if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f)
     } else if (materialGlass || miuixGlass || mochiBackdrop != null) {
         LegadoTheme.colorScheme.surfaceContainer.copy(
             alpha = themeSettings.bottomBarBlurAlpha / 100f
@@ -197,7 +184,12 @@ fun ReadAloudBarCapsule(
         LegadoTheme.colorScheme.surfaceContainer
     }
     val surfaceModifier = when {
-        couiSurface != null -> couiSurface
+        isCoui -> Modifier.couiLiquidGlassCapsule(
+            backdrop = backdrop,
+            isBlurEnabled = isBlurEnabled,
+            isDark = isDark,
+            shadowAlpha = if (showCapsuleShadow) shadowStrength else 0f,
+        )
         materialGlass -> Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { ContinuousCapsule },

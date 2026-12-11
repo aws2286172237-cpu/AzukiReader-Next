@@ -39,6 +39,7 @@ import com.itos.coui.text.Text as CouiText
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.divider.SettingItemDivider
 import io.legado.app.ui.widget.components.title.AdaptiveTitle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -89,7 +90,10 @@ fun SplicedColumnGroup(
         composeEngine == ComposeEngine.Mochi -> MochiListDefaults.SectionCorner
         else -> 16.dp
     }
-    val border = if (themeSettings.appTheme == "wenku8") {
+    val flatUi = LocalFlatUiEnabled.current
+    val border = if (flatUi) {
+        BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+    } else if (themeSettings.appTheme == "wenku8") {
         BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant)
     } else if (themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
@@ -127,7 +131,11 @@ fun SplicedColumnGroup(
         val customShape = themeSettings.disableSplicedColumnGroupCornerRadius ||
             themeSettings.overrideBaseCardCornerRadius
         val colors = CouiPageDefaults.themeColors()
-        val shape = if (customShape) CouiShape(cornerRadius, cornerWeight = 3f) else CouiPageDefaults.shape
+        val shape = if (customShape) {
+            CouiShape(cornerRadius, cornerWeight = 3f)
+        } else {
+            CouiShape(22.dp, cornerWeight = 3f)
+        }
         val topSpacing = if (title.isEmpty()) CouiPageDefaults.groupSpacing else CouiPageDefaults.categoryTopSpacing
         // The surrounding list supplies the outer page margin. Keep only the row/header inset here.
         Column(modifier.fillMaxWidth().padding(top = topSpacing)) {
@@ -223,6 +231,7 @@ fun SplicedColumnGroup(
                             .fillMaxWidth()
                             .animateContentSize()
                             .clip(RoundedCornerShape(cornerRadius))
+                            .then(border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) } ?: Modifier)
                     ) {
                         Spacer(
                             modifier = Modifier

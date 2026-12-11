@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.components.menuItem
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
@@ -56,6 +57,7 @@ import com.itos.coui.menu.CouiMenuDefaults
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppContentColor
@@ -100,9 +102,10 @@ fun RoundDropdownMenu(
 ) {
     val popupContainerColor = LegadoTheme.colorScheme.surfaceContainer
     val engine = LegadoTheme.composeEngine
+    val flatUi = LocalFlatUiEnabled.current
     val glassOverlay = LocalAppGlassOverlay.current
 
-    if (engine == ComposeEngine.Miuix && glassOverlay != null && LocalHasMiuixPopupHost.current &&
+    if (!flatUi && engine == ComposeEngine.Miuix && glassOverlay != null && LocalHasMiuixPopupHost.current &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         LocalAppUiConfiguration.current.theme.useHyperOs4Components
     ) {
@@ -201,7 +204,11 @@ fun RoundDropdownMenu(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = shape,
-                shadowElevation = shadowElevation,
+                tonalElevation = if (flatUi) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else shadowElevation,
+                border = if (flatUi) {
+                    BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                } else null,
                 containerColor = popupContainerColor
             ) {
                 ProvideAppDensity {
@@ -281,6 +288,7 @@ fun RoundDropdownMenuLazy(
             }
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
+            val flatUi = LocalFlatUiEnabled.current
             val colorScheme = rememberOpaqueColorScheme()
             val popupContainerColor = if (LegadoTheme.composeEngine == ComposeEngine.Coui) {
                 CouiMenuDefaults.style().colors.container
@@ -291,7 +299,11 @@ fun RoundDropdownMenuLazy(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = shape,
-                shadowElevation = shadowElevation,
+                tonalElevation = if (flatUi) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else shadowElevation,
+                border = if (flatUi) {
+                    BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                } else null,
                 containerColor = popupContainerColor
             ) {
                 ProvideAppDensity {

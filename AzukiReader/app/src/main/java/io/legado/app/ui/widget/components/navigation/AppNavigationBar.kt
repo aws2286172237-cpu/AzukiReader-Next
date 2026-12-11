@@ -57,7 +57,7 @@ fun AppNavigationBar(
     content: @Composable RowScope.() -> Unit
 ) {
     val configuration = LocalAppUiConfiguration.current
-    if (configuration.theme.appTheme == Wenku8Design.ThemeValue) {
+    if (LegadoTheme.isWenku8) {
         Wenku8NavigationBar(modifier, content)
         return
     }
@@ -165,7 +165,7 @@ fun RowScope.AppNavigationBarItem(
     useCustomIcon: Boolean = false,
 ) {
     val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
-    if (LocalAppUiConfiguration.current.theme.appTheme == Wenku8Design.ThemeValue) {
+    if (LegadoTheme.isWenku8) {
         Wenku8NavigationItem(
             selected = selected, onClick = onClick, label = labelString,
             showLabel = m3ShowLabel && (m3AlwaysShowLabel || selected),

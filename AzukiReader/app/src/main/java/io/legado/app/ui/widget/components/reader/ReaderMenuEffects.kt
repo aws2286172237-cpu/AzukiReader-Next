@@ -7,6 +7,7 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.hazeStyle.HazeLegado
 
 @Composable
@@ -19,6 +20,7 @@ fun Modifier.readerMenuHazeEffect(
     blurRadius: Int,
     surfaceAlpha: Int,
 ): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val resolvedColor = tintColor
         .takeIf { visualState.useTint }
         ?: baseColor

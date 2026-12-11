@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.components.alert
 
 import android.os.Build
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppDensity
@@ -61,10 +63,11 @@ fun AppAlertDialog(
     dismissText: String = "取消",
     onDismiss: (() -> Unit)? = null,
 ) {
+    val flatUi = LocalFlatUiEnabled.current
     when (composeEngine) {
         ComposeEngine.Miuix -> {
             val themeSettings = LocalAppUiConfiguration.current.theme
-            val useGlassContainer = themeSettings.useHyperOs4Components &&
+            val useGlassContainer = !flatUi && themeSettings.useHyperOs4Components &&
                 LocalHasMiuixPopupHost.current &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             val backdrop = LocalMiuixBarBackdrop.current
@@ -158,7 +161,7 @@ fun AppAlertDialog(
         }
         ComposeEngine.Mochi -> {
             MochiOverlayAccessibility(show)
-            val backdrop = rememberMochiOverlayBackdrop(show)
+            val backdrop = if (flatUi) null else rememberMochiOverlayBackdrop(show)
             CompositionLocalProvider(LocalMochiBackdrop provides backdrop) {
                 MochiDialog(
                     visible = show,
@@ -197,16 +200,23 @@ fun AppAlertDialog(
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
             if (show) {
+                val dialogShape = if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8")
+                    androidx.compose.foundation.shape.RoundedCornerShape(4.dp) else AlertDialogDefaults.shape
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = modifier,
-                    shape = if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8")
-                        androidx.compose.foundation.shape.RoundedCornerShape(4.dp) else AlertDialogDefaults.shape,
+                    modifier = if (flatUi) {
+                        modifier.border(
+                            0.5.dp,
+                            LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            dialogShape,
+                        )
+                    } else modifier,
+                    shape = dialogShape,
                     containerColor = LegadoTheme.colorScheme.surfaceContainer,
                     iconContentColor = LegadoTheme.colorScheme.primary,
                     titleContentColor = LegadoTheme.colorScheme.onSurface,
                     textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
+                    tonalElevation = if (flatUi) 0.dp else AlertDialogDefaults.TonalElevation,
                     title = title?.let { { ProvideAppDensity { Text(text = it) } } },
                     text = {
                         ProvideAppDensity {

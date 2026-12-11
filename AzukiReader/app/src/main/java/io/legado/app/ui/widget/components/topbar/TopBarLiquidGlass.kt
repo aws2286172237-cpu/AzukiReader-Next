@@ -16,6 +16,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import io.legado.app.ui.animation.InteractiveHighlight
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalTopBarBackdrop
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -25,6 +26,7 @@ import kotlin.math.tanh
 
 @Composable
 internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val backdrop = LocalTopBarBackdrop.current ?: return this
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
     val policy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
@@ -81,4 +83,6 @@ internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
 
 @Composable
 internal fun topBarLiquidGlassEnabled(): Boolean =
-    LocalTopBarBackdrop.current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    !LocalFlatUiEnabled.current &&
+        LocalTopBarBackdrop.current != null &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

@@ -170,7 +170,7 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
                     ?.let { File(it).let { file -> "${file.lastModified()}:${file.length()}" } }.orEmpty(),
             ),
             header = ReaderTipRow(
-                visible = headerVisible(),
+                visible = headerVisible(page.id.pageIndex),
                 tips = tips(
                     context,
                     ReadBookConfig.tipHeaderLeft to ReadBookConfig.customTipHeaderLeft,
@@ -332,9 +332,12 @@ object LegacyReaderPageDecorationFactory : KoinComponent {
 
     private const val ZERO_PROGRESS = "0.0%"
 
-    private fun headerVisible(): Boolean = when (ReadBookConfig.headerMode) {
+    private fun headerVisible(pageIndex: Int? = null): Boolean = when (ReadBookConfig.headerMode) {
         1 -> true
         2 -> false
+        // 章节首页隐藏页眉：headerExtentPx()（pageIndex == null）仍保留一致的顶部页眉高度，
+        // 仅在章节第 0 页渲染时隐藏页眉内容，翻到第 2 页起显示章节名页眉。
+        3 -> pageIndex == null || pageIndex > 0
         else -> ReadBookConfig.hideStatusBar
     }
 

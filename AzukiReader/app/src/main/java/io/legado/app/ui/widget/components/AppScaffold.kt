@@ -103,27 +103,22 @@ fun AppScaffold(
         }
     }
     val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
     val configuration = LocalAppUiConfiguration.current
     val themeSettings = configuration.theme
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
     val composeEngine = LegadoTheme.composeEngine
     val hasBars = topBar != null || bottomBar != null
-    val hazeState = if (composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) {
+    val hazeState = if (!flatUi && composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) {
         remember { HazeState() }
     } else null
     val effectsPolicy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
-    val nativeSamplingSupported = !disableContentSampling && (effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
+    val nativeSamplingSupported = !flatUi && !disableContentSampling && (effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val liquidGlassEnabled = composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"
+    val liquidGlassEnabled = !flatUi && composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"
     val backdropBaseColor = LegadoTheme.colorScheme.background
-    val couiBackdrop = if (composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported() &&
-        nativeSamplingSupported && topBar != null && themeSettings.enableBlur
-    ) {
-        rememberCouiBackdrop {
-            drawRect(backdropBaseColor)
-            drawContent()
-        }
-    } else null
+    // COUI 顶栏已改为纯白圆形按钮与干净浅灰底，取消整页离屏录制以避免列表滑动掉帧。
+    val couiBackdrop: com.itos.coui.backdrop.CouiBackdrop? = null
     val couiTopBarHost = if (composeEngine == ComposeEngine.Coui && topBar != null) {
         val view = LocalView.current
         remember(couiBackdrop, view) { AppCouiTopBarHost(couiBackdrop, view) }
@@ -132,7 +127,7 @@ fun AppScaffold(
     val miuixEngine = composeEngine == ComposeEngine.Miuix
     val miuixSurfaceColor = MiuixTheme.colorScheme.surface
     val miuixBarBlur = miuixEngine && nativeSamplingSupported && hasBars && themeSettings.enableBlur
-    val miuixGlassMenus = miuixEngine && themeSettings.useHyperOs4Components &&
+    val miuixGlassMenus = !flatUi && miuixEngine && themeSettings.useHyperOs4Components &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val miuixBackdrop = if (nativeSamplingSupported && (miuixBarBlur || miuixGlassMenus)) {
         rememberMiuixLayerBackdrop {

@@ -24,6 +24,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.appPressScale
 import io.legado.app.ui.widget.components.AppContainerBackgroundType
 import io.legado.app.ui.widget.components.appContainerBackground
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
@@ -78,14 +79,21 @@ private fun BaseCard(
     useItemBackground: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
+    val isCoui = LegadoTheme.composeEngine == ComposeEngine.Coui
+    val defaultCardColor = if (isCoui) {
+        LegadoTheme.colorScheme.cardContainer
+    } else {
+        LegadoTheme.colorScheme.surfaceContainer
+    }
+    val resolvedContainerColor = (containerColor ?: defaultCardColor)
         .let { it.copy(alpha = it.alpha * alpha) }
     val themeSettings = LocalAppUiConfiguration.current.theme
     val isTransparent = containerColor == Color.Transparent
-    val resolvedCornerRadius = if (LegadoTheme.isWenku8) 4.dp else if (themeSettings.overrideBaseCardCornerRadius) {
-        themeSettings.baseCardCornerRadius.dp
-    } else {
-        cornerRadius
+    val resolvedCornerRadius = when {
+        LegadoTheme.isWenku8 -> 4.dp
+        themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
+        isCoui && cornerRadius == MiuixCardDefaults.CornerRadius -> 22.dp
+        else -> cornerRadius
     }
     val resolvedBorder = if (LegadoTheme.isWenku8 && !isTransparent) {
         border ?: BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant)
@@ -114,6 +122,7 @@ private fun BaseCard(
     val clickableModifier = if (onClick != null || onLongClick != null) {
         modifier
             .wenku8Press(interactions)
+            .appPressScale(interactions, enabled = !LegadoTheme.isWenku8)
             .clip(resolvedShape)
             .combinedClickable(
                 interactionSource = interactions,

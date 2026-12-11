@@ -104,6 +104,7 @@ import io.legado.app.ui.book.readaloud.morph.LocalReadAloudMorph
 import io.legado.app.ui.book.readaloud.morph.rememberReadAloudMorphState
 import io.legado.app.ui.book.readaloud.player.ReadAloudPlayerViewModel
 import io.legado.app.ui.main.bookshelf.BookshelfCoverPreloader
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.ThemeResolver
@@ -835,6 +836,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             // 因此验证页背后看不到书架/阅读界面，也没有可交互的入口
             PrivateAppStartGate {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    val isWenku8Archive = ThemeResolver.resolveComposeEngine(configuration.appShell.composeEngine) == ComposeEngine.Material &&
+                        configuration.theme.appTheme == "wenku8"
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -879,8 +882,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             sceneDecoratorStrategies = navigationSceneDecorators,
                             transitionSpec = {
                                 navigationPreset(
-                                    navigationAnimationStyle, true, navigationLayoutDirection, wenku8 = configuration.theme.appTheme == "wenku8",
-                                    motionEnabled = configuration.theme.appTheme != "wenku8" || wenku8MotionEnabled
+                                    navigationAnimationStyle, true, navigationLayoutDirection, wenku8 = isWenku8Archive,
+                                    motionEnabled = !isWenku8Archive || wenku8MotionEnabled
                                 ) ?: if (targetState is ListDetailScene) {
                                     // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
                                     // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
@@ -915,8 +918,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             },
                             popTransitionSpec = {
                                 navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection, wenku8 = configuration.theme.appTheme == "wenku8",
-                                    motionEnabled = configuration.theme.appTheme != "wenku8" || wenku8MotionEnabled
+                                    navigationAnimationStyle, false, navigationLayoutDirection, wenku8 = isWenku8Archive,
+                                    motionEnabled = !isWenku8Archive || wenku8MotionEnabled
                                 ) ?: if (initialState is ListDetailScene) {
                                     // 返回时双栏要做「右栏滑出、左栏回满」的收拢动画，所以离场场景
                                     // 必须活到动画结束；淡出叠加在收拢之上，下方已经恢复成单栏的同一页面。
@@ -951,8 +954,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             },
                             predictivePopTransitionSpec = { swipeEdge ->
                                 navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge, wenku8 = configuration.theme.appTheme == "wenku8",
-                                    motionEnabled = configuration.theme.appTheme != "wenku8" || wenku8MotionEnabled
+                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge, wenku8 = isWenku8Archive,
+                                    motionEnabled = !isWenku8Archive || wenku8MotionEnabled
                                 ) ?: ((slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(
@@ -977,7 +980,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             entryProvider = mainEntryProvider(
                                 backStack = backStack,
                                 configuration = configuration,
-                                readerMotionEnabled = wenku8MotionEnabled,
+                                // 仅在 Wenku8 档案风显式关闭动效时关闭阅读页过渡，其余引擎始终保留流畅打开/返回动画。
+                                readerMotionEnabled = !isWenku8Archive || wenku8MotionEnabled,
                                 onReaderInteractionChanged = { route, interactive -> readerInteraction = route to interactive },
                                 showMangaUi = mangaSettings.showMangaUi,
                                 useRail = useRail,

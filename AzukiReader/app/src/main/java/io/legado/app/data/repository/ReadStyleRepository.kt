@@ -5,7 +5,9 @@ import android.provider.OpenableColumns
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.PreferKey
 import io.legado.app.help.DefaultData
+import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadStyleResolver
 import io.legado.app.utils.FileUtils
@@ -37,13 +39,39 @@ class ReadStyleRepository(
 
     fun readConfigs(): List<ReadBookConfig.Config> {
         val configFile = File(configFilePath)
+        val storedPresetVersion = runCatching {
+            AppConfigStore.getInt(PreferKey.readConfigPresetVersion) ?: 0
+        }.getOrDefault(0)
         if (configFile.exists()) {
             try {
-                return upgradeDefaultReadingBackground(
+                val loaded = upgradeDefaultReadingBackground(
                     GSON.fromJsonArray<ReadBookConfig.Config>(configFile.readText()).getOrThrow()
                 )
+                if (storedPresetVersion < READ_CONFIG_PRESET_VERSION) {
+                    val migrated = migrateBundledReadConfigs(loaded, DefaultData.readConfigs)
+                    runCatching {
+                        FileUtils.writeTextAtomic(configFilePath, GSON.toJson(migrated))
+                        val updates = linkedMapOf<String, Any?>(
+                            PreferKey.readConfigPresetVersion to READ_CONFIG_PRESET_VERSION
+                        )
+                        val selected = AppConfigStore.getInt(PreferKey.readStyleSelect) ?: 0
+                        if (selected !in migrated.indices) {
+                            updates[PreferKey.readStyleSelect] = 0
+                        }
+                        AppConfigStore.putAll(updates)
+                    }
+                    return migrated
+                }
+                return loaded
             } catch (e: Exception) {
                 AppLog.put("读取排版配置文件出错", e)
+            }
+        }
+        if (storedPresetVersion < READ_CONFIG_PRESET_VERSION) {
+            runCatching {
+                AppConfigStore.putAll(
+                    mapOf(PreferKey.readConfigPresetVersion to READ_CONFIG_PRESET_VERSION)
+                )
             }
         }
         return DefaultData.readConfigs
@@ -409,3 +437,32 @@ internal fun upgradeDefaultReadingBackground(configs: List<ReadBookConfig.Config
             config.copy(name = "浅绿护眼", bgStr = "#E0EDDC")
         } else config
     }
+
+internal const val READ_CONFIG_PRESET_VERSION = 2
+
+private val LEGACY_BUNDLED_PRESET_NAMES = setOf(
+    "浅绿护眼",
+    "默认",
+    "微信读书",
+    "预设1",
+    "预设2",
+    "预设3",
+    "预设4",
+    "预设5",
+)
+
+/**
+ * 覆盖安装一次性迁移：将旧版内置排版刷新为最新 4 套（默认 / 番茄 / 微信读书 / 起点），
+ * 同时保留用户额外自建或重命名过的自定义排版。
+ */
+internal fun migrateBundledReadConfigs(
+    existing: List<ReadBookConfig.Config>,
+    bundled: List<ReadBookConfig.Config>,
+): List<ReadBookConfig.Config> {
+    val bundledNames = bundled.mapTo(hashSetOf()) { it.name }
+    val preservedCustom = existing.filterIndexed { index, config ->
+        val isLegacyShippedSlot = index < 6 && config.name in LEGACY_BUNDLED_PRESET_NAMES
+        !isLegacyShippedSlot && config.name !in bundledNames
+    }
+    return bundled + preservedCustom
+}

@@ -16,6 +16,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import io.legado.app.ui.animation.InteractiveHighlight
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -36,7 +37,7 @@ fun Modifier.readerMenuLiquidGlass(
     useLens: Boolean,
     interactive: Boolean = false,
 ): Modifier {
-    if (!readerMenuLiquidGlassAvailable(backdrop)) return this
+    if (LocalFlatUiEnabled.current || !readerMenuLiquidGlassAvailable(backdrop)) return this
 
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = if (interactive) {

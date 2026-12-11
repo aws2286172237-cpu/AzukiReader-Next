@@ -39,4 +39,4 @@ data class ReadStyleItem(
  * 放在领域模型而不是 data 层的 store：UI（主题列表的管理模式）也要用它判断"预设钉死"，
  * 而架构守卫只允许网关实现提到那个 store。
  */
-const val READ_STYLE_PRESET_COUNT = 5
+const val READ_STYLE_PRESET_COUNT = 4

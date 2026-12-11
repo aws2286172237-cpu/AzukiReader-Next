@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateDpAsState
@@ -106,13 +107,16 @@ import io.legado.app.ui.main.home.HomeRouteScreen
 import io.legado.app.ui.main.my.MyRouteScreen
 import io.legado.app.ui.main.my.PrefClickEvent
 import io.legado.app.ui.main.rss.RssRouteScreen
+import io.legado.app.ui.theme.AppMotion
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppContentColor
+import io.legado.app.ui.theme.appTabIconBounce
 import io.legado.app.ui.widget.components.mochi.AppMochiNavigationBar
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
@@ -289,7 +293,14 @@ fun MainScreen(
             return
         }
         coroutineScope.launch {
-            if (wenku8PageMotion) pagerState.requestScrollToPage(index) else pagerState.animateScrollToPage(index)
+            if (wenku8PageMotion) {
+                pagerState.requestScrollToPage(index)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = index,
+                    animationSpec = AppMotion.tabCrossfadeSpec(),
+                )
+            }
         }
     }
     var previousDestinations by remember { mutableStateOf(destinations) }
@@ -326,45 +337,39 @@ fun MainScreen(
     val useMiuixGlassNavigation = engine == ComposeEngine.Miuix && useLiquidGlass &&
         themeSettings.useHyperOs4Components
     val mochiPageBackdrop = if (isMochi && useLiquidGlass) rememberMochiBackdrop(LegadoTheme.colorScheme.background) else null
-    val pageBackground = LegadoTheme.colorScheme.background
-    val couiNavigation = if (isCoui && useLiquidGlass &&
-        pageBackground.alpha == 1f && ThemeResolver.isCouiSupported()
-    ) {
-        val renderer = rememberCouiCapsuleRenderer()
-        if (renderer != null) {
-            val pageBackdrop = rememberCouiBackdrop {
-                drawRect(pageBackground)
-                drawContent()
-            }
-            remember(pageBackdrop, renderer) { CouiFloatingNavigation(pageBackdrop, renderer) }
-        } else null
-    } else null
+    // COUI 悬浮胶囊采用轻量高明度材质，不再对整页内容做每帧离屏录制，彻底消除滑动掉帧。
+    val couiNavigation: CouiFloatingNavigation? = null
     val miuixPageBackdrop = if (engine == ComposeEngine.Miuix && useLiquidGlass) {
         rememberMiuixLayerBackdrop {
             drawRect(floatingBarSurfaceColor)
             drawContent()
         }
     } else null
-    val floatingBarBackdrop = if (useLiquidGlass) {
+    // 仅 Material / Wenku8 液态玻璃底栏需要 Kyant LayerBackdrop；COUI / Miuix / Mochi 不做多余整屏录制。
+    val floatingBarBackdrop = if (useLiquidGlass && (engine == ComposeEngine.Material || LegadoTheme.isWenku8)) {
         rememberLayerBackdrop {
             drawRect(floatingBarSurfaceColor)
             drawContent()
         }
     } else null
-    val mochiTabs = destinations.map { destination ->
-        val label = stringResource(destination.labelId)
-        val iconPath = mainUiState.customIconPath(destination)
-        val selectedPath = mainUiState.selectedCustomIconPath(destination).ifEmpty { iconPath }
-        MochiTabItem(
-            label = label,
-            selectedIcon = { tint -> ProvideAppContentColor(tint) {
-                NavigationIcon(destination, true, selectedPath, tint = tint)
-            } },
-            icon = { tint -> ProvideAppContentColor(tint) {
-                NavigationIcon(destination, false, iconPath, tint = tint)
-            } },
-        )
-    }.toImmutableList()
+    val mochiTabs = if (isMochi) {
+        destinations.map { destination ->
+            val label = stringResource(destination.labelId)
+            val iconPath = mainUiState.customIconPath(destination)
+            val selectedPath = mainUiState.selectedCustomIconPath(destination).ifEmpty { iconPath }
+            MochiTabItem(
+                label = label,
+                selectedIcon = { tint -> ProvideAppContentColor(tint) {
+                    NavigationIcon(destination, true, selectedPath, tint = tint)
+                } },
+                icon = { tint -> ProvideAppContentColor(tint) {
+                    NavigationIcon(destination, false, iconPath, tint = tint)
+                } },
+            )
+        }.toImmutableList()
+    } else {
+        persistentListOf()
+    }
     val onMochiTabSelect: (Int) -> Unit = { index ->
         destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) }
     }
@@ -803,7 +808,7 @@ fun MainScreen(
                             modifier = Modifier.align(Alignment.BottomCenter),
                             onHeightChanged = { floatingFooterHeight = it },
                         ) {
-                            val gap = ReadAloudBarCapsuleEndPadding
+                            val gap = if (isCoui) 12.dp else ReadAloudBarCapsuleEndPadding
                             val capsuleReserve by animateDpAsState(
                                 targetValue = if (readAloudCapsuleShown) ReadAloudBarCapsuleSize + gap else 0.dp,
                                 // 入场前立即留出空间；退场后逐步归还，避免停播时导航宽度跳变。
@@ -830,7 +835,7 @@ fun MainScreen(
                                 // 悬浮底栏按引擎分发：只有「暖纸档案」用 Wenku8 玻璃坞，
                                 // 其余引擎交给 FloatingBottomBar（它内部已按 Miuix / COUI /
                                 // Mochi / Material 各自处理胶囊形状、背板与高亮）。
-                                if (themeSettings.appTheme == ThemeResolver.APP_THEME_WENKU8) {
+                                if (LegadoTheme.isWenku8) {
                                     Wenku8GlassDock(
                                         items = destinations.map { destination ->
                                             Wenku8DockItem(
@@ -874,6 +879,13 @@ fun MainScreen(
                                             val customIconPath = mainUiState.customIconPath(destination)
                                             val selectedCustomIconPath =
                                                 mainUiState.selectedCustomIconPath(destination)
+                                            val couiItemColor = when {
+                                                !isCoui -> Color.Unspecified
+                                                selected && LegadoTheme.isDark -> Color.White
+                                                selected -> Color(0xFF111111)
+                                                LegadoTheme.isDark -> Color.White.copy(alpha = 0.55f)
+                                                else -> Color(0xFF666668)
+                                            }
                                             FloatingBottomBarItem(
                                                 onClick = {
                                                     handleMainDestinationClick(index, destination)
@@ -888,17 +900,23 @@ fun MainScreen(
                                                     } else {
                                                         customIconPath
                                                     },
-                                                    modifier = Modifier.size(24.dp),
+                                                    modifier = Modifier.size(if (isCoui) 22.dp else 24.dp),
+                                                    tint = couiItemColor,
                                                 )
                                                 if (showLabel) {
                                                     AppText(
-                                                        stringResource(
+                                                        text = stringResource(
                                                             if (destination == MainDestination.My) {
                                                                 R.string.setting
                                                             } else {
                                                                 destination.labelId
                                                             }
-                                                        )
+                                                        ),
+                                                        color = couiItemColor,
+                                                        fontSize = if (isCoui) 11.sp else 12.sp,
+                                                        fontWeight = if (isCoui && selected) FontWeight.Bold else FontWeight.Normal,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                     )
                                                 }
                                             }
@@ -1055,24 +1073,33 @@ private fun NavigationIcon(
         AsyncImage(
             model = customIconPath,
             contentDescription = null,
-            modifier = modifier.size(if (useCouiIcons) 24.dp else 40.dp)
+            modifier = modifier
+                .appTabIconBounce(selected)
+                .size(if (useCouiIcons) 24.dp else 40.dp)
         )
     } else {
-        val icon = if (useCouiIcons) {
-            when (destination) {
-                MainDestination.Home -> CouiIcons.Filled.Grid
-                MainDestination.Bookshelf -> CouiIcons.Filled.BookOpen
-                MainDestination.Explore -> if (selected) CouiIcons.Filled.WandSpark else CouiIcons.Outlined.WandSpark
-                MainDestination.Rss -> if (selected) CouiIcons.Filled.CloudLink else CouiIcons.Outlined.CloudLink
-                MainDestination.Bookmarks -> Icons.Outlined.BookmarkBorder
-                MainDestination.My -> CouiIcons.Filled.UserCircle
-            }
-        } else AppIcons.mainDestination(destination, selected)
-        AppIcon(
-            icon,
-            contentDescription = null,
-            modifier = if (useCouiIcons) modifier.size(24.dp) else modifier,
-            tint = tint,
-        )
+        Crossfade(
+            targetState = selected,
+            animationSpec = AppMotion.tabCrossfadeSpec(),
+            label = "navIconCrossfade",
+        ) { isSelected ->
+            val icon = if (useCouiIcons) {
+                when (destination) {
+                    MainDestination.Home -> CouiIcons.Filled.Grid
+                    MainDestination.Bookshelf -> CouiIcons.Filled.BookOpen
+                    MainDestination.Explore -> if (isSelected) CouiIcons.Filled.WandSpark else CouiIcons.Outlined.WandSpark
+                    MainDestination.Rss -> if (isSelected) CouiIcons.Filled.CloudLink else CouiIcons.Outlined.CloudLink
+                    MainDestination.Bookmarks -> Icons.Outlined.BookmarkBorder
+                    MainDestination.My -> CouiIcons.Filled.UserCircle
+                }
+            } else AppIcons.mainDestination(destination, isSelected)
+            AppIcon(
+                icon,
+                contentDescription = null,
+                modifier = (if (useCouiIcons) modifier.size(24.dp) else modifier)
+                    .appTabIconBounce(selected),
+                tint = tint,
+            )
+        }
     }
 }

@@ -1253,7 +1253,8 @@ private val tipTypeValues = with(ReadTipType) {
 private fun headerModes(context: Context): LinkedHashMap<Int, String> = linkedMapOf(
     Pair(0, context.getString(R.string.hide_when_status_bar_show)),
     Pair(1, context.getString(R.string.show)),
-    Pair(2, context.getString(R.string.hide))
+    Pair(2, context.getString(R.string.hide)),
+    Pair(3, context.getString(R.string.hide_on_chapter_first_page)),
 )
 
 private fun footerModes(context: Context): LinkedHashMap<Int, String> = linkedMapOf(

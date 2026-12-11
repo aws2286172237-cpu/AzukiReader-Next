@@ -63,6 +63,7 @@ import io.legado.app.R
 import io.legado.app.constant.ReadMenuBlurMode
 import io.legado.app.data.entities.BookSource
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.menuItem.MenuItemIcon
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
@@ -89,28 +90,34 @@ internal fun MenuTitleBar(
     eyeProtectionActive: Boolean,
 ) {
 
+    val flatUi = LocalFlatUiEnabled.current
     val topBarBorderWidth = state.menuConfig.readMenuBorderWidth
     val topBarBorderColor = readMenuBorderColor(state.menuConfig)
+    val flatDividerColor = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val isSliderDragging = LocalSliderDragState.current?.isDragging == true
-    val topBarSurfaceAlpha = state.menuConfig.readMenuBlurAlpha.coerceIn(0, 100)
-    val dragTopBarAlpha = topBarSurfaceAlpha.coerceAtMost(30)
+    val topBarSurfaceAlpha = if (flatUi) 100 else state.menuConfig.readMenuBlurAlpha.coerceIn(0, 100)
+    val dragTopBarAlpha = if (flatUi) 100 else topBarSurfaceAlpha.coerceAtMost(30)
     val animatedTopBarAlpha by animateFloatAsState(
         targetValue = if (isSliderDragging) dragTopBarAlpha.toFloat() else topBarSurfaceAlpha.toFloat(),
         animationSpec = tween(durationMillis = 200),
         label = "ReadMenuTopBarAlpha",
     )
-    val topBarAlpha = animatedTopBarAlpha / 100f
-    val useTopBarBlur = readMenuTopBarHazeEnabled(hazeState, state.menuConfig)
+    val topBarAlpha = if (flatUi) 1f else animatedTopBarAlpha / 100f
+    val useTopBarBlur = !flatUi && readMenuTopBarHazeEnabled(hazeState, state.menuConfig)
     val topBarVisualState = ReaderMenuVisualState(
         effect = if (useTopBarBlur) ReaderMenuEffect.Haze else ReaderMenuEffect.None,
         tintStyle = state.menuConfig.readMenuTopBarBlurStyle.toReaderMenuTintStyle(),
-        styleEnabled = true,
-        tintAllowed = true,
+        styleEnabled = !flatUi,
+        tintAllowed = !flatUi,
         tintFill = true,
     )
-    val topBarTintColor = readMenuTintColor(state.menuConfig)
-        .takeIf { topBarVisualState.useTint }
-        ?: colors.background
+    val topBarTintColor = if (flatUi) {
+        colors.background
+    } else {
+        readMenuTintColor(state.menuConfig)
+            .takeIf { topBarVisualState.useTint }
+            ?: colors.background
+    }
     val titleTextColor = readMenuTextColor(state.menuConfig)
     val labelStyle = LegadoTheme.typography.labelSmallEmphasized.copy(
         shadow = menuTextShadow
@@ -152,7 +159,16 @@ internal fun MenuTitleBar(
                 }
             )
             .then(
-                if (topBarBorderWidth > 0 && !useTitleCapsule) {
+                if (flatUi) {
+                    Modifier.drawBehind {
+                        drawLine(
+                            color = flatDividerColor,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 0.5.dp.toPx(),
+                        )
+                    }
+                } else if (topBarBorderWidth > 0 && !useTitleCapsule) {
                     Modifier.drawBehind {
                         val strokeWidth = topBarBorderWidth.dp.toPx()
                         drawLine(

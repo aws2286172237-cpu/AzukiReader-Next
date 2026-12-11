@@ -148,7 +148,7 @@ object ThemeEngine {
      * 露出一块突兀的浅色块。所以把五档都锚到 #0A0A0A~#242424，
      * 保证「纯黑页面 + 仍可分辨的卡片层次」。
      */
-    private fun ColorScheme.applyAmoledIfNeeded(
+    internal fun ColorScheme.applyAmoledIfNeeded(
         darkTheme: Boolean,
         isAmoled: Boolean
     ): ColorScheme {

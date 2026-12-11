@@ -271,16 +271,14 @@ fun ThemeConfigScreen(
                 }
 
                 SplicedColumnGroup {
-                    if (!isMiuixEngine) {
-                        SearchableSetting("theme.pure_black") {
-                            SwitchSettingItem(
-                                title = stringResource(R.string.pure_black),
-                                checked = theme.isPureBlack,
-                                onCheckedChange = { value ->
-                                    updateTheme { it.copy(isPureBlack = value) }
-                                }
-                            )
-                        }
+                    SearchableSetting("theme.pure_black") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.pure_black),
+                            checked = theme.isPureBlack,
+                            onCheckedChange = { value ->
+                                updateTheme { it.copy(isPureBlack = value) }
+                            }
+                        )
                     }
                     if (theme.appTheme == "wenku8") {
                         SwitchSettingItem(
@@ -319,9 +317,10 @@ fun ThemeConfigScreen(
                         val couiSupported = ThemeResolver.isCouiSupported()
                         val coui = ThemeResolver.COMPOSE_ENGINE_COUI
                         val wenku8Style = ThemeResolver.COMPOSE_ENGINE_WENKU8
-                        // 档案风格由配色承载，不是真实引擎：选着它时下拉要显示「Wenku8 · 阅读档案」，
-                        // 而不是下面那个被忽略的 composeEngine 值。
-                        val isArchiveStyle = theme.appTheme == ThemeResolver.APP_THEME_WENKU8
+                        // 档案风格由 Material 引擎 + 暖纸配色共同承载：仅当两者同时满足时显示
+                        // 「Wenku8 · 阅读档案」，防止 Miuix / COUI / Mochi 手动选暖纸配色时被错判。
+                        val isArchiveStyle = composeEngine == ComposeEngine.Material &&
+                            theme.appTheme == ThemeResolver.APP_THEME_WENKU8
                         val selectedValue = when {
                             isArchiveStyle -> wenku8Style
                             appShell.composeEngine.equals(coui, ignoreCase = true) ->
@@ -339,15 +338,7 @@ fun ThemeConfigScreen(
                                 entryValues = stringArrayResource(R.array.composeEngine_value) + coui,
                                 unavailableValues = if (couiSupported) emptySet() else setOf(coui),
                                 onValueChange = { value ->
-                                    if (value == wenku8Style) {
-                                        // 选回档案：只动配色，引擎保持用户当前选择。
-                                        onIntent(
-                                            ThemeConfigIntent.SelectTheme(ThemeResolver.APP_THEME_WENKU8)
-                                        )
-                                    } else {
-                                        // 离开档案：ViewModel 会顺手把配色从暖纸切到动态取色。
-                                        onIntent(ThemeConfigIntent.SetComposeEngine(value))
-                                    }
+                                    onIntent(ThemeConfigIntent.SetComposeEngine(value))
                                 },
                             )
                         }

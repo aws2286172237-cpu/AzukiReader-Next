@@ -31,12 +31,9 @@ fun buildThemeOverrideState(
     )
 
     if (isDark && usePureBlack) {
-        colorScheme = colorScheme.copy(
-            surface = Color.Black,
-            background = Color.Black,
-            surfaceContainerLow = Color(0xFF0A0A0A),
-            surfaceContainer = Color(0xFF121212)
-        )
+        colorScheme = with(ThemeEngine) {
+            colorScheme.applyAmoledIfNeeded(darkTheme = true, isAmoled = true)
+        }
     }
 
     return ThemeOverrideState(

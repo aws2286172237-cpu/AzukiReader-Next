@@ -45,7 +45,10 @@ import io.legado.app.utils.setStatusBarColorAuto
 import io.legado.app.utils.themeColor
 import io.legado.app.utils.toggleSystemBar
 import io.legado.app.utils.windowSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -153,20 +156,29 @@ abstract class BaseComposeActivity(
         toggleSystemBar(appUiConfigurationGateway.currentConfiguration.appShell.showStatusBar)
     }
 
+    private var bgImageJob: Job? = null
+
     open fun upBackgroundImage() {
-        try {
-            val background = ThemeConfigStore.getBgImage(this, windowManager.windowSize)
-            if (background != null) {
-                hasWindowBgImage = true
-                window.setBackgroundDrawable(background.toDrawable(resources))
-            } else if (hasWindowBgImage) {
-                hasWindowBgImage = false
-                lastWindowBgColor = null
-                window.setBackgroundDrawable(
-                    themeColor(com.google.android.material.R.attr.colorSurface).toDrawable()
-                )
+        val metrics = windowManager.windowSize
+        bgImageJob?.cancel()
+        bgImageJob = lifecycleScope.launch {
+            val background = withContext(Dispatchers.IO) {
+                runCatching { ThemeConfigStore.getBgImage(this@BaseComposeActivity, metrics) }.getOrNull()
             }
-        } catch (_: Exception) {}
+            if (isFinishing || isDestroyed) return@launch
+            try {
+                if (background != null) {
+                    hasWindowBgImage = true
+                    window.setBackgroundDrawable(background.toDrawable(resources))
+                } else if (hasWindowBgImage) {
+                    hasWindowBgImage = false
+                    lastWindowBgColor = null
+                    window.setBackgroundDrawable(
+                        themeColor(com.google.android.material.R.attr.colorSurface).toDrawable()
+                    )
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     protected var hasWindowBgImage = false

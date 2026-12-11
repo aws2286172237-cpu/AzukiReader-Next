@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.text.AppText
@@ -101,6 +103,7 @@ fun SearchBar(
     }
 
     val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
+    val flatUi = LocalFlatUiEnabled.current
     val resolvedBackgroundColor = if (backgroundColor != Color.Unspecified) {
         backgroundColor
     } else {
@@ -136,7 +139,12 @@ fun SearchBar(
                     .fillMaxWidth()
                     .padding(bottom = 4.dp),
                 shape = RoundedCornerShape(32.dp),
-                color = resolvedBackgroundColor
+                color = resolvedBackgroundColor,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                border = if (flatUi) {
+                    BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                } else null,
             ) {
                 AppDenseTextField(
                     state = textFieldState,

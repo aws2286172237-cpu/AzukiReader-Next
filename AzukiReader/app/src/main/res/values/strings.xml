@@ -1250,6 +1250,7 @@
     <string name="show">Show</string>
     <string name="hide">Hide</string>
     <string name="hide_when_status_bar_show">Hide when status bar show</string>
+    <string name="hide_on_chapter_first_page">Hide on chapter first page</string>
     <string name="reverse_toc">Reverse toc</string>
     <string name="show_discovery">Show Discovery</string>
     <string name="show_home">Show Home</string>

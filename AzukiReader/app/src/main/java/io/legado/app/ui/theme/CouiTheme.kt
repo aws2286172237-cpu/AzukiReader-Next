@@ -16,19 +16,63 @@ import com.itos.coui.material3.CouiMaterial3Style
 import com.itos.coui.theme.CouiPresets
 import com.itos.coui.theme.CouiTheme
 
+// ColorOS 16 / 液态亮白玻璃极简风浅色色板
+internal val CouiLightBackground = Color(0xFFF4F5F7)
+internal val CouiLightSurface = Color(0xFFFFFFFF)
+internal val CouiLightSurfaceContainer = Color(0xFFECEEF0)
+internal val CouiLightSurfaceContainerHigh = Color(0xFFE4E6EA)
+internal val CouiLightSurfaceContainerHighest = Color(0xFFDCDFE4)
+internal val CouiLightOnSurface = Color(0xFF111111)
+internal val CouiLightOnSurfaceVariant = Color(0xFF8A8A8E)
+internal val CouiLightOutline = Color.Black.copy(alpha = 0.08f)
+internal val CouiLightOutlineVariant = Color.Black.copy(alpha = 0.06f)
+
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 internal fun couiDefaultColorScheme(isDark: Boolean): ColorScheme {
     val colors = if (isDark) CouiPresets.Dark else CouiPresets.Light
     val inverse = if (isDark) CouiPresets.Light else CouiPresets.Dark
     val base = if (isDark) darkColorScheme() else lightColorScheme()
+    if (!isDark) {
+        return base.copy(
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            primaryContainer = CouiLightSurfaceContainer,
+            onPrimaryContainer = CouiLightOnSurface,
+            inversePrimary = inverse.accent,
+            secondary = colors.accentOnSurface,
+            onSecondary = CouiLightSurface,
+            secondaryContainer = CouiLightSurfaceContainer,
+            onSecondaryContainer = CouiLightOnSurface,
+            tertiary = colors.accentOnSurface,
+            onTertiary = colors.onAccent,
+            tertiaryContainer = CouiLightSurface,
+            onTertiaryContainer = CouiLightOnSurface,
+            background = CouiLightBackground,
+            onBackground = CouiLightOnSurface,
+            surface = CouiLightSurface,
+            onSurface = CouiLightOnSurface,
+            surfaceVariant = CouiLightSurfaceContainer,
+            onSurfaceVariant = CouiLightOnSurfaceVariant,
+            surfaceTint = Color.Transparent,
+            inverseSurface = inverse.surface,
+            inverseOnSurface = inverse.onSurface,
+            outline = CouiLightOutline,
+            outlineVariant = CouiLightOutlineVariant,
+            surfaceBright = CouiLightSurface,
+            surfaceDim = CouiLightBackground,
+            surfaceContainerLowest = CouiLightSurface,
+            surfaceContainerLow = CouiLightSurface,
+            surfaceContainer = CouiLightSurfaceContainer,
+            surfaceContainerHigh = CouiLightSurfaceContainerHigh,
+            surfaceContainerHighest = CouiLightSurfaceContainerHighest,
+        )
+    }
     return base.copy(
         primary = colors.accent,
         onPrimary = colors.onAccent,
         primaryContainer = colors.container,
         onPrimaryContainer = colors.onSurface,
         inversePrimary = inverse.accent,
-        // secondary 过去直接借用 onSurfaceVariant（正文次要文字色），结果次级强调的按钮、
-        // 标签全变成一片灰字色。改用 accent 在 surface 上的协调变体，配 surface 作前景。
         secondary = colors.accentOnSurface,
         onSecondary = colors.surface,
         secondaryContainer = colors.container,
@@ -46,17 +90,12 @@ internal fun couiDefaultColorScheme(isDark: Boolean): ColorScheme {
         surfaceTint = Color.Transparent,
         inverseSurface = inverse.surface,
         inverseOnSurface = inverse.onSurface,
-        // outline 同理：onSurfaceVariant 是文字色，画成分割线就是一道实心黑线。
-        // 弱化成低透明度，才是分割线该有的强度。
         outline = colors.onSurfaceVariant.copy(alpha = 0.22f),
         outlineVariant = colors.outlineVariant,
         surfaceBright = colors.container,
         surfaceDim = colors.background,
-        // 恢复层级递进：最低层（浅色纯白卡片）→ 低层 → 容器 → 高层 → 最高层。
-        // 原先 Lowest/Container 都等于 background，High/Highest 都等于 container，
-        // 中间只剩两档，卡片和页面糊成一块。
-        surfaceContainerLowest = if (isDark) colors.background else Color.White,
-        surfaceContainerLow = if (isDark) colors.card.compositeOver(colors.background) else Color.White,
+        surfaceContainerLowest = colors.background,
+        surfaceContainerLow = colors.card.compositeOver(colors.background),
         surfaceContainer = colors.background,
         surfaceContainerHigh = colors.container,
         surfaceContainerHighest = colors.container,
@@ -72,12 +111,41 @@ internal fun ProvideCouiTheme(
 ) {
     val style = remember { CouiMaterial3Style() }
     val defaults = style.themeDefaults(isDark)
-    val colors = if (useDefaultColors) {
-        val preset = if (isDark) CouiPresets.Dark else CouiPresets.Light
-        // Keep the native menu and card roles, with the host's optional AMOLED surface.
-        preset.copy(surface = MaterialTheme.colorScheme.surface)
-    } else {
-        defaults.colorScheme
+    val hostScheme = MaterialTheme.colorScheme
+    val colors = remember(
+        isDark,
+        useDefaultColors,
+        defaults,
+        hostScheme.background,
+        hostScheme.surface,
+        hostScheme.surfaceContainerLow,
+        hostScheme.surfaceContainer,
+    ) {
+        if (useDefaultColors) {
+            val preset = if (isDark) CouiPresets.Dark else CouiPresets.Light
+            if (!isDark) {
+                preset.copy(
+                    background = CouiLightBackground,
+                    surface = CouiLightSurface,
+                    container = CouiLightSurfaceContainer,
+                    card = CouiLightSurface,
+                    onSurface = CouiLightOnSurface,
+                    onSurfaceVariant = CouiLightOnSurfaceVariant,
+                    outlineVariant = CouiLightOutline,
+                )
+            } else {
+                // 深色与纯黑模式下，将主背景与容器阶梯同步到原生 COUI 配色，
+                // 确保原生 COUI 顶栏、卡片、弹窗在纯黑模式下同样真实呈现 #000000 背景。
+                preset.copy(
+                    background = hostScheme.background,
+                    surface = hostScheme.surface,
+                    card = hostScheme.surfaceContainerLow,
+                    container = hostScheme.surfaceContainer,
+                )
+            }
+        } else {
+            defaults.colorScheme
+        }
     }
     CouiTheme(
         darkTheme = isDark,

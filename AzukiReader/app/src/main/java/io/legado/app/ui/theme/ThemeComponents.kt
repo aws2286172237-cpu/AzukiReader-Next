@@ -203,9 +203,20 @@ fun MiuixThemeWrapper(
         val isDeepPersonalizationActive =
             themeSettings.appTheme == "12" && themeSettings.enableDeepPersonalization
         // MiuixTheme keeps one Colors instance and updates its state-backed fields in place.
-        // Caching by miuixColorScheme would therefore retain an obsolete LegadoColorScheme
-        // after a light/dark change.
-        val mappedColorScheme = run {
+        // 按关键槽位色值与配置维度做 remember 缓存：既能在深浅色/纯黑切换时立即更新，
+        // 又避免无关重组时重复分配 50+ 槽位对象引发全树重组。
+        val mappedColorScheme = remember(
+            miuixColorScheme.primary,
+            miuixColorScheme.background,
+            miuixColorScheme.surface,
+            miuixColorScheme.onSurface,
+            miuixColorScheme.surfaceContainer,
+            darkTheme,
+            pureBlack,
+            isDeepPersonalizationActive,
+            customColors,
+            themeSettings.bookInfoInputColor,
+        ) {
             val customBgColor = if (isDeepPersonalizationActive && customColors.background != 0) {
                 Color(customColors.background)
             } else {
@@ -309,7 +320,8 @@ fun MiuixThemeWrapper(
             )
         }
 
-        val glassOverlay = if (themeSettings.useHyperOs4Components && applyBackground &&
+        val flatUi = LocalFlatUiEnabled.current
+        val glassOverlay = if (!flatUi && themeSettings.useHyperOs4Components && applyBackground &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ) {
             remember { AppGlassOverlayState() }

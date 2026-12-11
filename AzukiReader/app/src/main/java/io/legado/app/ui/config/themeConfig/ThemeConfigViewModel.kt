@@ -102,11 +102,17 @@ class ThemeConfigViewModel(
                 effect = ThemeConfigEffect.ApplyDayNight,
             )
             is ThemeConfigIntent.SetComposeEngine -> {
-                updateAppShell { it.copy(composeEngine = intent.value) }
-                // 引擎离开「档案」时配色不能还停在暖纸上：那套配色会把页面重新拉回
-                // 档案风（浅米底 + 衬线标题），用户选了 Miuix / COUI / Mochi 却看不到变化。
-                if (_uiState.value.theme.appTheme == ThemeResolver.APP_THEME_WENKU8) {
-                    updateTheme { it.copy(appTheme = ThemeResolver.APP_THEME_DYNAMIC) }
+                viewModelScope.launch {
+                    if (intent.value == ThemeResolver.COMPOSE_ENGINE_WENKU8) {
+                        // 选回「Wenku8 · 阅读档案」：同协程同步切换，避免双次全树重组掉帧。
+                        themeSettingsGateway.update { it.copy(appTheme = ThemeResolver.APP_THEME_WENKU8) }
+                        appShellSettingsGateway.update { it.copy(composeEngine = "material") }
+                    } else {
+                        if (_uiState.value.theme.appTheme == ThemeResolver.APP_THEME_WENKU8) {
+                            themeSettingsGateway.update { it.copy(appTheme = ThemeResolver.APP_THEME_DYNAMIC) }
+                        }
+                        appShellSettingsGateway.update { it.copy(composeEngine = intent.value) }
+                    }
                 }
             }
             is ThemeConfigIntent.SetNavigationAnimationStyle -> updateAppShell {

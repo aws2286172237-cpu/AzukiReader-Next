@@ -3,15 +3,19 @@ package io.legado.app.ui.widget.components.tabRow
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -19,19 +23,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.itos.coui.chip.ChipTabButton
-import com.itos.coui.effect.couiButtonFeedback
-import com.itos.coui.shape.CouiCapsuleShape
-import com.itos.coui.theme.CouiTheme
-import com.itos.coui.theme.LocalCouiContentColor
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import io.legado.app.ui.widget.components.button.series.SmallOutlinedButton
 import io.legado.app.ui.widget.components.button.series.SmallToggleButton
-import io.legado.app.ui.widget.components.coui.rememberCouiCapsuleRenderer
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.mochi.keyboardClick
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
@@ -118,23 +117,43 @@ private fun CouiTabIconButton(
     modifier: Modifier,
     checked: Boolean,
 ) {
-    val colors = CouiTheme.colorScheme
-    val backdrop = currentCouiTabBackdrop()
-    val renderer = if (backdrop != null) rememberCouiCapsuleRenderer() else null
-    if (backdrop != null && renderer != null) {
-        ChipTabButton(modifier, onClick, contentDescription, backdrop, renderer = renderer) {
-            AppIcon(icon, null, Modifier.size(20.dp), if (checked) colors.accent else LocalCouiContentColor.current)
-        }
-    } else {
-        val interactionSource = remember { MutableInteractionSource() }
-        val background = if (checked) colors.accent.copy(alpha = 0.16f) else colors.outlineVariant.copy(alpha = 0.1f)
-        Box(
-            modifier = modifier.size(32.dp).clip(CouiCapsuleShape).background(background)
-                .couiButtonFeedback(interactionSource = interactionSource)
-                .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(icon, contentDescription, Modifier.size(20.dp), if (checked) colors.accent else colors.onSurface)
-        }
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val containerColor = if (isDark) Color(0xFF222224) else Color.White
+    val iconColor = when {
+        checked -> LegadoTheme.colorScheme.primary
+        isDark -> Color.White
+        else -> Color(0xFF111111)
+    }
+    val shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.07f)
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .then(
+                if (flatUi) {
+                    Modifier.border(0.5.dp, LegadoTheme.colorScheme.outline, CircleShape)
+                } else {
+                    Modifier
+                        .shadow(
+                            elevation = 3.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor,
+                        )
+                        .border(
+                            width = 0.5.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.04f),
+                            shape = CircleShape,
+                        )
+                }
+            )
+            .clip(CircleShape)
+            .background(containerColor, CircleShape)
+            .clickable(interactionSource, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        AppIcon(icon, contentDescription, Modifier.size(19.dp), iconColor)
     }
 }

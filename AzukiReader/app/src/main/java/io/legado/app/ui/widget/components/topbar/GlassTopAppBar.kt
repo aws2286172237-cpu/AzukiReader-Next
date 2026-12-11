@@ -34,15 +34,13 @@ fun GlassTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    // 同上：HyperOS 4 组件开启时让 Miuix 顶栏优先，否则档案风会把引擎分支整段吃掉。
-    if (io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme.appTheme == "wenku8" &&
-        !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()
-    ) {
+    val composeEngine = LegadoTheme.composeEngine
+    // 同上：只有 Material + 暖纸才走 Wenku8 档案顶栏，其余引擎始终走各自原生顶栏。
+    if (LegadoTheme.isWenku8 && !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(title, modifier, navigationIcon = navigationIcon, actions = actions)
         return
     }
     val hazeState = LocalHazeState.current
-    val composeEngine = LegadoTheme.composeEngine
     if (composeEngine == ComposeEngine.Coui) {
         AppCouiTopBar(title, modifier, navigationIcon, actions)
         return

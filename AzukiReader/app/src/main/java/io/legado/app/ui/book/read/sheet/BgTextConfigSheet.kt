@@ -230,7 +230,9 @@ fun BgTextConfigSheet(
         content = {
             presets.forEachIndexed { index, preset ->
                 val bgColor = runCatching { preset.bgStr.toColorInt() }
-                    .getOrDefault(0xFFEEEEEE.toInt())
+                    .getOrDefault(
+                        if (preset.bgStr == "qidian_paper.jpg") 0xFFEFEFEF.toInt() else 0xFFEEEEEE.toInt()
+                    )
                 val textColor = runCatching { preset.curTextColor() }
                     .getOrDefault(0xFF000000.toInt())
                 NormalCard(

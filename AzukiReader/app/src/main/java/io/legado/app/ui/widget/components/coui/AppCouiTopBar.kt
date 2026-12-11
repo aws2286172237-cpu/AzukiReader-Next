@@ -4,8 +4,11 @@ import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
@@ -105,7 +108,13 @@ internal fun AppCouiTopBar(
         CompositionLocalProvider(
             LocalAppCouiNativeToolbar provides true,
             LocalContentColor provides colors.actionIconColor,
-        ) { actions() }
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
     }
     Column(modifier.fillMaxWidth()) {
         if (backdrop != null) {
@@ -134,7 +143,7 @@ internal fun AppCouiTopBar(
                 )
             }
         } else {
-            val container = GlassTopAppBarDefaults.containerColor()
+            val container = LegadoTheme.colorScheme.background
             val solidColors = TopAppBarDefaults.topAppBarColors(
                 containerColor = container,
                 scrolledContainerColor = container,
@@ -151,6 +160,14 @@ internal fun AppCouiTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            val solidActions: @Composable RowScope.() -> Unit = {
+                Row(
+                    modifier = Modifier.padding(end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
             if (expanded) {
                 val solidBehavior = if (nativeBehavior != null) {
                     val limit = with(LocalDensity.current) {
@@ -165,7 +182,7 @@ internal fun AppCouiTopBar(
                     title = solidTitle,
                     subtitle = subtitleContent,
                     navigationIcon = navigationIcon,
-                    actions = actions,
+                    actions = solidActions,
                     collapsedHeight = CouiTopAppBarDefaults.collapsedHeight,
                     expandedHeight = CouiTopAppBarDefaults.expandedHeight,
                     windowInsets = CouiTopAppBarDefaults.windowInsets,
@@ -176,7 +193,7 @@ internal fun AppCouiTopBar(
                 TopAppBar(
                     title = { Column { solidTitle(); subtitleContent?.invoke() } },
                     navigationIcon = navigationIcon,
-                    actions = actions,
+                    actions = solidActions,
                     expandedHeight = CouiTopAppBarDefaults.height,
                     windowInsets = CouiTopAppBarDefaults.windowInsets,
                     colors = solidColors,

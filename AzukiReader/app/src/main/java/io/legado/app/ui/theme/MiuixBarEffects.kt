@@ -28,7 +28,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun isMiuixHyperOs4Enabled(): Boolean =
-    LegadoTheme.composeEngine == ComposeEngine.Miuix &&
+    !LocalFlatUiEnabled.current &&
+        LegadoTheme.composeEngine == ComposeEngine.Miuix &&
         LocalAppUiConfiguration.current.theme.useHyperOs4Components &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
@@ -52,8 +53,9 @@ internal fun MiuixBlurredTopBar(
 ) {
     val backdrop = LocalMiuixBarBackdrop.current
     val theme = LocalAppUiConfiguration.current.theme
+    val flatUi = LocalFlatUiEnabled.current
     Box(modifier) {
-        if (backdrop != null && theme.enableBlur) {
+        if (!flatUi && backdrop != null && theme.enableBlur) {
             val progressive = theme.enableProgressiveBlur
             val radius = if (fixedStyle) 24f else theme.topBarBlurRadius.toFloat()
             val colors = BlurDefaults.blurColors(
@@ -97,6 +99,7 @@ internal fun MiuixBlurredTopBar(
 
 @Composable
 internal fun Modifier.miuixBottomBarBlur(): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val backdrop = LocalMiuixBarBackdrop.current ?: return this
     val theme = LocalAppUiConfiguration.current.theme
     if (!theme.enableBlur) return this
@@ -120,6 +123,7 @@ internal fun Modifier.miuixCapsuleGlass(
     blurRadius: Dp = 12.dp,
     lensRadius: Dp = 8.dp,
 ): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val backdrop = LocalMiuixBarBackdrop.current ?: return this
     val highlight = if (LegadoTheme.isDark) Highlight.GlassStrokeSmallDark else Highlight.GlassStrokeSmallLight
     return drawBackdrop(

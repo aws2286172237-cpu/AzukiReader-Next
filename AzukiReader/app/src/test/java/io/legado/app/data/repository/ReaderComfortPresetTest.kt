@@ -14,14 +14,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class ReaderComfortPresetTest {
-    @Test fun `first shipped preset is the default green and keeps five protected slots`() {
+    @Test fun `shipped presets contain exactly default tomato weread qidian and match protected count`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val configs = context.assets.open("defaultData/readConfig.json").bufferedReader().use {
             GSON.fromJsonArray<ReadBookConfig.Config>(it.readText()).getOrThrow()
         }
-        assertEquals("#E0EDDC", configs.first().bgStr)
+        assertEquals(listOf("默认", "番茄", "微信读书", "起点"), configs.map { it.name })
+        assertEquals("#E0EDDC", configs[0].bgStr)
+        assertEquals("#E8E3CF", configs[1].bgStr)
+        assertEquals("#F8F8FA", configs[2].bgStr)
+        assertEquals(1, configs[3].bgType)
+        assertEquals("qidian_paper.jpg", configs[3].bgStr)
         assertEquals(0, io.legado.app.domain.model.settings.ReadSettings().readStyleSelect)
-        assertTrue(configs.size >= io.legado.app.domain.model.settings.READ_STYLE_PRESET_COUNT)
+        assertEquals(io.legado.app.domain.model.settings.READ_STYLE_PRESET_COUNT, configs.size)
+        context.assets.open("bg/qidian_paper.jpg").use { stream ->
+            assertTrue(stream.readBytes().isNotEmpty())
+        }
     }
 
     @Test fun `shipped preset and fallback use requested typography and margins`() {
@@ -58,5 +66,25 @@ class ReaderComfortPresetTest {
         assertEquals(listOf(custom, old), upgradeDefaultReadingBackground(listOf(custom, old)))
         assertEquals(upgraded, upgradeDefaultReadingBackground(upgraded))
         assertEquals(listOf(old.copy(bgStr = "#ffffff")), upgradeDefaultReadingBackground(listOf(old.copy(bgStr = "#ffffff"))))
+    }
+
+    @Test fun `preset migration refreshes legacy slots and keeps user custom styles`() {
+        val legacy = listOf(
+            ReadBookConfig.Config(name = "浅绿护眼"),
+            ReadBookConfig.Config(name = "预设1"),
+            ReadBookConfig.Config(name = "预设2"),
+            ReadBookConfig.Config(name = "预设3"),
+            ReadBookConfig.Config(name = "预设4"),
+            ReadBookConfig.Config(name = "预设5"),
+            ReadBookConfig.Config(name = "我的自定义", bgStr = "#123456"),
+        )
+        val bundled = listOf(
+            ReadBookConfig.Config(name = "默认"),
+            ReadBookConfig.Config(name = "番茄"),
+            ReadBookConfig.Config(name = "微信读书"),
+            ReadBookConfig.Config(name = "起点"),
+        )
+        val migrated = migrateBundledReadConfigs(legacy, bundled)
+        assertEquals(listOf("默认", "番茄", "微信读书", "起点", "我的自定义"), migrated.map { it.name })
     }
 }

@@ -17,6 +17,7 @@ import io.legado.app.ui.widget.components.GlassDefaults
 fun Modifier.responsiveHazeEffect(
     state: HazeState
 ): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val themeSettings = LocalAppUiConfiguration.current.theme
     val enableBlur = themeSettings.enableBlur
     val enableProgressiveBlur = themeSettings.enableProgressiveBlur
@@ -50,6 +51,7 @@ fun Modifier.responsiveHazeEffect(
 fun Modifier.responsiveHazeEffectFixedStyle(
     state: HazeState
 ): Modifier {
+    if (LocalFlatUiEnabled.current) return this
     val enableBlur = LocalAppUiConfiguration.current.theme.enableBlur
     if (!enableBlur || LegadoTheme.composeEngine != ComposeEngine.Material) return this
     val containerColor = GlassDefaults.secondaryColorOr { MaterialTheme.colorScheme.surface }

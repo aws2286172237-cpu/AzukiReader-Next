@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,14 +54,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.itos.coui.theme.LocalCouiTextStyle
-import com.itos.coui.topappbar.TopAppBarButton as CouiTopAppBarButton
 import io.legado.app.R
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.appPressScale
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import io.legado.app.ui.widget.components.button.series.AnimatedActionButtonCore
 import io.legado.app.ui.widget.components.button.series.AnimatedIcon
@@ -69,8 +71,6 @@ import io.legado.app.ui.widget.components.button.series.SeriesButton
 import io.legado.app.ui.widget.components.button.series.SeriesIconButtonStyle
 import io.legado.app.ui.widget.components.button.series.TopBarSeriesIconButtonSize
 import io.legado.app.ui.widget.components.button.series.TopBarSeriesIconSize
-import io.legado.app.ui.widget.components.coui.LocalAppCouiNativeToolbar
-import io.legado.app.ui.widget.components.coui.rememberCouiCapsuleRenderer
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.mochi.keyboardClick
@@ -185,8 +185,11 @@ internal fun TopBarActionsRow(
     if (engine != ComposeEngine.Material) {
         Row(
             modifier = modifier,
-            horizontalArrangement = if (engine == ComposeEngine.Mochi) Arrangement.spacedBy(8.dp)
-                else Arrangement.End,
+            horizontalArrangement = if (engine == ComposeEngine.Mochi || engine == ComposeEngine.Coui) {
+                Arrangement.spacedBy(8.dp)
+            } else {
+                Arrangement.End
+            },
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -254,31 +257,77 @@ private fun TopBarButton(
     iconTint: Color = Color.Unspecified,
 ) {
     val engine = LegadoTheme.composeEngine
-    if (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported() &&
-        LocalAppCouiNativeToolbar.current
-    ) {
-        val renderer = rememberCouiCapsuleRenderer()
-        if (renderer != null) {
-            CouiTopAppBarButton(
-                modifier = modifier.semantics {
-                    role = Role.Button
+    if (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported()) {
+        // ColorOS 16 顶栏按钮：纯白圆形按钮（CircleShape + #FFFFFF + 轻阴影），
+        // 深色模式下采用深炭灰圆形底 + 纯白图标，扁平化模式下去阴影改极细边框。
+        val isDark = LegadoTheme.isDark
+        val flatUi = LocalFlatUiEnabled.current
+        val containerColor = if (isDark) Color(0xFF222224) else Color.White
+        val defaultTint = if (isDark) Color.White else Color(0xFF111111)
+        val resolvedTint = if (iconTint == Color.Unspecified) defaultTint else iconTint
+        val shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.08f)
+        val borderColor = when {
+            flatUi -> LegadoTheme.colorScheme.outline
+            isDark -> Color.White.copy(alpha = 0.10f)
+            else -> Color.Black.copy(alpha = 0.04f)
+        }
+        val sizeModifier = if (text != null) {
+            Modifier.height(38.dp).defaultMinSize(minWidth = 38.dp)
+        } else {
+            Modifier.size(38.dp)
+        }
+        val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .then(sizeModifier)
+                .appPressScale(interactionSource)
+                .then(
+                    if (!flatUi) {
+                        Modifier.shadow(
+                            elevation = 4.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = shadowColor,
+                            spotColor = shadowColor,
+                        )
+                    } else Modifier
+                )
+                .clip(CircleShape)
+                .background(containerColor, CircleShape)
+                .border(0.5.dp, borderColor, CircleShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                )
+                .semantics {
                     if (contentDescription != null && text != null) {
                         this.contentDescription = contentDescription
                     }
-                },
-                onClick = onClick,
-                text = text != null,
-                renderer = renderer,
-            ) {
-                if (text != null) {
-                    Text(text, color = LocalContentColor.current, style = LocalCouiTextStyle.current)
-                } else {
-                    val tint = if (iconTint == Color.Unspecified) LocalContentColor.current else iconTint
-                    AppIcon(imageVector, contentDescription, Modifier.size(24.dp), tint = tint)
                 }
+                .then(if (text != null) Modifier.padding(horizontal = 14.dp) else Modifier),
+        ) {
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = resolvedTint,
+                    style = LegadoTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            } else {
+                AppIcon(
+                    imageVector = imageVector,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(20.dp),
+                    tint = resolvedTint,
+                )
             }
-            return
         }
+        return
     }
     if (engine == ComposeEngine.Mochi) {
         if (onLongClick == null) {

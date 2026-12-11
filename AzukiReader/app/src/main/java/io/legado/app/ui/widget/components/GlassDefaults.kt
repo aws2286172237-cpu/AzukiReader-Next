@@ -6,6 +6,7 @@ import io.legado.app.domain.model.settings.customColors
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.LocalMochiScrollBlurProgress
 
@@ -18,6 +19,7 @@ object GlassDefaults {
      */
     @Composable
     fun glassColor(noBlurColor: Color, blurAlpha: Float): Color {
+        if (LocalFlatUiEnabled.current) return noBlurColor
         val enableBlur = LocalAppUiConfiguration.current.theme.enableBlur
         val active = when (LegadoTheme.composeEngine) {
             ComposeEngine.Material -> enableBlur

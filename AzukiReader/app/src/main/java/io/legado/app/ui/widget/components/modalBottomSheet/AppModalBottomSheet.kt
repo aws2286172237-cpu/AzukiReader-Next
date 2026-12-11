@@ -55,6 +55,7 @@ import com.kyant.capsule.ContinuousRoundedRectangle
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.LocalMochiBackdropRegistry
@@ -138,6 +139,7 @@ fun AppModalBottomSheet(
     val sheetContentColor = LegadoTheme.colorScheme.onSurface
     val sheetDragHandleColor = LegadoTheme.colorScheme.onSurfaceVariant
     val composeEngine = LegadoTheme.composeEngine
+    val flatUi = LocalFlatUiEnabled.current
     val isMochi = composeEngine == ComposeEngine.Mochi
 
     // Mochi attaches a sibling ComposeView to the Activity decor. Other windows need their own
@@ -145,7 +147,7 @@ fun AppModalBottomSheet(
     val inActivityWindow = LocalView.current.rootView === LocalActivity.current?.window?.decorView
     if (isMochi && mochiLayout != MochiSheetLayout.Compatibility && sheetGesturesEnabled && inActivityWindow) {
         MochiOverlayAccessibility(show)
-        val backdrop = rememberMochiOverlayBackdrop(show)
+        val backdrop = if (flatUi) null else rememberMochiOverlayBackdrop(show)
         val registry = LocalMochiBackdropRegistry.current
         val detent = if (mochiLayout == MochiSheetLayout.FullScreen) {
             MochiSheetDetent.Large
@@ -221,7 +223,7 @@ fun AppModalBottomSheet(
     when (composeEngine) {
         ComposeEngine.Miuix -> {
             val themeSettings = LocalAppUiConfiguration.current.theme
-            val useGlassContainer = themeSettings.useHyperOs4Components &&
+            val useGlassContainer = !flatUi && themeSettings.useHyperOs4Components &&
                 LocalHasMiuixPopupHost.current &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             val backdrop = LocalMiuixBarBackdrop.current
@@ -322,6 +324,7 @@ fun AppModalBottomSheet(
                         shape = if (LegadoTheme.isWenku8) androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp) else if (isMochi) MochiModalTopShape else BottomSheetDefaults.ExpandedShape,
                         containerColor = sheetContainerColor,
                         contentColor = sheetContentColor,
+                        tonalElevation = if (flatUi) 0.dp else BottomSheetDefaults.Elevation,
                         dragHandle = {
                             if (isMochi) {
                                 Box(
