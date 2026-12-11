@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -211,7 +212,8 @@ internal fun MenuBottomBar(
         Spacer(Modifier.height(12.dp))
 
         // Tool buttons
-        // isActive 是这里的快照，开关态必须进 key 列表，否则点击后高亮不刷新
+        // 使用 rememberUpdatedState 保证点击回调始终最新，避免旧闭包失效
+        val latestOnIntent by rememberUpdatedState(onIntent)
         val toolButtons = remember(
             context,
             state.menuConfig.bottomBarButtons,
@@ -231,43 +233,31 @@ internal fun MenuBottomBar(
                 context = context,
                 state = state,
                 eyeProtectionEnabled = eyeProtectionEnabled,
-                onIntent = onIntent,
+                onIntent = { latestOnIntent(it) },
             )
         }
         val itemsPerRow = state.menuConfig.readMenuIconItemsPerRow
         val rowCount = state.menuConfig.readMenuIconRowCount
         val pageSize = (itemsPerRow * rowCount).coerceAtLeast(1)
         val pageCount = ceil(toolButtons.size / pageSize.toFloat()).roundToInt().coerceAtLeast(1)
-        val pagerState = rememberPagerState(pageCount = { pageCount })
 
-        // 按钮会随书变化（换源/下载等只对在线书显示），页数可能变少，把停留页收进合法范围
-        LaunchedEffect(pageCount) {
-            if (pagerState.currentPage > pageCount - 1) {
-                pagerState.scrollToPage(pageCount - 1)
-            }
-        }
-
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth(),
-        ) { page ->
-            val pageButtons = toolButtons.drop(page * pageSize).take(pageSize)
+        val renderPageButtons: @Composable (List<ToolButtonDef>) -> Unit = { pageButtons ->
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 8.dp)
                     .padding(bottom = toolButtonsBottomPadding),
             ) {
                 pageButtons.chunked(itemsPerRow).forEach { rowButtons ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         rowButtons.forEach { button ->
-                            // 按 id 记槽位：按钮列表随书/配置变化时，长按展开态不会错配
+                            // 按 id 记槽位：按钮列表随书/配置变化时，长按展开态不会错配；
+                            // 均分整格热区，彻底避免点偏或点到文字区无响应。
                             key(button.id) {
                                 ToolButtonItem(
                                     button = button,
@@ -276,15 +266,31 @@ internal fun MenuBottomBar(
                                     backdrop = backdrop,
                                     glassEnabled = buttonGlassEnabled,
                                     labelColor = labelColor,
-                                    onIntent = onIntent,
-                                    modifier = Modifier.width(
-                                        if (buttonGlassEnabled) 48.dp else 40.dp
-                                    ),
+                                    onIntent = latestOnIntent,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
+
+        if (pageCount <= 1) {
+            // 单页时不套 HorizontalPager，彻底避免手势轻抖被横向分页拦截导致按钮点击无响应
+            renderPageButtons(toolButtons)
+        } else {
+            val pagerState = rememberPagerState(pageCount = { pageCount })
+            LaunchedEffect(pageCount) {
+                if (pagerState.currentPage > pageCount - 1) {
+                    pagerState.scrollToPage(pageCount - 1)
+                }
+            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+            ) { page ->
+                renderPageButtons(toolButtons.drop(page * pageSize).take(pageSize))
             }
         }
     }

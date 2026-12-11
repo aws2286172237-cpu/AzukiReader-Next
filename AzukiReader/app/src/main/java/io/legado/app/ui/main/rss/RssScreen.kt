@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -52,8 +53,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.RssSource
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
+import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.coui.rememberAppVerticalOverscrollEffect
 import io.legado.app.ui.widget.components.card.GlassCard
@@ -66,6 +69,8 @@ import io.legado.app.ui.widget.components.menuItem.MenuItemIcon
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.topbar.TopBarOverflowMenu
+import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.flow.collectLatest
@@ -161,44 +166,62 @@ fun RssScreen(
     val sourceToDelete = remember(sourceToDeleteUrl, state.items) {
         state.items.firstOrNull { it.sourceUrl == sourceToDeleteUrl }
     }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val flatUi = LocalFlatUiEnabled.current
 
-    ListScaffold(
-            title = stringResource(R.string.rss),
-            state = state,
-            subtitle = state.group.ifEmpty { stringResource(R.string.all) },
-            onBackClick = null,
-            onSearchToggle = { onIntent(RssIntent.ToggleSearch(it)) },
-            onSearchQueryChange = { onIntent(RssIntent.Search(it)) },
-            searchPlaceholder = stringResource(R.string.search_rss_source),
-            dropDownMenuContent = { dismiss ->
-                RoundDropdownMenuItem(
-                    onClick = {
-                        onIntent(RssIntent.OpenSourceManage)
-                        dismiss()
-                    },
-                    text = stringResource(R.string.rss_feed_management),
-                )
-                PillDivider()
-                RoundDropdownMenuItem(
-                    text = stringResource(R.string.all),
-                    onClick = {
-                        onIntent(RssIntent.SetGroup(""))
-                        dismiss()
+    AppScaffold(
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            UnifiedTabTopBar(
+                title = stringResource(R.string.rss),
+                subtitle = state.group.ifEmpty { stringResource(R.string.all) },
+                searchQuery = state.searchKey,
+                onSearchQueryChange = { query ->
+                    val searching = query.isNotEmpty()
+                    if (searching != state.isSearch) {
+                        onIntent(RssIntent.ToggleSearch(searching))
                     }
-                )
-                state.groups.forEach { group ->
-                    RoundDropdownMenuItem(
-                        text = group,
-                        onClick = {
-                            onIntent(RssIntent.SetGroup(group))
-                            dismiss()
+                    onIntent(RssIntent.Search(query))
+                },
+                searchPlaceholder = stringResource(R.string.search_rss_source),
+                isScrolled = gridState.canScrollBackward,
+                actions = {
+                    TopBarOverflowMenu(
+                        expanded = overflowExpanded,
+                        onExpandedChange = { overflowExpanded = it },
+                    ) { dismiss ->
+                        RoundDropdownMenuItem(
+                            onClick = {
+                                onIntent(RssIntent.OpenSourceManage)
+                                dismiss()
+                            },
+                            text = stringResource(R.string.rss_feed_management),
+                        )
+                        PillDivider()
+                        RoundDropdownMenuItem(
+                            text = stringResource(R.string.all),
+                            onClick = {
+                                onIntent(RssIntent.SetGroup(""))
+                                dismiss()
+                            }
+                        )
+                        state.groups.forEach { group ->
+                            RoundDropdownMenuItem(
+                                text = group,
+                                onClick = {
+                                    onIntent(RssIntent.SetGroup(group))
+                                    dismiss()
+                                }
+                            )
                         }
-                    )
-                }
-            },
-            contentWindowInsets = WindowInsets(0)
-        ) { paddingValues ->
+                    }
+                },
+            )
+        },
+    ) { paddingValues ->
             LazyVerticalGrid(
+                state = gridState,
                 overscrollEffect = rememberAppVerticalOverscrollEffect(),
                 columns = GridCells.Adaptive(minSize = 72.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -212,6 +235,9 @@ fun RssScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     val ruleSubscriptionLabel = stringResource(R.string.rule_subscription)
                     val favoriteLabel = stringResource(R.string.favorite)
+                    val quickEntryBg = if (flatUi) {
+                        LegadoTheme.colorScheme.onSurface.copy(alpha = 0.045f)
+                    } else null
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -223,6 +249,7 @@ fun RssScreen(
                                     contentDescription = ruleSubscriptionLabel
                                     role = Role.Button
                                 },
+                            containerColor = quickEntryBg,
                             onClick = { onIntent(RssIntent.OpenRuleSub) }
                         ) {
                             Row(
@@ -250,6 +277,7 @@ fun RssScreen(
                                     contentDescription = favoriteLabel
                                     role = Role.Button
                                 },
+                            containerColor = quickEntryBg,
                             onClick = { onIntent(RssIntent.OpenFavorites) }
                         ) {
                             Row(

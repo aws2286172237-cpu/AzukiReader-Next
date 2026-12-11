@@ -54,9 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -401,7 +403,9 @@ private fun ReadBookMenuSurface(
         560.dp
     }
     val flatUi = LocalFlatUiEnabled.current
-    val isFloating = !flatUi && state.menuConfig.readMenuFloatingBottomBar
+    // 统一满宽通栏方正底栏：取消大圆角悬浮胶囊外壳与外边距留缝，贴齐屏幕左右与底部
+    val isFloating = false
+    val isMainFullWidthBar = !expanded
     val orientation = LocalConfiguration.current.orientation
     val currentNavBarHeight = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     var lastValidNavBarHeightValue by rememberSaveable(orientation) { mutableFloatStateOf(currentNavBarHeight.value) }
@@ -415,57 +419,63 @@ private fun ReadBookMenuSurface(
     // key 用 navBarHeight：导航栏高度变了（旋转/三键↔手势）开销也跟着变，旧的实测值要作废重测。
     var themeListOverheadPx by remember(navBarHeight) { mutableIntStateOf(0) }
     var themeListGridHeightPx by remember(navBarHeight) { mutableIntStateOf(0) }
-    val floatingHorizontalMargin = if (isFloating) 16.dp else 0.dp
-    val floatingBottomMargin = if (isFloating) 16.dp + navBarHeight else 0.dp
-    val mainHorizontalMargin =
-        if (expanded && !isFloating) 0.dp else floatingHorizontalMargin
-    val mainBottomMargin =
-        if (expanded && !isFloating) 0.dp else floatingBottomMargin
-    val mainCorner = if (LegadoTheme.isWenku8) 12.dp else state.menuConfig.readMenuBottomCornerRadius.dp
-    val mainWidth = (screenWidth - mainHorizontalMargin * 2).coerceAtLeast(0.dp)
+    val mainHorizontalMargin = 0.dp
+    val mainBottomMargin = 0.dp
+    val mainWidth = screenWidth.coerceAtLeast(0.dp)
     val surfaceWidth = if (expanded) {
-        if (isFloating && !dialogLikeRoute) mainWidth
-        else lerp(screenWidth, dialogWidth, morphProgress)
+        lerp(screenWidth, dialogWidth, morphProgress)
     } else {
         mainWidth
     }
     val bottomTopCorner by animateDpAsState(
-        targetValue = if (expanded && !isFloating) 24.dp else 0.dp,
+        targetValue = if (expanded) 20.dp else 0.dp,
         label = "ReadBookMenuCorner",
     )
     val corner = if (LegadoTheme.isWenku8) 12.dp else lerp(bottomTopCorner, 28.dp, morphProgress)
     val bottomCorner = if (LegadoTheme.isWenku8) 12.dp else lerp(0.dp, 28.dp, morphProgress)
-    val surfaceShape = if (expanded) {
-        if (isFloating && !dialogLikeRoute) {
-            RoundedCornerShape(mainCorner)
-        } else {
-            RoundedCornerShape(
-                topStart = corner,
-                topEnd = corner,
-                bottomStart = bottomCorner,
-                bottomEnd = bottomCorner,
-            )
-        }
-    } else if (isFloating) {
-        RoundedCornerShape(mainCorner)
+    val surfaceShape: Shape = if (expanded) {
+        RoundedCornerShape(
+            topStart = corner,
+            topEnd = corner,
+            bottomStart = bottomCorner,
+            bottomEnd = bottomCorner,
+        )
     } else {
-        RoundedCornerShape(topStart = mainCorner, topEnd = mainCorner)
+        RectangleShape
     }
 
-    val bottomBarBorderWidth = state.menuConfig.readMenuBorderWidth
-    val bottomBarBorderColor = readMenuBorderColor(state.menuConfig)
-    val extendSurfaceToNavigationBar = !isFloating && !dialogLikeRoute
-    // The reading toolbar and every settings route must occlude the book text, including while dragging.
+    val extendSurfaceToNavigationBar = !dialogLikeRoute
     val useBottomBarButtonGlass = false
     val bottomBarTextColor = readMenuTextColor(state.menuConfig)
     val surfaceWindowInsetSides = when {
-        isFloating || extendSurfaceToNavigationBar -> WindowInsetsSides.Horizontal
+        extendSurfaceToNavigationBar -> WindowInsetsSides.Horizontal
         else -> WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
     }
     // 面板的窗口内边距**不能用 safeDrawing**（它含 IME）：键盘弹起时底部内边距会变成键盘高度，
     // 而面板高度又被 maxHeight 钉住 ⇒ 内容整体被顶上去（表现为"弹窗飞顶"，且 surfaceH/lift 都不变）。
     // 用 systemBars + displayCutout（= safeDrawing 去掉 IME）：面板永远不因键盘避让。
     val surfaceWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+
+    val bottomTintColor = if (flatUi) {
+        colors.background
+    } else {
+        readMenuTintColor(state.menuConfig) ?: colors.background
+    }
+    val bottomBarAlpha = if (flatUi) 0.96f else (state.menuConfig.readMenuBlurAlpha.coerceIn(76, 100) / 100f)
+    val bottomFadeBrush = Brush.verticalGradient(
+        0.0f to bottomTintColor.copy(alpha = 0f),
+        0.14f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.56f).coerceIn(0f, 1f)),
+        0.34f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.90f).coerceIn(0f, 1f)),
+        1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.97f).coerceIn(0f, 1f)),
+    )
+    val useBottomProgressiveHaze = isMainFullWidthBar && !flatUi && hazeState != null
+    val bottomProgressiveVisualState = ReaderMenuVisualState(
+        effect = if (useBottomProgressiveHaze) ReaderMenuEffect.Haze else ReaderMenuEffect.None,
+        tintStyle = ReaderMenuTintStyle.Gradient,
+        styleEnabled = !flatUi,
+        tintAllowed = !flatUi,
+        tintFill = true,
+    )
 
     Surface(
         modifier = Modifier
@@ -490,27 +500,32 @@ private fun ReadBookMenuSurface(
                 val dialogLiftPx = ((windowSize.height - surfaceHeightPx) / 2f) * morphProgress
                 IntOffset(x = 0, y = -dialogLiftPx.roundToInt())
             }
-            .drawWithCache {
-                val strokeWidthPx = bottomBarBorderWidth.dp.toPx()
-                val outline = surfaceShape.createOutline(size, layoutDirection, this)
-                val strokeStyle = Stroke(width = strokeWidthPx * 2)
-                val outlinePath = when (outline) {
-                    is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-                    is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
-                    is Outline.Generic -> outline.path
+            .then(
+                if (useBottomProgressiveHaze && hazeState != null) {
+                    Modifier.readerMenuHazeEffect(
+                        state = hazeState,
+                        visualState = bottomProgressiveVisualState,
+                        placement = ReaderMenuPlacement.Bottom,
+                        baseColor = colors.background,
+                        tintColor = readMenuTintColor(state.menuConfig),
+                        blurRadius = state.menuConfig.readMenuBlurRadius.coerceIn(12, 24),
+                        surfaceAlpha = (bottomBarAlpha * 72f).roundToInt(),
+                    )
+                } else {
+                    Modifier
                 }
-                onDrawBehind {
-                    if (bottomBarBorderWidth > 0) {
-                        drawPath(
-                            path = outlinePath,
-                            color = Color(bottomBarBorderColor),
-                            style = strokeStyle,
-                        )
-                    }
+            )
+            .then(
+                if (isMainFullWidthBar) {
+                    Modifier
+                        .background(bottomFadeBrush)
+                        .padding(top = 16.dp)
+                } else {
+                    Modifier
                 }
-            },
+            ),
         shape = surfaceShape,
-        color = colors.background.copy(alpha = 1f),
+        color = if (isMainFullWidthBar) Color.Transparent else colors.background.copy(alpha = 1f),
         contentColor = colors.content,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

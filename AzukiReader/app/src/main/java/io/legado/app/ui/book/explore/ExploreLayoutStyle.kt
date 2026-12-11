@@ -48,26 +48,35 @@ enum class ExploreLayoutStyle(
 
 /**
  * 独立轻量的发现页排版偏好存储，跨分类 Tab 与独立发现页实时同步并持久化。
+ *
+ * 读取与写入全部做安全兜底，且升级至 v2 存储键，避免旧版已写入的异常状态导致进入即闪退。
  */
 object ExploreLayoutStore {
     private const val PREF_NAME = "explore_layout_prefs"
-    private const val KEY_LAYOUT_STYLE = "explore_layout_style_v1"
+    private const val KEY_LAYOUT_STYLE = "explore_layout_style_v2"
 
     private val prefs by lazy {
-        appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        runCatching {
+            appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        }.getOrNull()
     }
 
     private val _style = MutableStateFlow(readInitialStyle())
     val style: StateFlow<ExploreLayoutStyle> = _style.asStateFlow()
 
     private fun readInitialStyle(): ExploreLayoutStyle {
-        val savedId = prefs.getInt(KEY_LAYOUT_STYLE, ExploreLayoutStyle.CAPSULE_LIST.id)
-        return ExploreLayoutStyle.fromId(savedId)
+        return runCatching {
+            val savedId = prefs?.getInt(KEY_LAYOUT_STYLE, ExploreLayoutStyle.CAPSULE_LIST.id)
+                ?: ExploreLayoutStyle.CAPSULE_LIST.id
+            ExploreLayoutStyle.fromId(savedId)
+        }.getOrDefault(ExploreLayoutStyle.CAPSULE_LIST)
     }
 
     fun setStyle(style: ExploreLayoutStyle) {
         if (_style.value == style) return
         _style.value = style
-        prefs.edit().putInt(KEY_LAYOUT_STYLE, style.id).apply()
+        runCatching {
+            prefs?.edit()?.putInt(KEY_LAYOUT_STYLE, style.id)?.apply()
+        }
     }
 }

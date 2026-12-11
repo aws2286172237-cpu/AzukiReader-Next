@@ -424,6 +424,7 @@ fun ReadBookRouteScreen(
 
     val currentOpenBookInfo by rememberUpdatedState(onOpenBookInfo)
     val currentOpenSourceEdit by rememberUpdatedState(onOpenSourceEdit)
+    val currentOpenToc by rememberUpdatedState(onOpenToc)
 
     AutoSuggestDayNightObserver(
         viewModel = viewModel,
@@ -449,7 +450,7 @@ fun ReadBookRouteScreen(
                                 currentOpenSourceEdit(effect.sourceUrl)
                             }
                             is ReadBookEffect.OpenChapterList -> {
-                                onOpenToc(effect.bookUrl, effect.initialPage)
+                                currentOpenToc(effect.bookUrl, effect.initialPage)
                             }
                             is ReadBookEffect.OpenBookInfo -> {
                                 currentOpenBookInfo(effect.name, effect.author, effect.bookUrl)
@@ -631,8 +632,8 @@ fun ReadBookRouteScreen(
     val featureOverlayRequested = state.activeSheet != null ||
         state.activeDialog != null ||
         state.pendingBookmarkTarget != null
-    LaunchedEffect(featureOverlayRequested) {
-        if (featureOverlayRequested) featureOverlaysInitialized = true
+    if (featureOverlayRequested && !featureOverlaysInitialized) {
+        featureOverlaysInitialized = true
     }
 
     val firstFrameStartedAtNanos = remember(controller) {
@@ -978,7 +979,8 @@ fun ReadBookRouteScreen(
                                 is ReadBookSheet.BookNavigation -> {
                                     ReaderBookSheetRoute(
                                         show = visible,
-                                        bookUrl = state.book?.bookUrl.orEmpty(),
+                                        bookUrl = state.book?.bookUrl?.takeIf { it.isNotBlank() }
+                                            ?: ReadBook.book?.bookUrl.orEmpty(),
                                         initialTab = sheet.initialTab,
                                         onEditLocalTocRule = { regex ->
                                             state.book?.bookUrl?.let {

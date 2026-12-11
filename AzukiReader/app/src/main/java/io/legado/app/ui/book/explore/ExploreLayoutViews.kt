@@ -52,13 +52,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Source
 import androidx.compose.material.icons.rounded.ViewCarousel
@@ -69,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -191,10 +192,12 @@ private fun parseBookKinds(book: SearchBook, maxCount: Int = 3): List<String> {
 private fun formatCleanIntro(book: SearchBook): String {
     val raw = book.intro?.trim().orEmpty()
     if (raw.isEmpty()) return ""
-    return HtmlFormatter.format(raw)
-        .replace(Regex("[\\r\\n]+"), " ")
-        .replace(Regex("\\s{2,}"), " ")
-        .trim()
+    return runCatching {
+        HtmlFormatter.format(raw)
+            .replace(Regex("[\\r\\n]+"), " ")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+    }.getOrDefault(raw)
 }
 
 private fun shelfStatusLabel(shelfState: BookShelfState): String? = when (shelfState) {
@@ -278,6 +281,7 @@ private fun ExploreCoverBox(
 
 // ============================================================================
 // 视图 1：拼接封面墙（Bento / 马赛克无缝拼接）
+// 单一 LazyColumn 渲染固定高度马赛克行，绝不嵌套无限高度 Grid。
 // ============================================================================
 
 private sealed interface BentoBlock {
@@ -285,37 +289,42 @@ private sealed interface BentoBlock {
 
     /** 2x2 左大块 + 右侧上下两个 1x1 */
     data class LeftHero(
+        val blockIndex: Int,
         val hero: Pair<Int, ExploreBookItemUi>,
         val topRight: Pair<Int, ExploreBookItemUi>?,
         val bottomRight: Pair<Int, ExploreBookItemUi>?,
     ) : BentoBlock {
-        override val key: String = "lh:${hero.first}:${hero.second.book.bookUrl}"
+        override val key: String = "bento_lh_${blockIndex}_${hero.first}_${hero.second.book.bookUrl}"
     }
 
     /** 1x2 左竖长块 + 右侧上 2x1 宽块 & 下并排两个 1x1 */
     data class TallAndWide(
+        val blockIndex: Int,
         val leftTall: Pair<Int, ExploreBookItemUi>,
         val topWide: Pair<Int, ExploreBookItemUi>?,
         val bottomLeft: Pair<Int, ExploreBookItemUi>?,
         val bottomRight: Pair<Int, ExploreBookItemUi>?,
     ) : BentoBlock {
-        override val key: String = "tw:${leftTall.first}:${leftTall.second.book.bookUrl}"
+        override val key: String = "bento_tw_${blockIndex}_${leftTall.first}_${leftTall.second.book.bookUrl}"
     }
 
     /** 左侧上下两个 1x1 + 右 2x2 大块 */
     data class RightHero(
+        val blockIndex: Int,
         val topLeft: Pair<Int, ExploreBookItemUi>,
         val bottomLeft: Pair<Int, ExploreBookItemUi>?,
         val hero: Pair<Int, ExploreBookItemUi>?,
     ) : BentoBlock {
-        override val key: String = "rh:${topLeft.first}:${topLeft.second.book.bookUrl}"
+        override val key: String = "bento_rh_${blockIndex}_${topLeft.first}_${topLeft.second.book.bookUrl}"
     }
 
     /** 末尾补齐行（1~3 本） */
     data class TailRow(
+        val blockIndex: Int,
         val items: List<Pair<Int, ExploreBookItemUi>>,
     ) : BentoBlock {
-        override val key: String = "tr:${items.first().first}:${items.first().second.book.bookUrl}"
+        override val key: String =
+            "bento_tr_${blockIndex}_${items.firstOrNull()?.first ?: 0}_${items.firstOrNull()?.second?.book?.bookUrl.orEmpty()}"
     }
 }
 
@@ -324,11 +333,13 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
     val result = mutableListOf<BentoBlock>()
     var i = 0
     var pattern = 0
+    var blockIndex = 0
     while (i < books.size) {
         val remain = books.size - i
         when {
             pattern % 3 == 0 && remain >= 3 -> {
                 result += BentoBlock.LeftHero(
+                    blockIndex = blockIndex++,
                     hero = i to books[i],
                     topRight = (i + 1) to books[i + 1],
                     bottomRight = (i + 2) to books[i + 2],
@@ -338,6 +349,7 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
             }
             pattern % 3 == 1 && remain >= 4 -> {
                 result += BentoBlock.TallAndWide(
+                    blockIndex = blockIndex++,
                     leftTall = i to books[i],
                     topWide = (i + 1) to books[i + 1],
                     bottomLeft = (i + 2) to books[i + 2],
@@ -348,6 +360,7 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
             }
             pattern % 3 == 2 && remain >= 3 -> {
                 result += BentoBlock.RightHero(
+                    blockIndex = blockIndex++,
                     topLeft = i to books[i],
                     bottomLeft = (i + 1) to books[i + 1],
                     hero = (i + 2) to books[i + 2],
@@ -357,7 +370,9 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
             }
             else -> {
                 val slice = (i until books.size).map { idx -> idx to books[idx] }
-                result += BentoBlock.TailRow(slice)
+                if (slice.isNotEmpty()) {
+                    result += BentoBlock.TailRow(blockIndex = blockIndex++, items = slice)
+                }
                 i = books.size
             }
         }
@@ -398,7 +413,8 @@ fun ExploreBentoWallView(
     val tileRadius = 4.dp
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val unitHeight = ((maxWidth - 4.dp - gap * 2) / 3f).coerceIn(96.dp, 168.dp)
+        val safeWidth = maxWidth.coerceAtLeast(180.dp)
+        val unitHeight = ((safeWidth - 4.dp - gap * 2) / 3f).coerceIn(92.dp, 168.dp)
         val doubleHeight = unitHeight * 2 + gap
 
         LazyColumn(
@@ -414,7 +430,7 @@ fun ExploreBentoWallView(
         ) {
             itemsIndexed(
                 items = blocks,
-                key = { _, block -> block.key },
+                key = { index, block -> "${index}_${block.key}" },
             ) { _, block ->
                 when (block) {
                     is BentoBlock.LeftHero -> {
@@ -672,7 +688,7 @@ private fun BentoTile(
 }
 
 // ============================================================================
-// 视图 2：焦点放大 5 本叠层轮播（重点精修）
+// 视图 2：焦点放大 5 本叠层轮播（空安全与边界完全加固）
 // ============================================================================
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
@@ -711,13 +727,21 @@ fun ExploreFocusCarouselView(
         return
     }
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { books.size })
-    val focusedIndex = pagerState.currentPage.coerceIn(0, books.lastIndex)
-    val focusedItem = books[focusedIndex]
+    val safeCount = books.size
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { safeCount })
+    val maxValidIndex = (safeCount - 1).coerceAtLeast(0)
+    val focusedIndex = pagerState.currentPage.coerceIn(0, maxValidIndex)
+    val focusedItem = books.getOrNull(focusedIndex) ?: return
+
+    LaunchedEffect(safeCount) {
+        if (pagerState.currentPage > maxValidIndex) {
+            pagerState.scrollToPage(maxValidIndex)
+        }
+    }
 
     // 往右滑到临近末尾时自动加载下一页
-    LaunchedEffect(focusedIndex, books.size, canLoadMore) {
-        if (canLoadMore && focusedIndex >= (books.size - 3).coerceAtLeast(0)) {
+    LaunchedEffect(focusedIndex, safeCount, canLoadMore) {
+        if (canLoadMore && focusedIndex >= (safeCount - 3).coerceAtLeast(0)) {
             onLoadMore()
         }
     }
@@ -767,7 +791,7 @@ fun ExploreFocusCarouselView(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     AppText(
-                        text = "${focusedIndex + 1} / ${books.size}",
+                        text = "${focusedIndex + 1} / $safeCount",
                         style = LegadoTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -782,35 +806,37 @@ fun ExploreFocusCarouselView(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(274.dp),
+                    .height(272.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val centerWidth = (maxWidth * 0.44f).coerceIn(156.dp, 186.dp)
-                val centerHeight = (centerWidth * 1.44f).coerceAtMost(264.dp)
-                val sidePad = ((maxWidth - centerWidth) / 2f).coerceAtLeast(16.dp)
-                val centerWidthPx = with(density) { centerWidth.toPx() }
+                val safeMaxWidth = maxWidth.coerceAtLeast(220.dp)
+                val maxCardWidth = (safeMaxWidth - 32.dp).coerceIn(120.dp, 184.dp)
+                val centerWidth = (safeMaxWidth * 0.44f).coerceIn(120.dp, maxCardWidth)
+                val centerHeight = (centerWidth * 1.44f).coerceAtMost(260.dp)
+                val sidePad = ((safeMaxWidth - centerWidth) / 2f).coerceAtLeast(8.dp)
+                val centerWidthPx = with(density) { centerWidth.toPx() }.coerceAtLeast(1f)
 
                 HorizontalPager(
                     state = pagerState,
                     pageSize = PageSize.Fixed(centerWidth),
                     contentPadding = PaddingValues(horizontal = sidePad),
-                    beyondViewportPageCount = 3,
+                    beyondViewportPageCount = 2,
+                    key = { page ->
+                        books.getOrNull(page)?.let { "fc_${page}_${it.book.bookUrl}" } ?: "fc_empty_$page"
+                    },
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
-                    val item = books[page]
+                    val item = books.getOrNull(page) ?: return@HorizontalPager
                     val sharedKey = bookCoverSharedElementKey(item.book.bookUrl, "explore:carousel:$page")
-                    // rel = 0 表示当前居中主封面；-1/-2 为左两层；+1/+2 为右两层
                     val rel = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
                     val absRel = abs(rel)
                     val dir = sign(rel)
 
-                    // 平滑分段插值，使 5 本封面在屏幕内对称层叠露出
                     val scale = when {
                         absRel <= 1f -> 1f - 0.18f * absRel
                         absRel <= 2f -> 0.82f - 0.16f * (absRel - 1f)
                         else -> (0.66f - 0.10f * (absRel - 2f)).coerceAtLeast(0.52f)
                     }
-                    // 把外侧页向居中方向回拉，形成 5 本紧密叠层
                     val pullFactor = when {
                         absRel <= 1f -> 0.44f * absRel
                         absRel <= 2f -> 0.44f + 0.68f * (absRel - 1f)
@@ -897,7 +923,6 @@ fun ExploreFocusCarouselView(
                         }
                         .padding(vertical = 4.dp),
                 ) {
-                    // 序号 + 加粗书名
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -928,7 +953,6 @@ fun ExploreFocusCarouselView(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // 作者 + 轻量元数据胶囊
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -956,7 +980,6 @@ fun ExploreFocusCarouselView(
                         }
                     }
 
-                    // 清晰留白 / 极轻弱底色区隔后的 2~3 行舒展行距简介
                     if (intro.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(14.dp))
                         Box(
@@ -1042,13 +1065,12 @@ fun ExploreWaterfallView(
     ) {
         staggeredItemsIndexed(
             items = books,
-            key = { index, item -> "wf:${item.book.bookUrl}:$index" },
+            key = { index, item -> "wf_${index}_${item.book.bookUrl}" },
         ) { index, item ->
             val book = item.book
             val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:waterfall:$index")
             val kinds = remember(book.kind) { parseBookKinds(book, maxCount = 2) }
             val intro = remember(book.intro) { formatCleanIntro(book) }
-            // 左右自然错落的封面比例
             val aspectRatio = remember(index) {
                 when (index % 4) {
                     0 -> 0.67f
@@ -1067,7 +1089,6 @@ fun ExploreWaterfallView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateItem()
                     .clip(cardShape)
                     .background(cardBg)
                     .combinedClickable(
@@ -1193,7 +1214,7 @@ fun ExploreCapsuleListView(
     ) {
         itemsIndexed(
             items = books,
-            key = { index, item -> "cap:${item.book.bookUrl}:$index" },
+            key = { index, item -> "cap_${index}_${item.book.bookUrl}" },
         ) { index, item ->
             val book = item.book
             val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:capsule:$index")
@@ -1201,11 +1222,7 @@ fun ExploreCapsuleListView(
             val intro = remember(book.intro) { formatCleanIntro(book) }
             val shelfLabel = shelfStatusLabel(item.shelfState)
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(),
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1277,7 +1294,7 @@ fun ExploreCapsuleListView(
                             book.wordCount?.takeIf { it.isNotBlank() }?.let { wc ->
                                 ExploreMetaPill(
                                     text = wc,
-                                    icon = Icons.Rounded.MenuBook,
+                                    icon = Icons.AutoMirrored.Rounded.MenuBook,
                                     compact = true,
                                 )
                             }
@@ -1374,14 +1391,13 @@ fun ExplorePosterGridView(
     ) {
         gridItemsIndexed(
             items = books,
-            key = { index, item -> "poster:${item.book.bookUrl}:$index" },
+            key = { index, item -> "poster_${index}_${item.book.bookUrl}" },
         ) { index, item ->
             val book = item.book
             val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:poster:$index")
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateItem()
                     .combinedClickable(
                         enabled = isInteractive,
                         onClick = { onBookClick(book, sharedKey) },

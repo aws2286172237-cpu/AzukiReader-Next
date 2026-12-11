@@ -173,7 +173,20 @@ fun Wenku8ArchiveShelf(
             val smallShelfBalance = if (!infiniteLoop && count in 1..4) {
                 -((count - 1) * pitch * 0.16f)
             } else 0f
-            val center = width / 2f - footprint / 2f + pullOffset * .30f + smallShelfBalance
+            val baseCenter = width / 2f - footprint / 2f + pullOffset * .30f + smallShelfBalance
+            // 确保非循环模式下最右侧最后一本书的封面与书壳外边框完整落在可见宽度内，不被右边缘截断
+            val center = if (!infiniteLoop && count > 0) {
+                val lastBookRightAtBase = baseCenter + (count - 1 - focus) * pitch + footprint
+                val rightOverflow = (lastBookRightAtBase - (width - 14f)).coerceAtLeast(0f)
+                val firstBookLeftAfterShift = (baseCenter - rightOverflow) + (0 - focus) * pitch - pullOffset
+                if (firstBookLeftAfterShift < 12f) {
+                    (baseCenter - rightOverflow + (12f - firstBookLeftAfterShift) * 0.5f)
+                } else {
+                    baseCenter - rightOverflow
+                }
+            } else {
+                baseCenter
+            }
             val radius = ceil((width / 2 + footprint + cover) / pitch).toInt()
             val lanes = remember(count, poolCenter, radius, infiniteLoop) {
                 if (count == 1) listOf(0)
@@ -280,8 +293,8 @@ fun Wenku8ArchiveShelf(
                                         .padding(4.dp)
                                         .clip(RoundedCornerShape(4.dp))
                                 ) {
-                                    // Match _LazyArchiveCover: distant volumes remain blank paper.
-                                    if (abs(lane - activeLane) <= 1) {
+                                    // 放宽可见封面范围，确保最右侧最后一本书封面主体完整渲染、不再出现空白缺角。
+                                    if (abs(lane - activeLane) <= 4) {
                                         if (focused && focusedBook != null) focusedBook(index) else book(index)
                                     }
                                 }
@@ -292,6 +305,19 @@ fun Wenku8ArchiveShelf(
                                     val dx = cover * .66f * density
                                     val dy = cover * .30f * density
                                     val h = height * density
+                                    // 封面投影面外边框（独立绘制，不受 flatUiEnabled 影响），确保最后一本书右缘外框完整清晰
+                                    val coverOutline = Path().apply {
+                                        moveTo(s, dy + s * .1f)
+                                        lineTo(s + dx, s * .1f)
+                                        lineTo(s + dx, s * .1f + h)
+                                        lineTo(s, dy + s * .1f + h)
+                                        close()
+                                    }
+                                    drawPath(
+                                        coverOutline,
+                                        ink.copy(alpha = .20f),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(.55f * density),
+                                    )
                                     val top = Path().apply {
                                         moveTo(0f, dy); lineTo(s, dy + s * .1f)
                                         lineTo(s + dx, s * .1f); lineTo(dx, 0f); close()
@@ -328,7 +354,7 @@ fun Wenku8ArchiveShelf(
         }
         val active = slotIndex(activeLane)
         val metaText = subtitle?.invoke(active)?.takeIf { it.isNotBlank() } ?: author(active)
-        // 3D 书架下方极简两行信息：
+        // 3D 书架下方宽敞留白 + 极简两行信息：
         // 第 1 行：加粗书名；
         // 第 2 行：左侧「作者 · 阅读进度」，右侧与作者行水平对齐「01 / 05」。
         Column(
@@ -336,7 +362,8 @@ fun Wenku8ArchiveShelf(
                 .fillMaxWidth()
                 .archiveShelfReveal(entrance.asState(), .52f)
                 .clickable { onOpen?.invoke(active) }
-                .padding(top = 6.dp, bottom = 2.dp),
+                .padding(horizontal = 20.dp)
+                .padding(top = 20.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(

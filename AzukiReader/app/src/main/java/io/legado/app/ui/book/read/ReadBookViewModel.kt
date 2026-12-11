@@ -197,12 +197,15 @@ class ReadBookViewModel(
         tab: ReaderBookSheetTab,
         fallbackEffect: (Book) -> ReadBookEffect,
     ) {
-        val book = ReadBook.book ?: return
+        val book = ReadBook.book ?: _uiState.value.book ?: return
         closeReadMenu()
         if (readSettingsRepository.currentSettings.useNewTocSheet) {
             _uiState.update { it.withSheet(ReadBookSheet.BookNavigation(tab)) }
         } else {
-            _effects.tryEmit(fallbackEffect(book))
+            val effect = fallbackEffect(book)
+            if (!_effects.tryEmit(effect)) {
+                viewModelScope.launch { emitEffectWhenSubscribed(effect) }
+            }
         }
     }
     private fun closeReadMenu() {

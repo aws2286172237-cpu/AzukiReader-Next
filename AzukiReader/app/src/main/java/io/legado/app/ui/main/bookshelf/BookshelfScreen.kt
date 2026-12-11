@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -129,6 +130,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -624,6 +626,228 @@ fun BookshelfScreen(
         }
     }
 
+    val currentLayoutMode = if (isLandscape) {
+        uiState.settings.bookshelfLayoutModeLandscape
+    } else {
+        uiState.settings.bookshelfLayoutModePortrait
+    }
+    val selectedTabIndex = pagerState.currentPage.coerceIn(0, (uiState.groups.size - 1).coerceAtLeast(0))
+    val currentDisplayGroupName = if (uiState.isSearch) {
+        uiState.allGroups.firstOrNull { it.groupId == uiState.selectedGroupId }?.groupName
+    } else {
+        uiState.groups.getOrNull(selectedTabIndex)?.groupName
+    } ?: stringResource(R.string.all)
+    val currentVisibleGroup = uiState.groups.getOrNull(selectedTabIndex)
+    val currentPageHasBooks = when {
+        isUsingStandaloneSearchGroup -> uiState.items.isNotEmpty()
+        currentVisibleGroup != null -> (uiState.visibleGroupBooks[currentVisibleGroup.groupId]?.isNotEmpty() == true)
+        else -> false
+    }
+    // 默认 3D 书架列表态：彻底去掉顶部占整行高度的独立顶栏，顶部留出宽敞通透的纯色呼吸空间，
+    // 将分组切换（全部 ▾）、搜索（🔍）、视图切换/更多（⋮）整合进下方「书目 ⌃」标题行右侧。
+    val hideStandaloneTopBar = !isEditMode &&
+        !uiState.isSearch &&
+        currentLayoutMode == 0 &&
+        !(bookGroupStyle == 2 && isShowingFolderRoot) &&
+        currentPageHasBooks
+
+    val toggleLayoutModeAction: () -> Unit = {
+        val nextMode = if (currentLayoutMode == 0) 1 else 0
+        onIntent(
+            BookshelfIntent.UpdateSetting { settings ->
+                if (isLandscape) settings.copy(bookshelfLayoutModeLandscape = nextMode)
+                else settings.copy(bookshelfLayoutModePortrait = nextMode)
+            }
+        )
+    }
+
+    val groupDropdownContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = { dismiss ->
+        uiState.groups.forEachIndexed { index, group ->
+            val isSelected = if (uiState.isSearch) {
+                uiState.selectedGroupId == group.groupId
+            } else {
+                selectedTabIndex == index
+            }
+            RoundDropdownMenuItem(
+                text = group.groupName,
+                onClick = {
+                    if (uiState.isSearch || uiState.selectedGroupId != group.groupId) {
+                        onIntent(BookshelfIntent.ChangeGroup(group.groupId))
+                    }
+                    if (bookGroupStyle == 2) {
+                        onIntent(BookshelfIntent.SetInFolderRoot(false))
+                    }
+                    scope.launch {
+                        if (index in uiState.groups.indices) {
+                            pagerState.animateScrollToPage(index)
+                        }
+                    }
+                    dismiss()
+                },
+                trailingIcon = {
+                    if (isSelected) {
+                        AppIcon(
+                            Icons.Default.Check,
+                            null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            )
+        }
+        if (uiState.isSearch) {
+            val allGroup = uiState.allGroups.firstOrNull { it.groupId == BookGroup.IdAll }
+            val hiddenGroups = uiState.allGroups.filter { !it.show && it.groupId != BookGroup.IdAll }
+            if (allGroup != null || hiddenGroups.isNotEmpty()) {
+                PillHeaderDivider(
+                    title = "${stringResource(R.string.all)} / ${stringResource(R.string.hide)}"
+                )
+                allGroup?.let { group ->
+                    RoundDropdownMenuItem(
+                        text = group.groupName,
+                        onClick = {
+                            onIntent(BookshelfIntent.ChangeGroup(group.groupId))
+                            dismiss()
+                        },
+                        trailingIcon = {
+                            if (uiState.selectedGroupId == group.groupId) {
+                                AppIcon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    )
+                }
+                hiddenGroups.forEach { group ->
+                    RoundDropdownMenuItem(
+                        text = group.groupName,
+                        onClick = {
+                            onIntent(BookshelfIntent.ChangeGroup(group.groupId))
+                            dismiss()
+                        },
+                        trailingIcon = {
+                            if (uiState.selectedGroupId == group.groupId) {
+                                AppIcon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.group_manage),
+            onClick = {
+                dismiss()
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet))
+            },
+            leadingIcon = { AppIcon(Icons.Outlined.ViewCarousel, null, modifier = Modifier.size(18.dp)) },
+        )
+    }
+
+    val overflowMenuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = { dismiss ->
+        RoundDropdownMenuItem(
+            text = if (currentLayoutMode != 0) "切换列表视图" else "切换网格视图",
+            onClick = { dismiss(); toggleLayoutModeAction() },
+            leadingIcon = {
+                AppIcon(
+                    if (currentLayoutMode != 0) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.GridView,
+                    null,
+                )
+            },
+        )
+        if (showAlternateSearchInMenu) {
+            val searchFirst = uiState.settings.bookshelfSearchActionDirectToSearch
+            RoundDropdownMenuItem(
+                text = stringResource(if (searchFirst) R.string.bookshelf_filter else R.string.search),
+                onClick = { dismiss(); onAlternateSearch() },
+                leadingIcon = { AppIcon(if (searchFirst) AppIcons.Filter else AppIcons.Search, null) },
+            )
+        }
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.add_remote_book),
+            onClick = { onNavigateToRemoteImport(); dismiss() },
+            leadingIcon = { AppIcon(Icons.Default.Wifi, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.book_local),
+            onClick = { onNavigateToLocalImport(); dismiss() },
+            leadingIcon = { AppIcon(Icons.Default.Save, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.update_toc),
+            onClick = {
+                onIntent(BookshelfIntent.RefreshToc(uiState.items))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.Refresh, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.layout_setting),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ConfigSheet))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.GridView, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.group_manage),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Outlined.ViewCarousel, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.add_url),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.AddUrlDialog))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.Link, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.selection_mode),
+            onClick = {
+                toggleEditMode()
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.Edit, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.bookshelf_management),
+            onClick = {
+                val groupId =
+                    uiState.groups.getOrNull(uiState.selectedGroupIndex)?.groupId
+                        ?: -1L
+                onNavigateToCache(groupId)
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.Bookmarks, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.export_bookshelf),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ExportSheet))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.UploadFile, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.import_bookshelf),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ImportSheet))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.CloudDownload, null) }
+        )
+        RoundDropdownMenuItem(
+            text = stringResource(R.string.log),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.LogSheet))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Default.History, null) }
+        )
+    }
+
     BookshelfGroupDrawer(
         enabled = bookGroupStyle == 3,
         groups = uiState.groups,
@@ -633,6 +857,78 @@ fun BookshelfScreen(
             onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet))
         },
     ) { openGroupDrawer, drawerTriggerFocus ->
+    val catalogueTrailingActions: @Composable RowScope.() -> Unit = {
+        // 分组下拉（全部 ▾）
+        Box {
+            Row(
+                modifier = Modifier
+                    .focusRequester(drawerTriggerFocus)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button) {
+                        if (bookGroupStyle == 3 && openGroupDrawer != null) {
+                            openGroupDrawer()
+                        } else {
+                            onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupMenu))
+                        }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                AppText(
+                    text = currentDisplayGroupName,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AppIcon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.group_manage),
+                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            RoundDropdownMenu(
+                expanded = showGroupMenu,
+                onDismissRequest = { onIntent(BookshelfIntent.DismissOverlay) },
+                content = groupDropdownContent,
+            )
+        }
+        // 搜索 🔍
+        IconButton(
+            onClick = onSearchClick,
+            modifier = Modifier.size(34.dp),
+        ) {
+            AppIcon(
+                imageVector = AppIcons.Search,
+                contentDescription = stringResource(R.string.search),
+                tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        // 视图切换 / 更多 ⋮
+        Box {
+            IconButton(
+                onClick = { showTopBarMenu = true },
+                modifier = Modifier.size(34.dp),
+            ) {
+                AppIcon(
+                    imageVector = AppIcons.MoreVert,
+                    contentDescription = stringResource(R.string.more_menu),
+                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            RoundDropdownMenu(
+                expanded = showTopBarMenu,
+                onDismissRequest = { showTopBarMenu = false },
+                content = overflowMenuContent,
+            )
+        }
+    }
+
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
         showArchiveGrid = false,
@@ -644,324 +940,134 @@ fun BookshelfScreen(
                     .padding(bottom = 72.dp)
             )
         },
-        topBar = {
-            val visibleGroup = uiState.groups.getOrNull(pagerState.currentPage)
-            val isContentScrolled = when {
-                uiState.groups.isEmpty() && !uiState.isSearch -> false
-                isShowingFolderRoot -> folderGridState.canScrollBackward
-                isUsingStandaloneSearchGroup ->
-                    !uiState.selectedGroupLocked && (
-                        standaloneSearchGridState.canScrollBackward ||
-                            standaloneSearchListState.canScrollBackward
-                    )
-                visibleGroup != null && !uiState.isGroupLocked(visibleGroup) ->
-                    groupGridStates[visibleGroup.groupId]?.canScrollBackward == true ||
-                        groupListStates[visibleGroup.groupId]?.canScrollBackward == true
-                else -> false
-            }
-            val currentLayoutMode = if (isLandscape) {
-                uiState.settings.bookshelfLayoutModeLandscape
-            } else {
-                uiState.settings.bookshelfLayoutModePortrait
-            }
-            val selectedTabIndex = pagerState.currentPage.coerceIn(0, (uiState.groups.size - 1).coerceAtLeast(0))
-            val currentDisplayGroupName = if (uiState.isSearch) {
-                uiState.allGroups.firstOrNull { it.groupId == uiState.selectedGroupId }?.groupName
-            } else {
-                uiState.groups.getOrNull(selectedTabIndex)?.groupName
-            } ?: stringResource(R.string.all)
-
-            BookshelfTopBar(
-                uiState = uiState,
-                isContentScrolled = isContentScrolled,
-                isGridMode = currentLayoutMode != 0,
-                currentGroupName = currentDisplayGroupName,
-                showGroupMenu = showGroupMenu,
-                onToggleLayoutMode = {
-                    val nextMode = if (currentLayoutMode == 0) 1 else 0
-                    onIntent(
-                        BookshelfIntent.UpdateSetting { settings ->
-                            if (isLandscape) settings.copy(bookshelfLayoutModeLandscape = nextMode)
-                            else settings.copy(bookshelfLayoutModePortrait = nextMode)
-                        }
-                    )
-                },
-                onToggleGroupMenu = { open ->
-                    if (bookGroupStyle == 3 && openGroupDrawer != null && open) {
-                        openGroupDrawer()
-                    } else if (open) {
-                        onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupMenu))
-                    } else {
-                        onIntent(BookshelfIntent.DismissOverlay)
-                    }
-                },
-                groupDropdownContent = { dismiss ->
-                    uiState.groups.forEachIndexed { index, group ->
-                        val isSelected = if (uiState.isSearch) {
-                            uiState.selectedGroupId == group.groupId
+        topBar = if (hideStandaloneTopBar) null else {
+            {
+                val visibleGroup = uiState.groups.getOrNull(pagerState.currentPage)
+                val isContentScrolled = when {
+                    uiState.groups.isEmpty() && !uiState.isSearch -> false
+                    isShowingFolderRoot -> folderGridState.canScrollBackward
+                    isUsingStandaloneSearchGroup ->
+                        !uiState.selectedGroupLocked && (
+                            standaloneSearchGridState.canScrollBackward ||
+                                standaloneSearchListState.canScrollBackward
+                        )
+                    visibleGroup != null && !uiState.isGroupLocked(visibleGroup) ->
+                        groupGridStates[visibleGroup.groupId]?.canScrollBackward == true ||
+                            groupListStates[visibleGroup.groupId]?.canScrollBackward == true
+                    else -> false
+                }
+                BookshelfTopBar(
+                    uiState = uiState,
+                    isContentScrolled = isContentScrolled,
+                    isGridMode = currentLayoutMode != 0,
+                    currentGroupName = currentDisplayGroupName,
+                    showGroupMenu = showGroupMenu,
+                    onToggleLayoutMode = toggleLayoutModeAction,
+                    onToggleGroupMenu = { open ->
+                        if (bookGroupStyle == 3 && openGroupDrawer != null && open) {
+                            openGroupDrawer()
+                        } else if (open) {
+                            onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupMenu))
                         } else {
-                            selectedTabIndex == index
+                            onIntent(BookshelfIntent.DismissOverlay)
                         }
-                        RoundDropdownMenuItem(
-                            text = group.groupName,
-                            onClick = {
-                                if (uiState.isSearch || uiState.selectedGroupId != group.groupId) {
-                                    onIntent(BookshelfIntent.ChangeGroup(group.groupId))
-                                }
-                                if (bookGroupStyle == 2) {
-                                    onIntent(BookshelfIntent.SetInFolderRoot(false))
-                                }
-                                scope.launch {
-                                    if (index in uiState.groups.indices) {
-                                        pagerState.animateScrollToPage(index)
-                                    }
-                                }
-                                dismiss()
-                            },
-                            trailingIcon = {
-                                if (isSelected) {
-                                    AppIcon(
-                                        Icons.Default.Check,
-                                        null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        )
-                    }
-                    if (uiState.isSearch) {
-                        val allGroup = uiState.allGroups.firstOrNull { it.groupId == BookGroup.IdAll }
-                        val hiddenGroups = uiState.allGroups.filter { !it.show && it.groupId != BookGroup.IdAll }
-                        if (allGroup != null || hiddenGroups.isNotEmpty()) {
-                            PillHeaderDivider(
-                                title = "${stringResource(R.string.all)} / ${stringResource(R.string.hide)}"
+                    },
+                    groupDropdownContent = groupDropdownContent,
+                    onSearchClick = onSearchClick,
+                    onSearchLongClick = onAlternateSearch.takeUnless { showAlternateSearchInMenu },
+                    onSearchQueryChange = { onIntent(BookshelfIntent.SetSearchKey(it)) },
+                    onSearchSubmit = { rawQuery ->
+                        rawQuery.trim()
+                            .takeIf { it.isNotEmpty() }
+                            ?.let(onNavigateToSearch)
+                    },
+                    onClearSearch = { onIntent(BookshelfIntent.SetSearchKey("")) },
+                    onExitEditMode = exitEditMode,
+                    drawerTriggerFocus = drawerTriggerFocus,
+                    actions = {
+                        AnimatedVisibility(visible = isEditMode) {
+                            TopBarActionButton(
+                                onClick = { onIntent(BookshelfIntent.SelectAllVisible) },
+                                imageVector = Icons.Default.SelectAll,
+                                contentDescription = stringResource(R.string.select_all)
                             )
-                            allGroup?.let { group ->
-                                RoundDropdownMenuItem(
-                                    text = group.groupName,
-                                    onClick = {
-                                        onIntent(BookshelfIntent.ChangeGroup(group.groupId))
-                                        dismiss()
-                                    },
-                                    trailingIcon = {
-                                        if (uiState.selectedGroupId == group.groupId) {
-                                            AppIcon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                )
-                            }
-                            hiddenGroups.forEach { group ->
-                                RoundDropdownMenuItem(
-                                    text = group.groupName,
-                                    onClick = {
-                                        onIntent(BookshelfIntent.ChangeGroup(group.groupId))
-                                        dismiss()
-                                    },
-                                    trailingIcon = {
-                                        if (uiState.selectedGroupId == group.groupId) {
-                                            AppIcon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
-                                )
-                            }
                         }
-                    }
-                    RoundDropdownMenuItem(
-                        text = stringResource(R.string.group_manage),
-                        onClick = {
-                            dismiss()
-                            onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet))
-                        },
-                        leadingIcon = { AppIcon(Icons.Outlined.ViewCarousel, null, modifier = Modifier.size(18.dp)) },
-                    )
-                },
-                onSearchClick = onSearchClick,
-                onSearchLongClick = onAlternateSearch.takeUnless { showAlternateSearchInMenu },
-                onSearchQueryChange = { onIntent(BookshelfIntent.SetSearchKey(it)) },
-                onSearchSubmit = { rawQuery ->
-                    rawQuery.trim()
-                        .takeIf { it.isNotEmpty() }
-                        ?.let(onNavigateToSearch)
-                },
-                onClearSearch = { onIntent(BookshelfIntent.SetSearchKey("")) },
-                onExitEditMode = exitEditMode,
-                drawerTriggerFocus = drawerTriggerFocus,
-                actions = {
-                    AnimatedVisibility(visible = isEditMode) {
-                        TopBarActionButton(
-                            onClick = { onIntent(BookshelfIntent.SelectAllVisible) },
-                            imageVector = Icons.Default.SelectAll,
-                            contentDescription = stringResource(R.string.select_all)
-                        )
-                    }
-                    AnimatedVisibility(visible = isEditMode) {
-                        TopBarActionButton(
-                            onClick = { onIntent(BookshelfIntent.InvertVisibleSelection) },
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.revert_selection)
-                        )
-                    }
-                    AnimatedVisibility(visible = isEditMode) {
-                        TopBarActionButton(
-                            onClick = {
-                                if (selectedBookUrls.isNotEmpty()) {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.BatchDownloadConfirmDialog))
-                                }
-                            },
-                            imageVector = Icons.Default.Download,
-                            contentDescription = stringResource(R.string.action_download)
-                        )
-                    }
-                    AnimatedVisibility(visible = isEditMode) {
-                        TopBarActionButton(
-                            onClick = {
-                                if (selectedBookUrls.isNotEmpty()) {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupSelectSheet))
-                                }
-                            },
-                            imageVector = Icons.Default.Bookmarks,
-                            contentDescription = stringResource(R.string.move_to_group)
-                        )
-                    }
-                    AnimatedVisibility(visible = isEditMode && uiState.privateAccess.hasPassword) {
-                        val selected = uiState.items.filter { it.book.bookUrl in selectedBookUrls }
-                        val targetPrivate = selected.none { it.isPrivate }
-                        TopBarActionButton(
-                            onClick = {
-                                if (selectedBookUrls.isNotEmpty()) {
-                                    onIntent(
-                                        BookshelfIntent.SetBooksPrivate(
-                                            selectedBookUrls,
-                                            targetPrivate
+                        AnimatedVisibility(visible = isEditMode) {
+                            TopBarActionButton(
+                                onClick = { onIntent(BookshelfIntent.InvertVisibleSelection) },
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.revert_selection)
+                            )
+                        }
+                        AnimatedVisibility(visible = isEditMode) {
+                            TopBarActionButton(
+                                onClick = {
+                                    if (selectedBookUrls.isNotEmpty()) {
+                                        onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.BatchDownloadConfirmDialog))
+                                    }
+                                },
+                                imageVector = Icons.Default.Download,
+                                contentDescription = stringResource(R.string.action_download)
+                            )
+                        }
+                        AnimatedVisibility(visible = isEditMode) {
+                            TopBarActionButton(
+                                onClick = {
+                                    if (selectedBookUrls.isNotEmpty()) {
+                                        onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupSelectSheet))
+                                    }
+                                },
+                                imageVector = Icons.Default.Bookmarks,
+                                contentDescription = stringResource(R.string.move_to_group)
+                            )
+                        }
+                        AnimatedVisibility(visible = isEditMode && uiState.privateAccess.hasPassword) {
+                            val selected = uiState.items.filter { it.book.bookUrl in selectedBookUrls }
+                            val targetPrivate = selected.none { it.isPrivate }
+                            TopBarActionButton(
+                                onClick = {
+                                    if (selectedBookUrls.isNotEmpty()) {
+                                        onIntent(
+                                            BookshelfIntent.SetBooksPrivate(
+                                                selectedBookUrls,
+                                                targetPrivate
+                                            )
                                         )
-                                    )
-                                }
-                            },
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = stringResource(
-                                if (targetPrivate) {
-                                    R.string.private_mark_book
-                                } else {
-                                    R.string.private_unmark_book
-                                }
-                            )
-                        )
-                    }
-
-                    AnimatedVisibility(visible = isEditMode) {
-                        TopBarActionButton(
-                            onClick = {
-                                if (selectedBookUrls.isNotEmpty()) {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.DeleteBooksConfirmDialog))
-                                }
-                            },
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = stringResource(R.string.delete_selected)
-                        )
-                    }
-
-                    if (!isEditMode) {
-                        TopBarOverflowMenu(
-                            expanded = showTopBarMenu,
-                            onExpandedChange = { showTopBarMenu = it },
-                        ) { dismiss ->
-                            if (showAlternateSearchInMenu) {
-                                val searchFirst = uiState.settings.bookshelfSearchActionDirectToSearch
-                                RoundDropdownMenuItem(
-                                    text = stringResource(if (searchFirst) R.string.bookshelf_filter else R.string.search),
-                                    onClick = { dismiss(); onAlternateSearch() },
-                                    leadingIcon = { AppIcon(if (searchFirst) AppIcons.Filter else AppIcons.Search, null) },
+                                    }
+                                },
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = stringResource(
+                                    if (targetPrivate) {
+                                        R.string.private_mark_book
+                                    } else {
+                                        R.string.private_unmark_book
+                                    }
                                 )
-                            }
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.add_remote_book),
-                                onClick = { onNavigateToRemoteImport(); dismiss() },
-                                leadingIcon = { AppIcon(Icons.Default.Wifi, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.book_local),
-                                onClick = { onNavigateToLocalImport(); dismiss() },
-                                leadingIcon = { AppIcon(Icons.Default.Save, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.update_toc),
-                                onClick = {
-                                    onIntent(BookshelfIntent.RefreshToc(uiState.items))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.Refresh, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.layout_setting),
-                                onClick = {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ConfigSheet))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.GridView, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.group_manage),
-                                onClick = {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Outlined.ViewCarousel, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.add_url),
-                                onClick = {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.AddUrlDialog))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.Link, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.selection_mode),
-                                onClick = {
-                                    toggleEditMode()
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.Edit, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.bookshelf_management),
-                                onClick = {
-                                    val groupId =
-                                        uiState.groups.getOrNull(uiState.selectedGroupIndex)?.groupId
-                                            ?: -1L
-                                    onNavigateToCache(groupId)
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.Bookmarks, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.export_bookshelf),
-                                onClick = {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ExportSheet))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.UploadFile, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.import_bookshelf),
-                                onClick = {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ImportSheet))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.CloudDownload, null) }
-                            )
-                            RoundDropdownMenuItem(
-                                text = stringResource(R.string.log),
-                                onClick = {
-                                    onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.LogSheet))
-                                    dismiss()
-                                },
-                                leadingIcon = { AppIcon(Icons.Default.History, null) }
                             )
                         }
-                    }
-                },
-            )
+
+                        AnimatedVisibility(visible = isEditMode) {
+                            TopBarActionButton(
+                                onClick = {
+                                    if (selectedBookUrls.isNotEmpty()) {
+                                        onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.DeleteBooksConfirmDialog))
+                                    }
+                                },
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(R.string.delete_selected)
+                            )
+                        }
+
+                        if (!isEditMode) {
+                            TopBarOverflowMenu(
+                                expanded = showTopBarMenu,
+                                onExpandedChange = { showTopBarMenu = it },
+                                content = overflowMenuContent,
+                            )
+                        }
+                    },
+                )
+            }
         }
     ) { paddingValues ->
         // uiState 是普通参数而不是快照状态：用 remember { derivedStateOf { … } } 会把首次
@@ -1153,6 +1259,8 @@ fun BookshelfScreen(
                                 sharedCoverGroupId = currentGroupId,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
+                                hideTopBar = hideStandaloneTopBar,
+                                catalogueTrailingActions = if (hideStandaloneTopBar) catalogueTrailingActions else null,
                             )
                         }
                     } else {
@@ -1248,6 +1356,8 @@ fun BookshelfScreen(
                                             sharedCoverGroupId = group.groupId,
                                             sharedTransitionScope = sharedTransitionScope,
                                             animatedVisibilityScope = animatedVisibilityScope,
+                                            hideTopBar = hideStandaloneTopBar,
+                                            catalogueTrailingActions = if (hideStandaloneTopBar) catalogueTrailingActions else null,
                                         )
                                     }
                                 }
@@ -1857,6 +1967,8 @@ fun BookshelfPage(
     sharedCoverGroupId: Long,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    hideTopBar: Boolean = false,
+    catalogueTrailingActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (books.isEmpty()) {
         if (!isCurrentPage) return
@@ -1997,9 +2109,16 @@ fun BookshelfPage(
             }
         }
         if (discoveryLayout && !isGridMode && !canReorderBooks) {
-            // 统一单 LazyColumn 容器：3D 书架 + 充足留白 + 书目 ⌃ 分区 + 下方书籍列表，
-            // 保证整页丝滑上下滚动到底部且不被底部栏遮挡。
+            // 统一单 LazyColumn 容器：顶部宽敞通透大留白 + 满宽 3D 书架（右侧最后一本完整不被截断）
+            // + 宽敞呼吸空隙 + 「书目 ⌃」整合工具条 + 下方清爽书籍列表，整页丝滑上下滚动到底。
             val showShelf = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
+            val density = LocalDensity.current
+            val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+            val listTopPadding = if (hideTopBar) {
+                statusBarTopDp + if (showShelf) 44.dp else 14.dp
+            } else {
+                paddingValues.calculateTopPadding() + 8.dp
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -2015,9 +2134,7 @@ fun BookshelfPage(
                         }
                     ),
                 contentPadding = PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = paddingValues.calculateTopPadding() + 4.dp,
+                    top = listTopPadding,
                     bottom = (if (uiState.useRaisedBottomInset) 128.dp else 32.dp)
                         .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp),
                 ),
@@ -2044,12 +2161,8 @@ fun BookshelfPage(
                                 focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
                             ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
                         }
-                        Spacer(Modifier.height(20.dp))
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        )
-                        Spacer(Modifier.height(12.dp))
+                        // 3D 书架信息与下方「书目」区之间保留宽敞呼吸间隔，绝不黏连
+                        Spacer(Modifier.height(34.dp))
                     }
                 }
                 item(key = "shelf-catalogue-heading") {
@@ -2058,11 +2171,13 @@ fun BookshelfPage(
                         sortLabel = sortLabel,
                         onSort = onConfigure,
                         onToggleShelf = onToggleShelf,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        trailingActions = catalogueTrailingActions,
                     )
                 }
                 lazyItemsIndexed(
                     items = displayBooks,
-                    key = { _, item -> item.book.bookUrl },
+                    key = { index, item -> "${index}_${item.book.bookUrl}" },
                 ) { index, bookUi ->
                     val bookLocked = uiState.isBookLocked(bookUi)
                     Wenku8ShelfCatalogueRow(
@@ -2070,6 +2185,7 @@ fun BookshelfPage(
                         author = if (bookLocked) catalogueTitle else bookUi.book.author,
                         progress = if (bookLocked) null else bookUi.book.durChapterTitle,
                         order = index,
+                        modifier = Modifier.padding(horizontal = 20.dp),
                         onClick = { openArchive(index, false) },
                         onLongClick = { openArchive(index, true) },
                     ) { archiveCover(index, it, bookshelfSharedCoverSourceId(sharedCoverGroupId), false) }

@@ -68,6 +68,7 @@ import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -186,9 +187,23 @@ fun AllBookmarkScreen(
         onIntent(AllBookmarkIntent.TargetConsumed)
     }
 
+    val useUnifiedTabBar = embeddedInNavigation && selectedBook == null
     AppScaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = if (useUnifiedTabBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
+            if (useUnifiedTabBar) {
+                UnifiedTabTopBar(
+                    title = stringResource(R.string.bookmark),
+                    subtitle = stringResource(R.string.all),
+                    searchQuery = state.searchQuery,
+                    onSearchQueryChange = { onIntent(AllBookmarkIntent.SetSearchQuery(it)) },
+                    searchPlaceholder = stringResource(R.string.feature_bookmarks_search_notes),
+                    isScrolled = overviewListState.canScrollBackward,
+                    actions = {
+                        exportAllAction()
+                    },
+                )
+            } else {
             Column {
                 GlassMediumFlexibleTopAppBar(
                     title = selectedBook?.key?.name ?: stringResource(if (embeddedInNavigation) R.string.bookmark else R.string.all_bookmark),
@@ -276,6 +291,7 @@ fun AllBookmarkScreen(
                         isScrollable = false,
                     )
                 }
+            }
             }
         },
     ) { paddingValues ->

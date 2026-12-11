@@ -103,16 +103,12 @@ fun DefaultReaderMenuBottomSurface(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        shape = RoundedCornerShape(if (LegadoTheme.isWenku8) 12.dp else 32.dp),
+            .navigationBarsPadding(),
+        shape = androidx.compose.ui.graphics.RectangleShape,
         color = if (flatUi) LegadoTheme.colorScheme.surface else LegadoTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = if (flatUi) null else androidx.compose.foundation.BorderStroke(
-            1.dp,
-            LegadoTheme.colorScheme.outlineVariant,
-        ),
+        border = null,
         content = content,
     )
 }

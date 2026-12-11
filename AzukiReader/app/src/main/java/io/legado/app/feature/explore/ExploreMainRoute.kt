@@ -82,6 +82,8 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.DynamicTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
+import io.legado.app.ui.widget.components.topbar.TopBarOverflowMenu
+import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -174,24 +176,39 @@ fun ExploreMainRoute(
                 label = "ExploreMainMode",
             ) { showContent ->
                 if (!showContent) {
+                    var sourceGroupMenuExpanded by remember { mutableStateOf(false) }
+                    var sourceListScrolled by remember { mutableStateOf(false) }
+                    val sourceScrollTracker = remember {
+                        object : NestedScrollConnection {
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource,
+                            ): Offset {
+                                if (consumed.y < -1f) sourceListScrolled = true
+                                else if (consumed.y > 1f && available.y > 1f) sourceListScrolled = false
+                                return Offset.Zero
+                            }
+                        }
+                    }
                     AppScaffold(
-                        modifier = Modifier.nestedScroll(sourceListScrollBehavior.nestedScrollConnection),
+                        modifier = Modifier.nestedScroll(sourceScrollTracker),
                         contentWindowInsets = WindowInsets(0),
                         topBar = {
-                            DynamicTopAppBar(
+                            UnifiedTabTopBar(
                                 title = stringResource(R.string.discovery),
                                 subtitle = sourceState.selectedGroup.ifEmpty { stringResource(R.string.all) },
-                                state = sourceState,
-                                scrollBehavior = sourceListScrollBehavior,
-                                onSearchToggle = {
-                                    sourceViewModel.onIntent(ExploreIntent.ToggleSearch(it))
-                                },
-                                onSearchQueryChange = {
-                                    sourceViewModel.onIntent(ExploreIntent.Search(it))
+                                searchQuery = sourceState.searchKey,
+                                onSearchQueryChange = { query ->
+                                    val searching = query.isNotEmpty()
+                                    if (searching != sourceState.isSearch) {
+                                        sourceViewModel.onIntent(ExploreIntent.ToggleSearch(searching))
+                                    }
+                                    sourceViewModel.onIntent(ExploreIntent.Search(query))
                                 },
                                 searchPlaceholder = stringResource(R.string.search),
-                                onClearSelection = {},
-                                topBarActions = {
+                                isScrolled = sourceListScrolled,
+                                actions = {
                                     TopBarActionButton(
                                         onClick = {
                                             viewModel.onIntent(ExploreMainIntent.ShowContent(true))
@@ -199,25 +216,28 @@ fun ExploreMainRoute(
                                         imageVector = Icons.Filled.SwapHoriz,
                                         contentDescription = stringResource(R.string.explore_main_content),
                                     )
-                                },
-                                dropDownMenuContent = { dismiss ->
-                                    RoundDropdownMenuItem(
-                                        leadingIcon = { MenuItemIcon(Icons.Default.Group) },
-                                        text = stringResource(R.string.all),
-                                        onClick = {
-                                            sourceViewModel.onIntent(ExploreIntent.SetGroup(""))
-                                            dismiss()
-                                        },
-                                    )
-                                    sourceState.groups.forEach { group ->
+                                    TopBarOverflowMenu(
+                                        expanded = sourceGroupMenuExpanded,
+                                        onExpandedChange = { sourceGroupMenuExpanded = it },
+                                    ) { dismiss ->
                                         RoundDropdownMenuItem(
-                                            leadingIcon = { MenuItemIcon(Icons.AutoMirrored.Outlined.Label) },
-                                            text = group,
+                                            leadingIcon = { MenuItemIcon(Icons.Default.Group) },
+                                            text = stringResource(R.string.all),
                                             onClick = {
-                                                sourceViewModel.onIntent(ExploreIntent.SetGroup(group))
+                                                sourceViewModel.onIntent(ExploreIntent.SetGroup(""))
                                                 dismiss()
                                             },
                                         )
+                                        sourceState.groups.forEach { group ->
+                                            RoundDropdownMenuItem(
+                                                leadingIcon = { MenuItemIcon(Icons.AutoMirrored.Outlined.Label) },
+                                                text = group,
+                                                onClick = {
+                                                    sourceViewModel.onIntent(ExploreIntent.SetGroup(group))
+                                                    dismiss()
+                                                },
+                                            )
+                                        }
                                     }
                                 },
                             )
@@ -237,6 +257,8 @@ fun ExploreMainRoute(
                     AppScaffold(
                         modifier = Modifier.nestedScroll(headerSyncConnection),
                         contentWindowInsets = WindowInsets(0),
+                        // 内部已独立维护 stickyHazeState，关闭外层采样避免双层 hazeSource 嵌套冲突
+                        disableContentSampling = true,
                     ) { _ ->
                         Box(modifier = Modifier.fillMaxSize()) {
                             // 底层内容：列表从毛玻璃吸顶栏背后平滑滑过

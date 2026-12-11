@@ -133,17 +133,24 @@ private fun BaseCard(
     } else {
         modifier
     }
-    // 融入式极简扁平化：彻底去条条框框、去阴影、去独立圆角白盒子，
-    // 未指定特殊底色时直接融入统一页面底色（仅留极微弱 3% 色差区块以保持内容层次）。
+    // 真正无框融入式扁平化：彻底去条条框框、去阴影、去贴在背景上的圆角白卡片，
+    // 常规卡片容器色直接透明融入页面纯色背景，仅保留明确功能强调色（如主色选中态/错误提示）。
     val flatUi = LocalFlatUiEnabled.current
     val finalBorder = if (flatUi) null else resolvedBorder
+    val isNeutralCardColor = containerColor == null ||
+        containerColor == LegadoTheme.colorScheme.cardContainer ||
+        containerColor == LegadoTheme.colorScheme.surface ||
+        containerColor == LegadoTheme.colorScheme.surfaceContainer ||
+        containerColor == LegadoTheme.colorScheme.surfaceContainerLow ||
+        containerColor == LegadoTheme.colorScheme.surfaceContainerLowest ||
+        containerColor == LegadoTheme.colorScheme.surfaceContainerHigh
     val finalContainerColor = when {
         isTransparent -> Color.Transparent
-        flatUi && containerColor == null -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.032f)
+        flatUi && isNeutralCardColor -> Color.Transparent
         flatUi -> resolvedContainerColor
         else -> resolvedContainerColor
     }
-    val finalShape = if (flatUi) RoundedCornerShape(10.dp) else resolvedShape
+    val finalShape = if (flatUi) RoundedCornerShape(8.dp) else resolvedShape
     Surface(
         modifier = clickableModifier,
         shape = finalShape,

@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -261,12 +262,9 @@ fun ExploreShowScreen(
             topPadding = topPad,
             scrollBehavior = scrollBehavior
         ) {
-            Crossfade(
-                targetState = layoutStyle,
-                animationSpec = tween(220),
-                label = "ExploreLayoutCrossfade"
-            ) { currentStyle ->
-                when (currentStyle) {
+            // 切换排版视图时采用单树 key 切换，避免 Crossfade 同时保留两套 Lazy 容器竞争测量与状态。
+            key(layoutStyle) {
+                when (layoutStyle) {
                     ExploreLayoutStyle.BENTO_WALL -> ExploreBentoWallView(
                         books = books,
                         topPadding = topPad,

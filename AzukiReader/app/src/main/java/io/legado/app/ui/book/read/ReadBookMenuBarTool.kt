@@ -1,8 +1,12 @@
 package io.legado.app.ui.book.read
 
 import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -35,6 +39,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -322,6 +327,7 @@ private fun ReadMenuLiquidSlider(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ToolButtonItem(
     button: ToolButtonDef,
@@ -338,9 +344,23 @@ internal fun ToolButtonItem(
         else -> 0
     }
     var expandedMenu by remember { mutableStateOf(false) }
+    val resolvedLongClick: (() -> Unit)? = when {
+        button.longPressMenu != null -> ({ expandedMenu = true })
+        else -> button.onLongClick
+    }
+    val interactionSource = remember { MutableInteractionSource() }
 
     Column(
-        modifier = modifier,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = button.onClick,
+                onLongClick = resolvedLongClick,
+            )
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box {
@@ -351,10 +371,7 @@ internal fun ToolButtonItem(
                 menuConfig = state.menuConfig,
                 glassEnabled = glassEnabled,
                 selected = button.isActive,
-                onLongClick = when {
-                    button.longPressMenu != null -> ({ expandedMenu = true })
-                    else -> button.onLongClick
-                },
+                onLongClick = resolvedLongClick,
                 contentDescription = button.description,
             ) { tint ->
                 ToolButtonContent(

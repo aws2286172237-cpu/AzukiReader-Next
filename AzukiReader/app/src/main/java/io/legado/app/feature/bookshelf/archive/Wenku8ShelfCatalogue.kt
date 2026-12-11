@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,13 +79,15 @@ fun Wenku8ShelfCatalogueHeading(
     sortLabel: String,
     onSort: () -> Unit,
     onToggleShelf: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    trailingActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             modifier = Modifier
@@ -114,26 +117,34 @@ fun Wenku8ShelfCatalogueHeading(
             }
         }
         Spacer(Modifier.weight(1f))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onSort)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = sortLabel,
-                fontSize = 12.sp,
-                color = LegadoTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
+        if (trailingActions != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                content = trailingActions,
             )
-            Icon(
-                imageVector = Icons.AutoMirrored.Default.Sort,
-                contentDescription = stringResource(R.string.wenku8_catalogue_sort),
-                modifier = Modifier.size(15.dp),
-                tint = LegadoTheme.colorScheme.onSurfaceVariant,
-            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClick = onSort)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = sortLabel,
+                    fontSize = 12.sp,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Default.Sort,
+                    contentDescription = stringResource(R.string.wenku8_catalogue_sort),
+                    modifier = Modifier.size(15.dp),
+                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

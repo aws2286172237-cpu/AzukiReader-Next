@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -91,22 +92,19 @@ internal fun MenuTitleBar(
 ) {
 
     val flatUi = LocalFlatUiEnabled.current
-    val topBarBorderWidth = state.menuConfig.readMenuBorderWidth
-    val topBarBorderColor = readMenuBorderColor(state.menuConfig)
-    val flatDividerColor = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val isSliderDragging = LocalSliderDragState.current?.isDragging == true
-    val topBarSurfaceAlpha = if (flatUi) 100 else state.menuConfig.readMenuBlurAlpha.coerceIn(0, 100)
-    val dragTopBarAlpha = if (flatUi) 100 else topBarSurfaceAlpha.coerceAtMost(30)
+    val topBarSurfaceAlpha = if (flatUi) 96 else state.menuConfig.readMenuBlurAlpha.coerceIn(72, 100)
+    val dragTopBarAlpha = if (flatUi) 96 else topBarSurfaceAlpha.coerceAtMost(35)
     val animatedTopBarAlpha by animateFloatAsState(
         targetValue = if (isSliderDragging) dragTopBarAlpha.toFloat() else topBarSurfaceAlpha.toFloat(),
         animationSpec = tween(durationMillis = 200),
         label = "ReadMenuTopBarAlpha",
     )
-    val topBarAlpha = if (flatUi) 1f else animatedTopBarAlpha / 100f
-    val useTopBarBlur = !flatUi && readMenuTopBarHazeEnabled(hazeState, state.menuConfig)
+    val topBarAlpha = (animatedTopBarAlpha / 100f).coerceIn(0f, 1f)
+    val useTopBarBlur = !flatUi && hazeState != null
     val topBarVisualState = ReaderMenuVisualState(
         effect = if (useTopBarBlur) ReaderMenuEffect.Haze else ReaderMenuEffect.None,
-        tintStyle = state.menuConfig.readMenuTopBarBlurStyle.toReaderMenuTintStyle(),
+        tintStyle = ReaderMenuTintStyle.Gradient,
         styleEnabled = !flatUi,
         tintAllowed = !flatUi,
         tintFill = true,
@@ -118,12 +116,19 @@ internal fun MenuTitleBar(
             .takeIf { topBarVisualState.useTint }
             ?: colors.background
     }
+    val topBarFadeBrush = Brush.verticalGradient(
+        0.0f to topBarTintColor.copy(alpha = (topBarAlpha * 0.96f).coerceIn(0f, 1f)),
+        0.72f to topBarTintColor.copy(alpha = (topBarAlpha * 0.88f).coerceIn(0f, 1f)),
+        0.90f to topBarTintColor.copy(alpha = (topBarAlpha * 0.45f).coerceIn(0f, 1f)),
+        1.0f to topBarTintColor.copy(alpha = 0f),
+    )
     val titleTextColor = readMenuTextColor(state.menuConfig)
     val labelStyle = LegadoTheme.typography.labelSmallEmphasized.copy(
         shadow = menuTextShadow
     )
     val useTitleCapsule = !LegadoTheme.isWenku8 && state.menuConfig.readMenuTopBarTitleCapsule
 
+    // 顶栏满宽通栏方正布局：去掉底部分割线与硬边界，底缘通过多层垂直渐变透明度 + 柔和渐进模糊自然融入阅读正文
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -135,56 +140,20 @@ internal fun MenuTitleBar(
                         placement = ReaderMenuPlacement.Top,
                         baseColor = colors.background,
                         tintColor = readMenuTintColor(state.menuConfig),
-                        blurRadius = state.menuConfig.readMenuBlurRadius,
-                        surfaceAlpha = animatedTopBarAlpha.roundToInt(),
+                        blurRadius = state.menuConfig.readMenuBlurRadius.coerceIn(12, 24),
+                        surfaceAlpha = (animatedTopBarAlpha * 0.72f).roundToInt(),
                     )
                 } else {
-                    Modifier.background(
-                        if (topBarVisualState.isGradient) {
-                            readerMenuSurfaceBrush(
-                                style = ReaderMenuTintStyle.Gradient,
-                                placement = ReaderMenuPlacement.Top,
-                                color = topBarTintColor,
-                                alpha = topBarAlpha,
-                            )
-                        } else {
-                            readerMenuSurfaceBrush(
-                                style = ReaderMenuTintStyle.Fill,
-                                placement = ReaderMenuPlacement.Top,
-                                color = topBarTintColor,
-                                alpha = topBarAlpha,
-                            )
-                        }
-                    )
+                    Modifier
                 }
             )
-            .then(
-                if (flatUi) {
-                    Modifier.drawBehind {
-                        drawLine(
-                            color = flatDividerColor,
-                            start = Offset(0f, size.height),
-                            end = Offset(size.width, size.height),
-                            strokeWidth = 0.5.dp.toPx(),
-                        )
-                    }
-                } else if (topBarBorderWidth > 0 && !useTitleCapsule) {
-                    Modifier.drawBehind {
-                        val strokeWidth = topBarBorderWidth.dp.toPx()
-                        drawLine(
-                            color = Color(topBarBorderColor),
-                            start = Offset(0f, size.height),
-                            end = Offset(size.width, size.height),
-                            strokeWidth = strokeWidth,
-                        )
-                    }
-                } else Modifier
-            )
+            .background(topBarFadeBrush)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 )
             )
+            .padding(bottom = 14.dp)
     ) {
         // Title row: left group (back + capsule/title) + right group (actions)
         Row(
