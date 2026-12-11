@@ -774,7 +774,15 @@ fun MainScreen(
 
                 if (useFloatingBottomBar) {
                     // 扁平化时不要底栏下方的边缘模糊，贴底纯色即可。
-                    if (!flatUi && effectsPolicy.edgeBlur) Wenku8DockUnderlay(floatingBarBackdrop, Modifier.align(Alignment.BottomCenter))
+                    //
+                    // Wenku8DockUnderlay 是「阅读档案」专属的全宽渐变 + 背景采样，
+                    // 它只按 effectsPolicy.edgeBlur 判断、不看当前引擎，于是 COUI / Miuix /
+                    // Mochi 的悬浮底栏下方也会被铺一层 52dp 高的黑色渐变模糊。叠在 COUI 的
+                    // 半透明浮动材料上，就是那圈灰蓝和左右圆角外的暗边杂影。
+                    // 这里限定只有档案风格才画。
+                    if (!flatUi && LegadoTheme.isWenku8 && effectsPolicy.edgeBlur) {
+                        Wenku8DockUnderlay(floatingBarBackdrop, Modifier.align(Alignment.BottomCenter))
+                    }
                     var readAloudCapsuleShown by remember { mutableStateOf(false) }
                     var playbackControlsExpanded by rememberSaveable { mutableStateOf(false) }
                     val expansion by animateFloatAsState(

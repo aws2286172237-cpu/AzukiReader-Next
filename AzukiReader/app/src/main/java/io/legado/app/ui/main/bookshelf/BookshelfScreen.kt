@@ -1813,9 +1813,12 @@ fun BookshelfPage(
                 sharedCoverKey = source?.let { bookCoverSharedElementKey(item.book.bookUrl, it) })
         }
     }
-    fun openArchive(index: Int, details: Boolean, source: String = bookshelfSharedCoverSourceId(sharedCoverGroupId)) {
+    fun openArchive(index: Int, details: Boolean, source: String? = bookshelfSharedCoverSourceId(sharedCoverGroupId)) {
         val item = displayBooks[index]
-        val coverKey = bookCoverSharedElementKey(item.book.bookUrl, source)
+        // source 为 null 时不给共享元素 key：3D 书架的封面画在「绘制期投影 + graphicsLayer 平移」
+        // 里，布局坐标系和实际可见位置对不上，共享元素会从错误矩形起飞/降落
+        // （返回时就是封面脱离书壳、单独飘在左侧半空的成因）。
+        val coverKey = source?.let { bookCoverSharedElementKey(item.book.bookUrl, it) }
         if (details) onBookLongClick(item.book, coverKey)
         else if (uiState.isBookLocked(item)) onLockedBookClick(item.book.bookUrl)
         else onBookClick(item.book, coverKey)
@@ -1864,16 +1867,29 @@ fun BookshelfPage(
                         showShelf = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch,
                         sortLabel = sortLabel, onSort = onConfigure,
                     ) {
-                        key(effectiveSort, uiState.settings.bookshelfSortOrder, displayBooks.first().book.bookUrl, uiState.settings.wenku8ArchiveShelfBookCount, uiState.settings.bookshelfInfiniteLoop) {
+                        // 只保留真正需要重建书架的两个键。
+                        // 原先还带了 effectiveSort / sortOrder / displayBooks.first().bookUrl：
+                        // 「按最后打开」排序一变，first().bookUrl 就变，整块书架被重建，
+                        // Wenku8ArchiveShelf 内的 focus 是 rememberSaveable，跟着重置成 0，
+                        // 于是位置明显跳动。书架内部已经按 bookUrl 给每个槽位 key，
+                        // 内容变化能自己对齐，不需要外层整块重建。
+                        key(
+                            uiState.settings.wenku8ArchiveShelfBookCount,
+                            uiState.settings.bookshelfInfiniteLoop,
+                        ) {
                             io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
                                 count = displayBooks.size.coerceAtMost(uiState.settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100)), initialIndex = 0,
                                 key = { displayBooks[it].book.bookUrl },
                                 title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
                                 author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
-                                onSettled = {}, onOpen = { openArchive(it, false, bookshelfSharedCoverSourceId(sharedCoverGroupId) + "/volume") },
-                                onLongOpen = { openArchive(it, true, bookshelfSharedCoverSourceId(sharedCoverGroupId) + "/volume") },
+                                // 3D 书架的打开/返回一律不挂共享元素：这一层的封面在
+                                // 透视矩阵 + graphicsLayer 平移之内，共享元素量到的是未投影的
+                                // 布局矩形，转场会从错位的位置起飞，返回时表现为封面脱离书壳
+                                // 漂浮在左侧。改用 Nav3 的标准滑动/淡入淡出，干净且不会分离。
+                                onSettled = {}, onOpen = { openArchive(it, false, null) },
+                                onLongOpen = { openArchive(it, true, null) },
                                 infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                focusedBook = { archiveCover(it, Modifier.fillMaxSize(), bookshelfSharedCoverSourceId(sharedCoverGroupId) + "/volume", true) },
+                                focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
                             ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
                         }
                     }

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,10 +89,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
-import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.miuixCapsuleGlass
-import io.legado.app.ui.widget.components.coui.LocalCouiFloatingNavigation
-import io.legado.app.ui.widget.components.coui.couiFloatingCapsule
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import ui.feice.mochi.effect.glass.MochiGlassSurface
 import ui.feice.mochi.theme.MochiTheme
@@ -162,7 +160,6 @@ fun FloatingBottomBar(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val engine = LegadoTheme.composeEngine
     val isCoui = engine == ComposeEngine.Coui
-    val couiNavigation = LocalCouiFloatingNavigation.current
     val capsuleShape = if (isCoui) CouiCapsuleShape else ContinuousCapsule
     val horizontalPadding = if (isCoui) 12.dp else 4.dp
     val barHeight = if (isCoui) lerp(56f, 64f, compactProgress).dp else 64.dp
@@ -210,8 +207,24 @@ fun FloatingBottomBar(
     }
 
     val tabsBackdrop = if (materialBackdrop != null) rememberLayerBackdrop() else null
+    // COUI 胶囊底面：浅色用高明度纯白（微透一点，保留"浮起"感），深色用深灰面。
+    // 描边极细且弱化，只用来勾出胶囊边界，不再压出灰蓝。
+    val couiDockFill = if (isInLightTheme) {
+        Color.White.copy(alpha = 0.92f)
+    } else {
+        Color(0xFF1C1C1E).copy(alpha = 0.94f)
+    }
+    val couiDockBorder = if (isInLightTheme) {
+        Color(0xFFE6E6E6)
+    } else {
+        Color.White.copy(alpha = 0.08f)
+    }
     val indicatorColor = when {
-        isCoui -> Color.Transparent
+        // 选中态用 COUI 强调色（= 该引擎的 primary），做柔和底胶囊；
+        // 原来是 Transparent，选中项只能靠缩放区分，看起来像块突兀的灰白块。
+        isCoui -> LegadoTheme.colorScheme.primary.copy(
+            alpha = if (isInLightTheme) 0.14f else 0.22f
+        )
         isInLightTheme -> Color.Black.copy(alpha = 0.1f)
         else -> Color.White.copy(alpha = 0.1f)
     }
@@ -339,15 +352,15 @@ fun FloatingBottomBar(
                 )
                 .then(
                     when {
-                        engine == ComposeEngine.Coui && isBlurEnabled && couiNavigation != null &&
-                            ThemeResolver.isCouiSupported() -> couiFloatingCapsule(
-                                backdrop = couiNavigation.backdrop,
-                                renderer = couiNavigation.renderer,
-                                scrimColor = capsuleTint,
-                            ) { size ->
-                                val scale = with(density) { 16.dp.toPx() } / size.width.coerceAtLeast(1f)
-                                1f + scale * dampedDragAnimation.pressProgress
-                            }
+                        // COUI 用「单层干净胶囊」，不再走 couiFloatingCapsule。
+                        //
+                        // 浮动材料是固定半透明 + COLOR_DODGE 混合的（浅色 firstColor=0xA3666666），
+                        // 与下层页面混色后整体发灰蓝；材料层、描边层和外面的 Wenku8DockUnderlay
+                        // 又各画一次，圆角处就叠出双层裁切的暗边杂影。
+                        // 这里只保留一层 shape 裁切 + 一道 0.5dp 弱化描边，颜色完全可控。
+                        engine == ComposeEngine.Coui -> Modifier
+                            .background(couiDockFill, capsuleShape)
+                            .border(0.5.dp, couiDockBorder, capsuleShape)
                         materialBackdrop != null -> Modifier.drawBackdrop(
                             backdrop = materialBackdrop,
                             shape = { ContinuousCapsule },

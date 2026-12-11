@@ -191,6 +191,11 @@ fun MiuixThemeWrapper(
             } else {
                 miuixColorScheme.onSurface
             }
+            // 「纯黑深色模式」在 Miuix 上原本完全不生效：
+            // ThemeEngine.applyAmoledIfNeeded 只改 Material 的 ColorScheme，
+            // 而 Miuix 这一层是从 ThemeController 的 miuixColorScheme 重新映射的，
+            // 等于把纯黑覆盖整个绕过去了。这里在映射时补一次。
+            val pureBlack = themeSettings.isPureBlack && darkTheme
 
             LegadoColorScheme(
                 primary = miuixColorScheme.primary,
@@ -209,10 +214,10 @@ fun MiuixThemeWrapper(
                 tertiaryContainer = miuixColorScheme.primaryContainer,
                 onTertiaryContainer = miuixColorScheme.primaryVariant,
 
-                background = customBgColor,
+                background = if (pureBlack) Color.Black else customBgColor,
                 onBackground = customFontColor,
 
-                surface = miuixColorScheme.surface,
+                surface = if (pureBlack) Color.Black else miuixColorScheme.surface,
                 onSurface = customFontColor,
                 surfaceVariant = miuixColorScheme.surfaceVariant,
                 onSurfaceVariant = customFontColor,
@@ -229,15 +234,28 @@ fun MiuixThemeWrapper(
                 outlineVariant = miuixColorScheme.secondary.copy(alpha = 0.32f),
                 scrim = miuixColorScheme.windowDimming,
 
-                surfaceBright = miuixColorScheme.surface,
-                surfaceDim = miuixColorScheme.background,
-                surfaceContainer = if (darkTheme) miuixColorScheme.surfaceContainer else miuixColorScheme.surface,
-                surfaceContainerHigh = miuixColorScheme.surfaceContainerHigh,
-                surfaceContainerHighest = miuixColorScheme.surfaceContainerHighest,
+                surfaceBright = if (pureBlack) Color(0xFF1C1C1C) else miuixColorScheme.surface,
+                surfaceDim = if (pureBlack) Color.Black else miuixColorScheme.background,
+                surfaceContainer = when {
+                    pureBlack -> Color(0xFF161616)
+                    darkTheme -> miuixColorScheme.surfaceContainer
+                    else -> miuixColorScheme.surface
+                },
+                surfaceContainerHigh = if (pureBlack) Color(0xFF1C1C1C) else miuixColorScheme.surfaceContainerHigh,
+                surfaceContainerHighest = if (pureBlack) Color(0xFF242424) else miuixColorScheme.surfaceContainerHighest,
                 // 浅色下低层容器必须是纯白，否则「灰蓝底 + 灰蓝卡片」叠在一起没有层级，
                 // 页面看起来像一整块脏灰。深色保持 Miuix 自带的分层。
-                surfaceContainerLow = if (darkTheme) miuixColorScheme.surfaceContainer else Color.White,
-                surfaceContainerLowest = if (darkTheme) miuixColorScheme.background else Color.White,
+                // 纯黑时用 #121212 一档，卡片和纯黑页面之间仍留一层可见的层次。
+                surfaceContainerLow = when {
+                    pureBlack -> Color(0xFF121212)
+                    darkTheme -> miuixColorScheme.surfaceContainer
+                    else -> Color.White
+                },
+                surfaceContainerLowest = when {
+                    pureBlack -> Color.Black
+                    darkTheme -> miuixColorScheme.background
+                    else -> Color.White
+                },
 
                 primaryFixed = miuixColorScheme.primaryContainer,
                 primaryFixedDim = miuixColorScheme.primary,
@@ -253,7 +271,12 @@ fun MiuixThemeWrapper(
                 onTertiaryFixedVariant = miuixColorScheme.onTertiaryContainer,
 
                 // 卡片容器同理：浅色必须是纯白，才和浅灰页面底色分出层次。
-                cardContainer = if (darkTheme) miuixColorScheme.surfaceContainer else Color.White,
+                // 纯黑时用 #161616，避免卡片直接塌进纯黑背景里看不出边界。
+                cardContainer = when {
+                    pureBlack -> Color(0xFF161616)
+                    darkTheme -> miuixColorScheme.surfaceContainer
+                    else -> Color.White
+                },
                 onCardContainer = miuixColorScheme.onSurface,
                 onSheetContent = miuixColorScheme.surface.copy(alpha = 0.5f),
                 cardPrimaryContainer = miuixColorScheme.primary.copy(alpha = 0.1f)

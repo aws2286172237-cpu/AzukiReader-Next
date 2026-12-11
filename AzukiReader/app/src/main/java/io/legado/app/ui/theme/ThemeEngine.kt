@@ -140,6 +140,14 @@ object ThemeEngine {
         ).getColorScheme(darkTheme)
     }
 
+    /**
+     * 纯黑深色模式。
+     *
+     * 这里必须把**整条容器阶梯**一起覆盖，不能只改 surface/background：
+     * 卡片、弹层、菜单读的是 surfaceContainer*，留下一档深灰就会在纯黑页面上
+     * 露出一块突兀的浅色块。所以把五档都锚到 #0A0A0A~#242424，
+     * 保证「纯黑页面 + 仍可分辨的卡片层次」。
+     */
     private fun ColorScheme.applyAmoledIfNeeded(
         darkTheme: Boolean,
         isAmoled: Boolean
@@ -148,8 +156,13 @@ object ThemeEngine {
         return copy(
             surface = Color.Black,
             background = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceBright = Color(0xFF242424),
+            surfaceContainerLowest = Color.Black,
             surfaceContainerLow = Color(0xFF0A0A0A),
-            surfaceContainer = Color(0xFF121212)
+            surfaceContainer = Color(0xFF121212),
+            surfaceContainerHigh = Color(0xFF1A1A1A),
+            surfaceContainerHighest = Color(0xFF242424),
         )
     }
 
