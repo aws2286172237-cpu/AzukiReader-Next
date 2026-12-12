@@ -137,8 +137,10 @@ internal fun Modifier.miuixCapsuleGlass(
         effects = {
             val refraction = lensRadius.toPx().coerceAtMost(size.minDimension / 2f)
             padding = maxOf(padding, refraction)
-            blur(blurRadius.toPx())
-            if (refraction > 0f) {
+            if (blurRadius > 0.5.dp) {
+                blur(blurRadius.toPx())
+            }
+            if (refraction > 0f && blurRadius > 0.5.dp) {
                 val scale = downscaleFactor.coerceAtLeast(1).toFloat()
                 runtimeShaderEffect("LegadoCapsuleLens", CapsuleLensShader, "source") {
                     setFloatUniform("halfSize", size.width / (2f * scale), size.height / (2f * scale))

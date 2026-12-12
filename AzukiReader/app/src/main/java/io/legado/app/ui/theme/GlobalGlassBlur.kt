@@ -42,16 +42,56 @@ internal fun isNeutralWhiteGlassTheme(appTheme: String): Boolean {
 /**
  * 当前是否处于「默认/中性纯净白底」模式（彻底杜绝 Miuix 未开自定义主题色时把默认蓝混入背景/底栏/按钮）：
  * - Miuix 未开启「自定义主题色」时：无论历史 appTheme 是什么，一律按纯净白处理，严禁发蓝；
- * - COUI 非深度自定义主题时：一律按纯净白处理；
- * - 其余引擎：动态默认 / 纯白 / 黑白 / 电子书 / 透明均为纯净白，手动选彩色主题时才同步主题色。
+ * - 其余引擎：动态默认（"0"）/ 纯白（"14"）/ 黑白 / 电子书 / 透明均为纯净白；
+ * - 手动选择任意彩色主题（如暖绿/柠檬/樱粉/自定义等）时返回 false，底栏与右上角按钮自动同步主题色！
  */
 @Composable
 internal fun isNeutralWhiteSurfaceMode(): Boolean {
     val theme = LocalAppUiConfiguration.current.theme
     val engine = LegadoTheme.composeEngine
     if (engine == ComposeEngine.Miuix && !theme.useMiuixMonet) return true
-    if (engine == ComposeEngine.Coui && theme.appTheme != "12") return true
     return isNeutralWhiteGlassTheme(theme.appTheme)
+}
+
+/**
+ * 读取「性能与动效 -> 玻璃外观 -> 模糊强度」滑块（`wenku8GlassBlur: 0..24`）：
+ * - 滑到 0 时返回 `0.dp`（彻底关闭模糊，立即生效）；
+ * - 默认 8f 时映射为视频同款 22.dp 柔焦玻璃，最高 24f 可达 32.dp。
+ */
+@Composable
+fun resolveUserGlassBlurDp(defaultAtSlider8: Float = 22f): Dp {
+    val raw = LocalAppUiConfiguration.current.theme.wenku8GlassBlur.coerceIn(0f, 24f)
+    if (raw <= 0.1f) return 0.dp
+    val mapped = if (raw <= 8f) {
+        (raw / 8f) * defaultAtSlider8
+    } else {
+        defaultAtSlider8 + ((raw - 8f) / 16f) * (32f - defaultAtSlider8)
+    }
+    return mapped.coerceIn(0f, 32f).dp
+}
+
+/**
+ * 读取「性能与动效 -> 玻璃外观 -> 不透明度」滑块（`wenku8GlassOpacity: 0..1`）并叠加底栏透明度设置：
+ * - 滑到 0% 时返回 0f（完全通透水晶玻璃，立即生效）；
+ * - 默认 87% 时映射为视频同款高通透值 [defaultVideoAlpha]（约 0.34~0.40）；
+ * - 滑到 100% 时平滑过渡至 0.94f。
+ */
+@Composable
+fun resolveUserGlassAlpha(
+    defaultVideoAlpha: Float = 0.34f,
+    applyBottomBarSliders: Boolean = false,
+): Float {
+    val theme = LocalAppUiConfiguration.current.theme
+    val raw = theme.wenku8GlassOpacity.coerceIn(0f, 1f)
+    val base = when {
+        raw <= 0.005f -> 0f
+        raw <= 0.87f -> (raw / 0.87f) * defaultVideoAlpha
+        else -> defaultVideoAlpha + ((raw - 0.87f) / 0.13f) * (0.94f - defaultVideoAlpha)
+    }
+    if (!applyBottomBarSliders) return base.coerceIn(0f, 0.96f)
+    val barOpacity = theme.bottomBarOpacity.coerceIn(0, 100) / 100f
+    val barBlurAlpha = theme.bottomBarBlurAlpha.coerceIn(0, 100) / 100f
+    return (base * barOpacity * barBlurAlpha).coerceIn(0f, 0.96f)
 }
 
 @Composable
@@ -63,11 +103,13 @@ fun resolveGlobalGlassSurfaceColor(
     val tintedBase = if (isNeutralWhiteSurfaceMode()) {
         neutralBase
     } else {
-        // 仅在用户显式启用彩色主题色时，取干净的主题表面色（严禁混入高饱和 primaryContainer 导致发蓝发脏）
+        // 彩色主题（如暖绿/抹茶/樱粉/柠檬等）：直接以当前页面真实底色 + 轻度主色容器融合，
+        // 避免 Miuix 浅色 surfaceContainerLow 硬编码 Color.White 导致换主题色后底栏与按钮仍死白！
+        val pageBg = resolvePageSurfaceBackgroundColor()
         lerp(
-            neutralBase,
-            LegadoTheme.colorScheme.surfaceContainerLow,
-            if (isDark) 0.78f else 0.88f,
+            pageBg,
+            LegadoTheme.colorScheme.primaryContainer,
+            if (isDark) 0.16f else 0.22f,
         )
     }
     return tintedBase.copy(alpha = alpha.coerceIn(0f, 1f))
@@ -75,9 +117,9 @@ fun resolveGlobalGlassSurfaceColor(
 
 /**
  * 全站顶栏圆形按钮与发现页胶囊的统一融色基底：
- * - 默认主题（含 Miuix 未开自定义主题色、Mochi、Material、COUI）与纯白主题：纯净亮白/深炭圆钮，绝不异常发蓝；
- * - 手动切换彩色主题色时：轻柔跟随主题表面色融色；
- * - 开启「全局透明玻璃模糊」或滚动进入暗雾顶栏时呈现视频同款清透亮雾玻璃质感。
+ * - 默认主题（含 Miuix 未开自定义主题色、Mochi、Material）与纯白主题：纯净亮白/深炭圆钮，绝不异常发蓝；
+ * - 手动切换彩色主题色（如暖绿/樱粉等）时：真实跟随当前页面主题底色融色，不再死白；
+ * - 开启「全局透明玻璃模糊」时对齐视频高通透质感，并实时响应「玻璃外观」不透明度滑块。
  */
 @Composable
 fun resolveThemedControlSurfaceColor(
@@ -92,19 +134,23 @@ fun resolveThemedControlSurfaceColor(
     val themedBase = if (isNeutralWhiteSurfaceMode()) {
         neutralBase
     } else {
+        val pageBg = resolvePageSurfaceBackgroundColor()
         lerp(
-            neutralBase,
-            LegadoTheme.colorScheme.surfaceContainerLow,
-            if (isDark) 0.75f else 0.85f,
+            pageBg,
+            LegadoTheme.colorScheme.primaryContainer,
+            if (isDark) 0.18f else 0.24f,
         )
     }
+    val glassAlpha = if (globalGlass) {
+        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.36f else 0.40f)
+    } else 0f
     val targetAlpha = when {
-        globalGlass -> (if (isDark) 0.50f else 0.62f) - 0.14f * p
-        isDark -> baseDarkAlpha - 0.52f * p
-        else -> baseLightAlpha - 0.22f * p
-    }.coerceIn(0.20f, 0.96f)
+        globalGlass -> (glassAlpha * (1f - 0.18f * p)).coerceIn(0f, 0.94f)
+        isDark -> (baseDarkAlpha - 0.52f * p).coerceIn(0.20f, 0.96f)
+        else -> (baseLightAlpha - 0.22f * p).coerceIn(0.20f, 0.96f)
+    }
     val scrollTarget = if (isDark) Color.White else themedBase
-    val blendedBase = lerp(themedBase, scrollTarget, p * 0.25f)
+    val blendedBase = lerp(themedBase, scrollTarget, p * 0.20f)
     return blendedBase.copy(alpha = targetAlpha)
 }
 

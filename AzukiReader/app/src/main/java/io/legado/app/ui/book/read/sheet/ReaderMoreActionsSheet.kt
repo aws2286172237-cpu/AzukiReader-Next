@@ -100,9 +100,11 @@ fun ReaderMoreActionsSheet(
         MoreActionIds.map { ReadBookButtonConfigItem(it, true) }
     }
 
-    AppModalBottomSheet(
+    ReaderUnifiedOverlaySheet(
         show = show,
         onDismissRequest = onDismissRequest,
+        title = stringResource(R.string.more),
+        maxHeightFraction = 0.70f,
         contentPaddingEnabled = false,
     ) {
         val aiIllustrationActions = LocalAiIllustrationActions.current

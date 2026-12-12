@@ -249,13 +249,21 @@ private fun ReaderBookSheet(
     LaunchedEffect(show, initialPage) {
         if (show) pagerState.scrollToPage(initialPage)
     }
-    AppModalBottomSheet(
+    ReaderUnifiedOverlaySheet(
         show = show,
         onDismissRequest = onDismissRequest,
-        animateContentSize = false,
+        title = stringResource(
+            when (ReaderBookSheetTab.entries.getOrNull(pagerState.currentPage)) {
+                ReaderBookSheetTab.Information -> R.string.information
+                ReaderBookSheetTab.Toc -> R.string.chapter_list
+                ReaderBookSheetTab.Bookmarks -> R.string.bookmark
+                ReaderBookSheetTab.Marks -> R.string.marks
+                null -> R.string.chapter_list
+            }
+        ),
+        maxHeightFraction = 0.80f,
         contentPaddingEnabled = false,
-        modifier = Modifier
-            .heightIn(max = maxHeight),
+        modifier = Modifier.height(maxHeight + 56.dp),
     ) {
         BackHandler(enabled = show && state.action.selectedIds.isNotEmpty()) {
             onIntent(TocIntent.ClearSelection)

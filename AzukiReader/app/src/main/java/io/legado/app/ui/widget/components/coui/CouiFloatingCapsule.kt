@@ -90,16 +90,23 @@ internal fun Modifier.couiLiquidGlassCapsule(
         )
     }
     if (useGlass) {
-        val glassFill = resolveGlobalGlassSurfaceColor(alpha = if (!isDark) 0.56f else 0.58f)
+        val userBlurDp = io.legado.app.ui.theme.resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
+        val userAlpha = io.legado.app.ui.theme.resolveUserGlassAlpha(
+            defaultVideoAlpha = if (!isDark) 0.34f else 0.40f,
+            applyBottomBarSliders = true,
+        )
+        val glassFill = resolveGlobalGlassSurfaceColor(alpha = userAlpha)
         if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return this
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { CircleShape },
                     effects = {
-                        vibrancy()
-                        blur(24.dp.toPx())
-                        lens(10.dp.toPx(), 10.dp.toPx())
+                        if (userBlurDp > 0.5.dp) {
+                            vibrancy()
+                            blur(userBlurDp.toPx())
+                            lens(10.dp.toPx(), 10.dp.toPx())
+                        }
                     },
                     highlight = { Highlight.Default },
                     shadow = {

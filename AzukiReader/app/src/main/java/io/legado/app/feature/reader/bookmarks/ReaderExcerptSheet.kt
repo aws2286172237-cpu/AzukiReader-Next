@@ -25,9 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.book.read.sheet.ReaderUnifiedOverlaySheet
 import io.legado.app.ui.widget.components.AppTextFieldSurface
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
-import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 
 @Composable
 fun ReaderExcerptSheet(
@@ -41,12 +41,17 @@ fun ReaderExcerptSheet(
     var end by rememberSaveable(selection.bookUrl, selection.chapterIndex, selection.pageStart) { mutableIntStateOf(0) }
     var note by rememberSaveable(selection.bookUrl, selection.chapterIndex, selection.pageStart) { mutableStateOf("") }
     val excerpt = remember(selection, start, end) { selectedExcerpt(selection, start, end) }
-    AppModalBottomSheet(show = show, onDismissRequest = onDismiss,
-        title = stringResource(R.string.bookmark_excerpt_title), animateContentSize = false,
-        sheetGesturesEnabled = start == end,
+    ReaderUnifiedOverlaySheet(
+        show = show,
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.bookmark_excerpt_title),
+        maxHeightFraction = 0.78f,
         endAction = {
-            MediumTonalButton(text = stringResource(R.string.bookmark_excerpt_save), enabled = excerpt != null,
-                onClick = { onSave(start, end, note) })
+            MediumTonalButton(
+                text = stringResource(R.string.bookmark_excerpt_save),
+                enabled = excerpt != null,
+                onClick = { onSave(start, end, note) },
+            )
         },
     ) {
         ReaderExcerptContent(selection, TextRange(start, end), note,

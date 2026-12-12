@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -18,12 +19,14 @@ import io.legado.app.R
 import io.legado.app.domain.model.settings.Wenku8PerformanceEffect
 import io.legado.app.platform.display.RefreshRateInfo
 import io.legado.app.platform.display.rememberRefreshRateInfo
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.settingItem.*
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
+import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import org.koin.androidx.compose.koinViewModel
 
@@ -43,15 +46,29 @@ fun PerformanceScreen(
     onIntent: (PerformanceIntent) -> Unit,
 ) {
     val theme = state.theme
-    AppScaffold(topBar = {
-        GlassMediumFlexibleTopAppBar(
-            title = stringResource(R.string.wenku8_performance_title),
-            navigationIcon = { TopBarNavigationButton(onClick = onBackClick) },
-        )
-    }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().testTag("performance-list").consumeWindowInsets(padding), contentPadding = adaptiveContentPadding(
-            top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 32.dp,
-        )) {
+    val flatUi = LocalFlatUiEnabled.current
+    val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
+    AppScaffold(
+        alwaysDrawBehindBars = !flatUi,
+        topBar = {
+            GlassMediumFlexibleTopAppBar(
+                title = stringResource(R.string.wenku8_performance_title),
+                scrollBehavior = scrollBehavior,
+                navigationIcon = { TopBarNavigationButton(onClick = onBackClick) },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .testTag("performance-list")
+                .consumeWindowInsets(padding),
+            contentPadding = adaptiveContentPadding(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding() + 32.dp,
+            ),
+        ) {
             if (state.saveFailed) item { AppText(stringResource(R.string.wenku8_save_failed)) }
             item {
                 SplicedColumnGroup(title = stringResource(R.string.wenku8_navigation_visibility)) {

@@ -187,23 +187,22 @@ fun FloatingBottomBar(
         LegadoTheme.colorScheme.primary
     }
     val isPureWhiteOrNeutral = io.legado.app.ui.theme.isNeutralWhiteSurfaceMode()
-    // 100% 尊重设置中的「底栏透明度」与「底栏模糊透明度」滑块，拖动立刻实时生效
+    // 100% 实时响应「性能与动效 -> 玻璃外观」模糊强度与不透明度滑块（0% = 纯透水晶 / 默认 = 视频高通透 / 100% = 实底）
     val opacityFactor = (themeSettings.bottomBarOpacity.coerceIn(0, 100) / 100f)
-    val blurAlphaFactor = (themeSettings.bottomBarBlurAlpha.coerceIn(0, 100) / 100f)
-    val userEffectiveAlpha = (opacityFactor * blurAlphaFactor).coerceIn(0.08f, 1f)
+    val userBlurDp = io.legado.app.ui.theme.resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
+    val glassAlpha = io.legado.app.ui.theme.resolveUserGlassAlpha(
+        defaultVideoAlpha = if (isInLightTheme) 0.32f else 0.38f,
+        applyBottomBarSliders = true,
+    )
 
-    // 视频同款高通透亮雾玻璃（开启模糊） / 纯净纯白或主题融色实底（关闭模糊）：
-    // 切换任意主题色时底栏颜色严格同步一致，彻底消除灰暗脏边。
+    // 视频同款高通透亮雾玻璃（开启模糊） / 图 2 纯白或主题融色实底（关闭模糊）：
+    // 切换任意主题色时底栏颜色严格同步一致，彻底消除写死纯白或异常泛蓝。
     val containerColor = when {
         hasCustomColors && customColors.secondary != 0 -> Color(customColors.secondary).copy(
-            alpha = if (useGlassBlur) (userEffectiveAlpha * 0.62f).coerceIn(0.16f, 0.88f) else opacityFactor.coerceIn(0.16f, 1f)
+            alpha = if (useGlassBlur) glassAlpha else opacityFactor.coerceIn(0.08f, 1f)
         )
-        useGlassBlur -> resolveGlobalGlassSurfaceColor(
-            alpha = (userEffectiveAlpha * (if (isInLightTheme) 0.56f else 0.58f)).coerceIn(0.16f, 0.86f)
-        )
-        else -> resolveGlobalGlassSurfaceColor(
-            alpha = opacityFactor.coerceIn(0.16f, 1f)
-        )
+        useGlassBlur -> resolveGlobalGlassSurfaceColor(alpha = glassAlpha)
+        else -> resolveGlobalGlassSurfaceColor(alpha = opacityFactor.coerceIn(0.08f, 1f))
     }
 
     val capsuleTint = containerColor
@@ -231,16 +230,15 @@ fun FloatingBottomBar(
     val softShadowColor = Color.Black.copy(alpha = if (isInLightTheme) 0.09f else 0.26f)
 
     val tabsBackdrop = if (materialBackdrop != null) rememberLayerBackdrop() else null
-    // 选中态亮透胶囊底块（完全对齐视频里「今日」的亮白玻璃气泡，告别旧版暗灰圆块）：
-    // - 模糊开启：高明度亮透白玻璃气泡（浅色 White@0.66 / 彩色轻混主色）+ 顶部高光白描边；
-    // - 模糊关闭：纯净柔亮浅色胶囊（纯白主题用极净浅雾灰，彩色主题用主色 12% 轻染色）。
+    // 选中态亮透胶囊底块（完全对齐视频里「今日」的亮透玻璃气泡，同时随不透明度滑块缩放）：
+    val glassPillAlpha = (0.28f + glassAlpha * 0.72f).coerceIn(0.24f, 0.68f)
     val indicatorColor = when {
         useGlassBlur && isInLightTheme -> if (isPureWhiteOrNeutral) {
-            Color.White.copy(alpha = 0.66f)
+            Color.White.copy(alpha = glassPillAlpha)
         } else {
-            lerpColor(Color.White, accentColor, 0.12f).copy(alpha = 0.68f)
+            lerpColor(Color.White, accentColor, 0.10f).copy(alpha = glassPillAlpha)
         }
-        useGlassBlur -> Color.White.copy(alpha = 0.15f)
+        useGlassBlur -> Color.White.copy(alpha = (0.12f + glassAlpha * 0.14f).coerceIn(0.10f, 0.24f))
         isInLightTheme && isPureWhiteOrNeutral -> Color(0xFFF1F3F6)
         isInLightTheme -> accentColor.copy(alpha = 0.12f)
         else -> accentColor.copy(alpha = 0.22f)
@@ -395,10 +393,14 @@ fun FloatingBottomBar(
                             backdrop = materialBackdrop,
                             shape = { capsuleShape },
                             effects = {
-                                vibrancy()
-                                blur(themeSettings.bottomBarBlurRadius.coerceAtLeast(22).dp.toPx())
+                                if (userBlurDp > 0.5.dp) {
+                                    vibrancy()
+                                    blur(userBlurDp.toPx())
+                                }
                                 val radius = themeSettings.bottomBarLensRadius.dp.toPx()
-                                lens(radius, radius)
+                                if (radius > 0f && userBlurDp > 0.5.dp) {
+                                    lens(radius, radius)
+                                }
                             },
                             highlight = { Highlight.Default },
                             shadow = {
@@ -422,8 +424,8 @@ fun FloatingBottomBar(
                             )
                             .miuixCapsuleGlass(
                                 tint = capsuleTint,
-                                blurRadius = if (globalGlassActive) 24.dp else themeSettings.bottomBarBlurRadius.coerceAtLeast(22).dp,
-                                lensRadius = themeSettings.bottomBarLensRadius.dp,
+                                blurRadius = userBlurDp,
+                                lensRadius = if (userBlurDp > 0.5.dp) themeSettings.bottomBarLensRadius.dp else 0.dp,
                             )
                             .border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
                         mochiBackdrop != null -> Modifier.border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
