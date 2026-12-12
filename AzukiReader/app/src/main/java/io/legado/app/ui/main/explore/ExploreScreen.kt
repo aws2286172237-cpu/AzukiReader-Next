@@ -84,6 +84,7 @@ import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.progressIndicator.AppContainedLoadingIndicator
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.topbar.rememberLazyListScrollProgress
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -101,6 +102,7 @@ fun ExploreRouteScreen(
     onOpenEdit: (sourceUrl: String) -> Unit,
     onOpenSearch: (scopeRaw: String) -> Unit,
     embeddedPadding: PaddingValues? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context as? AppCompatActivity
@@ -142,6 +144,7 @@ fun ExploreRouteScreen(
         onIntent = viewModel::onIntent,
         onOpenExploreShow = onOpenExploreShow,
         embeddedPadding = embeddedPadding,
+        onScrollProgressChanged = onScrollProgressChanged,
     )
 }
 
@@ -152,6 +155,7 @@ fun ExploreScreen(
     onIntent: (ExploreIntent) -> Unit,
     onOpenExploreShow: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
     embeddedPadding: PaddingValues? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
 ) {
     val listItems by remember(state.items, state.expandedId, state.exploreKinds) {
         derivedStateOf { buildExploreListItems(state) }
@@ -161,6 +165,8 @@ fun ExploreScreen(
         state.items.firstOrNull { it.bookSourceUrl == sourceToDeleteUrl }
     }
     val listState = rememberLazyListState()
+    val scrollProgress = rememberLazyListScrollProgress(listState, rangeDp = 56.dp)
+    LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
     val scope = rememberCoroutineScope()
     // 发现页 → 分类书籍列表页的点击守卫：本页 RESUMED 且距上次跳转超过 350ms 才放行，
     // 否则列表页还在退场动画里时再点标签会把同一次点击当成第二次跳转。

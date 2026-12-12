@@ -55,9 +55,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -90,7 +92,10 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.appPressScale
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.miuixCapsuleGlass
+import io.legado.app.ui.theme.resolveGlobalGlassBorder
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.widget.components.coui.couiLiquidGlassCapsule
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
 import ui.feice.mochi.effect.glass.MochiGlassSurface
@@ -127,7 +132,7 @@ fun RowScope.FloatingBottomBarItem(
     } else Modifier
     Column(
         modifier
-            .clip(if (isCoui) CircleShape else ContinuousCapsule)
+            .clip(CircleShape)
             // 背景采样副本与隐藏的导航项不能保留触摸节点，alpha=0 不会取消命中。
             .then(interaction)
             .fillMaxHeight()
@@ -137,7 +142,7 @@ fun RowScope.FloatingBottomBarItem(
                 scaleX = currentScale
                 scaleY = currentScale
             },
-        verticalArrangement = Arrangement.spacedBy(if (isCoui) 2.dp else 1.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content
     )
@@ -165,12 +170,14 @@ fun FloatingBottomBar(
     val engine = LegadoTheme.composeEngine
     val flatUi = LocalFlatUiEnabled.current
     val isCoui = engine == ComposeEngine.Coui
-    val capsuleShape = if (isCoui) CircleShape else ContinuousCapsule
-    val horizontalPadding = if (isCoui) 10.dp else 4.dp
-    val barHeight = if (isCoui) lerp(60f, 64f, compactProgress).dp else 64.dp
-    val materialBackdrop = backdrop.takeIf { engine == ComposeEngine.Material && isBlurEnabled }
-    val miuixGlass = engine == ComposeEngine.Miuix && isBlurEnabled && LocalMiuixBarBackdrop.current != null
-    val mochiBackdrop = if (engine == ComposeEngine.Mochi && isBlurEnabled) LocalMochiBackdrop.current else null
+    val globalGlassActive = isGlobalGlassBlurActive()
+    val useGlassBlur = !flatUi && (isBlurEnabled || globalGlassActive)
+    val capsuleShape = CircleShape
+    val horizontalPadding = 5.dp
+    val barHeight = lerp(62f, 64f, compactProgress).dp
+    val materialBackdrop = backdrop.takeIf { engine == ComposeEngine.Material && useGlassBlur }
+    val miuixGlass = !flatUi && engine == ComposeEngine.Miuix && useGlassBlur && LocalMiuixBarBackdrop.current != null
+    val mochiBackdrop = if (engine == ComposeEngine.Mochi && useGlassBlur) LocalMochiBackdrop.current else null
     val customColors = themeSettings.customColors(LegadoTheme.isDark)
     val hasCustomColors = themeSettings.appTheme == "12" &&
         themeSettings.enableDeepPersonalization
@@ -179,45 +186,85 @@ fun FloatingBottomBar(
     } else {
         LegadoTheme.colorScheme.primary
     }
-    val containerColor = if (hasCustomColors && customColors.secondary != 0) {
-        Color(customColors.secondary).copy(
-            alpha = if (isBlurEnabled) themeSettings.bottomBarBlurAlpha / 100f else 1f
+    val isPureWhiteOrNeutral = themeSettings.appTheme == io.legado.app.ui.theme.ThemeResolver.APP_THEME_PURE_WHITE ||
+        themeSettings.appTheme == "3" ||
+        themeSettings.appTheme == "4" ||
+        themeSettings.appTheme == "13"
+    // 100% 尊重设置中的「底栏透明度」与「底栏模糊透明度」滑块，拖动立刻实时生效
+    val opacityFactor = (themeSettings.bottomBarOpacity.coerceIn(0, 100) / 100f)
+    val blurAlphaFactor = (themeSettings.bottomBarBlurAlpha.coerceIn(0, 100) / 100f)
+    val userEffectiveAlpha = (opacityFactor * blurAlphaFactor).coerceIn(0.08f, 1f)
+
+    // 视频同款高通透亮雾玻璃（开启模糊） / 纯净纯白或主题融色实底（关闭模糊）：
+    // 切换任意主题色时底栏颜色严格同步一致，彻底消除灰暗脏边。
+    val containerColor = when {
+        hasCustomColors && customColors.secondary != 0 -> Color(customColors.secondary).copy(
+            alpha = if (useGlassBlur) (userEffectiveAlpha * 0.62f).coerceIn(0.16f, 0.88f) else opacityFactor.coerceIn(0.16f, 1f)
         )
-    } else if (engine == ComposeEngine.Coui) {
-        CouiTheme.colorScheme.surface
-    } else if (isBlurEnabled) {
-        LegadoTheme.colorScheme.surfaceContainer.copy(
-            alpha = themeSettings.bottomBarBlurAlpha / 100f
+        useGlassBlur -> resolveGlobalGlassSurfaceColor(
+            alpha = (userEffectiveAlpha * (if (isInLightTheme) 0.56f else 0.58f)).coerceIn(0.16f, 0.86f)
+        )
+        else -> resolveGlobalGlassSurfaceColor(
+            alpha = opacityFactor.coerceIn(0.16f, 1f)
+        )
+    }
+
+    val capsuleTint = containerColor
+    val glassSpecularBorder = if (isInLightTheme) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.90f),
+                Color.White.copy(alpha = 0.28f),
+            )
         )
     } else {
-        LegadoTheme.colorScheme.surfaceContainer
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.08f),
+            )
+        )
     }
-
-    // Miuix / COUI 的胶囊必须"接近实心"。
-    // 这两个引擎的玻璃/材料层本身是半透明的，如果再叠一层 alpha=0.4 的容器色
-    // （bottomBarBlurAlpha 默认 40），下层深色内容就会透上来：浅色下胶囊发黑发灰，
-    // 文字图标对比度崩掉；COUI 更是几乎全透明，滚动时下方标题直接和图标叠字。
-    val capsuleTint = when {
-        engine == ComposeEngine.Coui -> if (isInLightTheme) {
-            Color.White.copy(alpha = 0.90f)
-        } else {
-            CouiTheme.colorScheme.surface.copy(alpha = 0.94f)
-        }
-        engine == ComposeEngine.Miuix -> if (isInLightTheme) {
-            Color.White.copy(alpha = 0.90f)
-        } else {
-            LegadoTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
-        }
-        else -> containerColor
+    val solidBorderColor = if (isInLightTheme) {
+        if (isPureWhiteOrNeutral) Color.Black.copy(alpha = 0.06f)
+        else accentColor.copy(alpha = 0.14f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
     }
+    val softShadowColor = Color.Black.copy(alpha = if (isInLightTheme) 0.09f else 0.26f)
 
     val tabsBackdrop = if (materialBackdrop != null) rememberLayerBackdrop() else null
+    // 选中态亮透胶囊底块（完全对齐视频里「今日」的亮白玻璃气泡，告别旧版暗灰圆块）：
+    // - 模糊开启：高明度亮透白玻璃气泡（浅色 White@0.66 / 彩色轻混主色）+ 顶部高光白描边；
+    // - 模糊关闭：纯净柔亮浅色胶囊（纯白主题用极净浅雾灰，彩色主题用主色 12% 轻染色）。
     val indicatorColor = when {
-        // COUI 采用 ColorOS 16 极简黑白选中态：不画选中底块与横杠，靠实心纯黑/纯白图标与粗体字区分。
-        isCoui -> Color.Transparent
-        isInLightTheme -> Color.Black.copy(alpha = 0.1f)
-        else -> Color.White.copy(alpha = 0.1f)
+        useGlassBlur && isInLightTheme -> if (isPureWhiteOrNeutral) {
+            Color.White.copy(alpha = 0.66f)
+        } else {
+            lerpColor(Color.White, accentColor, 0.12f).copy(alpha = 0.68f)
+        }
+        useGlassBlur -> Color.White.copy(alpha = 0.15f)
+        isInLightTheme && isPureWhiteOrNeutral -> Color(0xFFF1F3F6)
+        isInLightTheme -> accentColor.copy(alpha = 0.12f)
+        else -> accentColor.copy(alpha = 0.22f)
     }
+    val indicatorBorderBrush = if (useGlassBlur) {
+        if (isInLightTheme) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.92f),
+                    Color.White.copy(alpha = 0.34f),
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.26f),
+                    Color.White.copy(alpha = 0.06f),
+                )
+            )
+        }
+    } else null
     val density = LocalDensity.current
     val totalPaddingPx = with(density) { (horizontalPadding * 2).toPx() }
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -286,7 +333,7 @@ fun FloatingBottomBar(
                 }
             },
             onDrag = { _, dragAmount ->
-                if (tabWidthPx > 0f && !isCoui) {
+                if (tabWidthPx > 0f) {
                     updateValue(
                         (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
@@ -342,50 +389,72 @@ fun FloatingBottomBar(
                 )
                 .then(
                     when {
-                        // COUI 采用单层干净 CircleShape 液态亮白玻璃胶囊：
-                        // 浅色 White@0.85 + 28dp 实时模糊（回退 White@0.94），1dp 顶亮底淡白边 + 8dp 柔和浅阴影；
-                        // 深色对应深炭灰玻璃 + 微弱白边，彻底消除多层叠影与外框杂边。
                         engine == ComposeEngine.Coui -> Modifier.couiLiquidGlassCapsule(
                             backdrop = backdrop,
-                            isBlurEnabled = isBlurEnabled,
+                            isBlurEnabled = useGlassBlur,
                             isDark = !isInLightTheme,
                         )
                         materialBackdrop != null -> Modifier.drawBackdrop(
                             backdrop = materialBackdrop,
-                            shape = { ContinuousCapsule },
+                            shape = { capsuleShape },
                             effects = {
                                 vibrancy()
-                                blur(themeSettings.bottomBarBlurRadius.dp.toPx())
+                                blur(themeSettings.bottomBarBlurRadius.coerceAtLeast(22).dp.toPx())
                                 val radius = themeSettings.bottomBarLensRadius.dp.toPx()
                                 lens(radius, radius)
                             },
                             highlight = { Highlight.Default },
                             shadow = {
-                                Shadow.Default.copy(
-                                    color = Color.Black.copy(if (isInLightTheme) 0.1f else 0.2f),
-                                )
+                                Shadow.Default.copy(color = softShadowColor)
                             },
                             layerBlock = {
                                 val progress = dampedDragAnimation.pressProgress
-                                val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                                val scale = lerp(1f, 1f + 12f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
                                 scaleX = scale
                                 scaleY = scale
                             },
                             onDrawSurface = { drawRect(containerColor) },
-                        )
-                        miuixGlass -> Modifier.miuixCapsuleGlass(
-                            tint = capsuleTint,
-                            blurRadius = themeSettings.bottomBarBlurRadius.dp,
-                            lensRadius = themeSettings.bottomBarLensRadius.dp,
-                        )
-                        mochiBackdrop != null -> Modifier
+                        ).border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
+                        miuixGlass -> Modifier
+                            .shadow(
+                                elevation = 9.dp,
+                                shape = capsuleShape,
+                                clip = false,
+                                ambientColor = softShadowColor,
+                                spotColor = softShadowColor,
+                            )
+                            .miuixCapsuleGlass(
+                                tint = capsuleTint,
+                                blurRadius = if (globalGlassActive) 24.dp else themeSettings.bottomBarBlurRadius.coerceAtLeast(22).dp,
+                                lensRadius = themeSettings.bottomBarLensRadius.dp,
+                            )
+                            .border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
+                        mochiBackdrop != null -> Modifier.border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
                         flatUi -> Modifier.background(containerColor.copy(alpha = 1f), capsuleShape)
-                        else -> Modifier.shadow(4.dp, capsuleShape, clip = false)
-                            .background(containerColor.copy(alpha = 1f), capsuleShape)
+                        useGlassBlur -> Modifier
+                            .shadow(
+                                elevation = 9.dp,
+                                shape = capsuleShape,
+                                clip = false,
+                                ambientColor = softShadowColor,
+                                spotColor = softShadowColor,
+                            )
+                            .background(capsuleTint, capsuleShape)
+                            .border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
+                        else -> Modifier
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = capsuleShape,
+                                clip = false,
+                                ambientColor = softShadowColor,
+                                spotColor = softShadowColor,
+                            )
+                            .background(containerColor, capsuleShape)
+                            .border(width = 0.75.dp, color = solidBorderColor, shape = capsuleShape)
                     },
                 )
                 .then(
-                    if (isBlurEnabled && interactiveHighlight != null) {
+                    if (useGlassBlur && interactiveHighlight != null) {
                         interactiveHighlight.modifier
                     } else {
                         Modifier
@@ -396,6 +465,29 @@ fun FloatingBottomBar(
         ) {
             if (mochiBackdrop != null) {
                 MochiGlassSurface(Modifier.matchParentSize(), material = MochiTheme.materials.bar, backdrop = mochiBackdrop) {}
+            }
+            // 视频同款亮透选中胶囊画在图标与文字背后，绝不盖灰遮挡图标与字体（全引擎统一生效）
+            if (tabWidthPx > 0f) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(horizontal = horizontalPadding)
+                        .graphicsLayer {
+                            alpha = navigationAlpha
+                            val progressOffset = dampedDragAnimation.value * tabWidthPx
+                            translationX = if (isLtr) progressOffset else -progressOffset
+                            scaleX = dampedDragAnimation.scaleX
+                            scaleY = dampedDragAnimation.scaleY
+                        }
+                        .height(barHeight - 8.dp)
+                        .width(with(density) { tabWidthPx.toDp() })
+                        .background(indicatorColor, capsuleShape)
+                        .then(
+                            indicatorBorderBrush?.let {
+                                Modifier.border(width = 0.75.dp, brush = it, shape = capsuleShape)
+                            } ?: Modifier
+                        )
+                )
             }
             Row(
                 Modifier
@@ -488,7 +580,7 @@ fun FloatingBottomBar(
             )
         }
 
-        if (tabWidthPx > 0f && !isCoui) {
+        if (tabWidthPx > 0f) {
             Box(
                 Modifier
                     .matchParentSize()
@@ -509,7 +601,7 @@ fun FloatingBottomBar(
                             }
                         }
                         .then(
-                            if (compactProgress <= 0f && isBlurEnabled && interactiveHighlight != null) {
+                            if (compactProgress <= 0f && useGlassBlur && interactiveHighlight != null) {
                                 interactiveHighlight.gestureModifier
                             } else {
                                 Modifier
@@ -520,7 +612,7 @@ fun FloatingBottomBar(
                             if (materialBackdrop != null && tabsBackdrop != null) {
                                 Modifier.drawBackdrop(
                                     backdrop = rememberCombinedBackdrop(materialBackdrop, tabsBackdrop),
-                                    shape = { ContinuousCapsule },
+                                    shape = { capsuleShape },
                                     effects = {
                                         val progress = dampedDragAnimation.pressProgress
                                         lens(10f.dp.toPx() * progress, 14f.dp.toPx() * progress, true)
@@ -540,11 +632,10 @@ fun FloatingBottomBar(
                                     },
                                     onDrawSurface = {
                                         val progress = dampedDragAnimation.pressProgress
-                                        drawRect(color = indicatorColor, alpha = 1f - progress)
-                                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                                        drawRect(Color.White.copy(alpha = 0.10f * progress))
                                     },
                                 )
-                            } else Modifier.background(indicatorColor, capsuleShape),
+                            } else Modifier,
                         )
                         .height(barHeight - 8.dp)
                         .width(with(density) { tabWidthPx.toDp() })

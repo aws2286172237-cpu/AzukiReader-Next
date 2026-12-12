@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -62,7 +64,9 @@ import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.appPressScale
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
+import io.legado.app.ui.theme.resolveThemedControlSurfaceColor
 import io.legado.app.ui.widget.components.button.series.AnimatedActionButtonCore
 import io.legado.app.ui.widget.components.button.series.AnimatedIcon
 import io.legado.app.ui.widget.components.button.series.MediumSeriesIconButtonSize
@@ -111,6 +115,9 @@ internal val LocalTopBarMergeState = staticCompositionLocalOf { false }
 
 /** 一级页面非扁平化统一顶栏：功能按钮统一包裹精致纯白圆形外圈（深色深炭圆圈），与悬浮白色底栏呼应。 */
 internal val LocalUnifiedTopBarCircleButtons = staticCompositionLocalOf { false }
+
+/** ColorOS 16 渐进模糊顶栏滚动进度（0f 静止在顶部 -> 1f 滚入顶栏暗雾模糊态），驱动圆形按钮磨砂透亮联动。 */
+internal val LocalUnifiedTopBarScrollProgress = compositionLocalOf { 0f }
 
 @Composable
 private fun currentTopBarButtonStyle(): TopBarButtonStyle =
@@ -262,22 +269,28 @@ private fun TopBarButton(
     val engine = LegadoTheme.composeEngine
     val useUnifiedCircle = LocalUnifiedTopBarCircleButtons.current
     if (useUnifiedCircle || (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported())) {
-        // 一级页面非扁平化 / ColorOS 16 顶栏按钮：纯白圆形按钮（CircleShape + #FFFFFF + 轻阴影），
-        // 深色模式下采用深炭灰圆形底 + 纯白图标，扁平化模式下去阴影去圆框。
+        // ColorOS 16 顶栏圆形按钮：
+        // - 静止态（progress = 0f）：与当前主题背景自然融色的精致圆圈 + 轻阴影（纯白主题纯白，抹茶绿等主题自动融色）；
+        // - 开启全局玻璃模糊或滚入渐进暗雾态：清透半透明磨砂圆圈 + 高光亮边，与底栏和背景浑然一体。
         val isDark = LegadoTheme.isDark
         val flatUi = LocalFlatUiEnabled.current
-        val containerColor = when {
-            flatUi -> Color.Transparent
-            isDark -> Color(0xFF262629)
-            else -> Color.White
+        val globalGlass = isGlobalGlassBlurActive()
+        val scrollProgress = if (useUnifiedCircle && !flatUi) {
+            LocalUnifiedTopBarScrollProgress.current.coerceIn(0f, 1f)
+        } else 0f
+        val containerColor = if (flatUi) {
+            Color.Transparent
+        } else {
+            resolveThemedControlSurfaceColor(scrollProgress = scrollProgress)
         }
-        val defaultTint = if (isDark) Color.White else Color(0xFF111111)
+        val defaultTint = LegadoTheme.colorScheme.onSurface
         val resolvedTint = if (iconTint == Color.Unspecified) defaultTint else iconTint
-        val shadowColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.08f)
+        val shadowColor = Color.Black.copy(alpha = (if (isDark) 0.24f else 0.08f) * (1f - 0.45f * scrollProgress))
         val borderColor = when {
             flatUi -> Color.Transparent
-            isDark -> Color.White.copy(alpha = 0.14f)
-            else -> Color.Black.copy(alpha = 0.06f)
+            globalGlass -> Color.White.copy(alpha = if (isDark) 0.26f else 0.78f)
+            isDark -> Color.White.copy(alpha = 0.14f + 0.14f * scrollProgress)
+            else -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.58f), scrollProgress)
         }
         val sizeModifier = if (text != null) {
             Modifier.height(38.dp).defaultMinSize(minWidth = 38.dp)

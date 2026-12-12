@@ -21,7 +21,19 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
+import io.legado.app.ui.widget.components.topbar.ColorOsProgressiveTopBackdrop
+import io.legado.app.ui.widget.components.topbar.LocalUnifiedTopBarCircleButtons
+import io.legado.app.ui.widget.components.topbar.LocalUnifiedTopBarScrollProgress
+import io.legado.app.ui.widget.components.topbar.rememberLazyListScrollProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -243,6 +255,7 @@ fun BookInfoScreen(
         loadCoverOnlyOnWifi = state.loadCoverOnlyOnWifi,
     )
 
+    // 完整保留根据封面自动取色调整背景与主题色
     io.legado.app.core.designsystem.wenku8.effects.Wenku8RevealScope(state.book?.bookUrl, ready = state.book != null) {
     BookInfoColorTheme(theme = bookColorTheme.takeIf {
         canApplyCoverTheme && backdropStyle?.showCover == true && !LegadoTheme.isWenku8
@@ -313,6 +326,7 @@ private fun BookInfoScreenContent(
         M3GlassScrollBehavior(if (LegadoTheme.isWenku8) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior())
     }
     val listState = rememberLazyListState()
+    val listScrollProgress = rememberLazyListScrollProgress(listState, rangeDp = 56.dp)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -340,6 +354,7 @@ private fun BookInfoScreenContent(
         topBar = {
             BookInfoTransparentTopAppBar(
                 state = state,
+                scrollProgress = listScrollProgress,
                 onMenuAction = { onIntent(BookInfoIntent.MenuAction(it)) },
                 onBackPressed = onBack,
                 scrollBehavior = scrollBehavior,
@@ -758,9 +773,10 @@ private fun BookInfoLockedContent(
 @Composable
 private fun BookInfoTransparentTopAppBar(
     state: BookInfoUiState,
+    scrollProgress: Float,
     onMenuAction: (BookInfoMenuAction) -> Unit,
     onBackPressed: () -> Unit,
-    scrollBehavior: GlassTopAppBarScrollBehavior,
+    @Suppress("UNUSED_PARAMETER") scrollBehavior: GlassTopAppBarScrollBehavior,
 ) {
     if (LegadoTheme.isWenku8) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(
@@ -769,73 +785,82 @@ private fun BookInfoTransparentTopAppBar(
             actions = { BookInfoTopBarActions(state, onMenuAction) })
         return
     }
+    val flatUi = LocalFlatUiEnabled.current
+    val isDark = LegadoTheme.isDark
     val hazeState = LocalHazeState.current
-    val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
-    val isMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
-    // The M3 host supplies 4dp inside each slot. Complete the engine's outer margin.
-    val slotEdgePadding = if (isMochi) MochiButtonDefaults.BarHorizontalPadding - 4.dp else 12.dp
-    val collapsedColor = if (isMiuix) {
-        GlassTopAppBarDefaults.getMiuixAppBarColor()
-    } else {
-        GlassTopAppBarDefaults.scrolledContainerColor()
-    }
-    val isAtTop = scrollBehavior.collapsedFraction <= 0.001f
-    val resolvedColor = if (isAtTop) Color.Transparent else collapsedColor
-    val topBarColors = TopAppBarDefaults.topAppBarColors(
-        containerColor = resolvedColor,
-        scrolledContainerColor = resolvedColor,
+    val smoothProgress by animateFloatAsState(
+        targetValue = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 120),
+        label = "BookInfoTopBarScrollProgress",
     )
-
-    if (isMiuix) {
-        val miuixBehavior = (scrollBehavior as? MiuixGlassScrollBehavior)?.miuixBehavior
-        val navigationIcon: @Composable () -> Unit = { TopBarNavigationButton(onClick = onBackPressed) }
-        val actions: @Composable RowScope.() -> Unit = {
-            BookInfoTopBarActions(state = state, onMenuAction = onMenuAction)
-        }
-        MiuixNativeTopBar(
-            title = "",
-            scrollBehavior = miuixBehavior,
-            defaultWindowInsetsPadding = true,
-            navigationIcon = navigationIcon,
-            actions = actions,
-        ) {
-            MiuixBlurredTopBar(scrollBehavior = miuixBehavior, fixedStyle = true) {
-                MiuixTopAppBar(
-                    title = "",
-                    navigationIcon = navigationIcon,
-                    actions = actions,
-                    color = resolvedColor,
-                    scrollBehavior = miuixBehavior,
-                )
-            }
-        }
+    val titleAlpha = ((smoothProgress - 0.35f) / 0.55f).coerceIn(0f, 1f)
+    val titleColor = if (!flatUi && smoothProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurface, Color.White, smoothProgress)
     } else {
-        if (isMochi) ProvideMochiScrollBlurProgress { scrollBehavior.collapsedFraction }
-        MediumFlexibleTopAppBar(
-            modifier = hazeState?.let { Modifier.responsiveHazeEffectFixedStyle(it) } ?: Modifier,
-            title = { AppText(text = "", maxLines = 1) },
-            navigationIcon = {
-                // This M3 slot contributes 4dp itself. Complete Mochi's 16dp edge margin.
-                TopBarNavigationButton(
-                    onClick = onBackPressed,
-                    modifier = if (isMochi) {
-                        Modifier.padding(start = slotEdgePadding)
-                    } else Modifier,
-                )
-            },
-            actions = {
-                Box(modifier = Modifier.padding(end = slotEdgePadding)) {
-                    TopBarActionsRow {
-                        BookInfoTopBarActions(
-                            state = state,
-                            onMenuAction = onMenuAction,
+        LegadoTheme.colorScheme.onSurface
+    }
+
+    // 书籍详情页统一遵循相册视频同款 ColorOS 16 渐进式模糊顶栏（静止透明干净，上滑渐进模糊 + 水晶圆钮 + 书名渐现）
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (flatUi) Modifier.background(resolveFlatBarSurfaceColor()) else Modifier
+            )
+    ) {
+        if (!flatUi) {
+            ColorOsProgressiveTopBackdrop(
+                scrollProgress = smoothProgress,
+                hazeState = hazeState,
+                isDark = isDark,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        CompositionLocalProvider(
+            LocalUnifiedTopBarCircleButtons provides !flatUi,
+            LocalUnifiedTopBarScrollProgress provides smoothProgress,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(56.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TopBarNavigationButton(onClick = onBackPressed)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .graphicsLayer { alpha = titleAlpha },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    val bookTitle = state.book?.name.orEmpty()
+                    if (bookTitle.isNotBlank()) {
+                        AppText(
+                            text = bookTitle,
+                            style = LegadoTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-            },
-            scrollBehavior = (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior,
-            colors = topBarColors,
-        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BookInfoTopBarActions(
+                        state = state,
+                        onMenuAction = onMenuAction,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1008,19 +1033,12 @@ private fun BookInfoBackdrop(
                     memoryCacheKey = currentBook.coverPath?.let { "$it#book-info-backdrop" },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(480.dp)
-                        .then(
-                            if (currentBook.style.blurCover) {
-                                Modifier.blur(24.dp)
-                            } else {
-                                Modifier
-                            }
-                        ),
+                        .height(480.dp),
                     contentScale = ContentScale.Crop,
                     showLoadingPlaceholder = false,
                     onError = { onNetworkCoverLoadError(currentBook.coverPath) },
                     requestBuilder = {
-                        size(Size(384, 384))
+                        size(Size(768, 1024))
                     }
                 )
             }

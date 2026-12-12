@@ -68,6 +68,7 @@ import io.legado.app.ui.theme.resolveGlobalGlassBorder
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.mochi.AppMochiPopover
+import io.legado.app.ui.widget.components.modalBottomSheet.LocalReaderSheetBackdropColor
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
@@ -106,10 +107,14 @@ fun RoundDropdownMenu(
     val engine = LegadoTheme.composeEngine
     val flatUi = LocalFlatUiEnabled.current
     val globalGlassActive = isGlobalGlassBlurActive()
-    val popupContainerColor = if (globalGlassActive) {
-        resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
-    } else {
-        LegadoTheme.colorScheme.surfaceContainer
+    val readerSheetTint = LocalReaderSheetBackdropColor.current
+    val popupContainerColor = when {
+        !flatUi && readerSheetTint != null ->
+            readerSheetTint.copy(alpha = if (LegadoTheme.isDark) 0.88f else 0.90f)
+        globalGlassActive ->
+            resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+        else ->
+            LegadoTheme.colorScheme.surfaceContainer
     }
     val glassOverlay = LocalAppGlassOverlay.current
 

@@ -100,6 +100,7 @@ import io.legado.app.ui.main.homepage.HomepageModuleManageSheet
 import io.legado.app.ui.main.homepage.HomepageUiState
 import io.legado.app.ui.main.homepage.HomepageViewModel
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.AppPullToRefresh
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -121,6 +122,7 @@ import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
+import io.legado.app.ui.widget.components.topbar.rememberScrollStateProgress
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.takePersistablePermissionSafely
@@ -449,14 +451,18 @@ fun HomeScreen(
         }
     }
 
+    val flatUi = LocalFlatUiEnabled.current
+    val homeScrollProgress = rememberScrollStateProgress(dashboardScrollState)
+
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
+        alwaysDrawBehindBars = !flatUi,
         topBar = {
             UnifiedTabTopBar(
                 title = stringResource(R.string.home),
                 subtitle = currentPageSourceName,
                 showSearchBar = false,
-                isScrolled = dashboardScrollState.canScrollBackward,
+                scrollProgress = homeScrollProgress,
                 actions = {
                     TopBarActionButton(
                         onClick = onToggleHomepageManage,
@@ -715,13 +721,6 @@ private fun HomeDashboardContent(
                     )
                 }
             }
-        }
-
-        if (HomeDashboardSection.RecentBooks in state.visibleSections && state.recentBooks.isNotEmpty()) {
-            RecentBooksRow(
-                books = state.recentBooks,
-                onBookClick = { url -> onIntent(HomeIntent.RecentHistoryBookClick(url)) },
-            )
         }
 
         if (HomeDashboardSection.DailyGoal in state.visibleSections) {

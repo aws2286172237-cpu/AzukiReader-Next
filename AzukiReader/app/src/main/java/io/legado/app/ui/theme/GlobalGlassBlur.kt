@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import io.legado.app.ui.theme.hazeStyle.HazeLegado
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 /**
@@ -34,14 +35,49 @@ fun resolveGlobalGlassSurfaceColor(
 ): Color {
     val isDark = LegadoTheme.isDark
     val appTheme = LocalAppUiConfiguration.current.theme.appTheme
-    val primary = LegadoTheme.colorScheme.primary
     val neutralBase = if (isDark) Color(0xFF1A1A1E) else Color.White
     val tintedBase = if (isNeutralWhiteGlassTheme(appTheme)) {
         neutralBase
     } else {
-        lerp(neutralBase, primary, if (isDark) 0.14f else 0.10f)
+        // 真正融入当前主题色与页面背景色（如抹茶绿/薄荷/樱花粉等），不再发死白
+        lerp(
+            LegadoTheme.colorScheme.surfaceContainerLow,
+            LegadoTheme.colorScheme.primaryContainer,
+            if (isDark) 0.28f else 0.34f,
+        )
     }
     return tintedBase.copy(alpha = alpha.coerceIn(0f, 1f))
+}
+
+/**
+ * 全站顶栏圆形按钮与发现页胶囊的统一融色基底：
+ * - 纯白主题保持纯净亮白/深炭圆钮；
+ * - 彩色主题（如抹茶绿）自动跟随当前页面 surfaceContainer + primaryContainer 融色，不再突出死白圆块；
+ * - 开启「全局透明玻璃模糊」或滚动进入暗雾顶栏时自动降低不透明度，呈现清透玻璃质感。
+ */
+@Composable
+fun resolveThemedControlSurfaceColor(
+    scrollProgress: Float = 0f,
+    baseLightAlpha: Float = 0.90f,
+    baseDarkAlpha: Float = 0.88f,
+): Color {
+    val isDark = LegadoTheme.isDark
+    val p = scrollProgress.coerceIn(0f, 1f)
+    val globalGlass = isGlobalGlassBlurActive()
+    val appTheme = LocalAppUiConfiguration.current.theme.appTheme
+    val themedBase = when {
+        isNeutralWhiteGlassTheme(appTheme) -> if (isDark) Color(0xFF262629) else Color.White
+        isDark -> lerp(LegadoTheme.colorScheme.surfaceContainerHigh, LegadoTheme.colorScheme.primaryContainer, 0.24f)
+        else -> lerp(LegadoTheme.colorScheme.surfaceContainerLow, LegadoTheme.colorScheme.primaryContainer, 0.28f)
+    }
+    val targetAlpha = when {
+        globalGlass -> (if (isDark) 0.44f else 0.52f) - 0.14f * p
+        isDark -> baseDarkAlpha - 0.56f * p
+        else -> baseLightAlpha - 0.24f * p
+    }.coerceIn(0.18f, 0.96f)
+    val scrollTarget = if (isDark) Color.White else themedBase
+    val blendedBase = lerp(themedBase, scrollTarget, p * 0.35f)
+    return blendedBase.copy(alpha = targetAlpha)
 }
 
 @Composable
@@ -78,10 +114,11 @@ fun rememberGlobalGlassHazeStyle(
 @Composable
 fun resolveFlatBarSurfaceColor(): Color {
     val isDark = LegadoTheme.isDark
-    val pureBlack = LocalAppUiConfiguration.current.theme.isPureBlack
+    val theme = LocalAppUiConfiguration.current.theme
     return when {
+        isDark && theme.isPureBlack -> Color.Black
+        !isNeutralWhiteGlassTheme(theme.appTheme) -> resolveGlobalGlassSurfaceColor(alpha = 1f)
         !isDark -> Color.White
-        pureBlack -> Color.Black
         else -> Color(0xFF141416)
     }
 }
@@ -94,4 +131,19 @@ fun resolveFlatBarSurfaceColor(): Color {
 fun resolveWallpaperScrimColor(isDark: Boolean = LegadoTheme.isDark): Color {
     val base = LegadoTheme.colorScheme.background
     return base.copy(alpha = if (isDark) 0.65f else 0.72f)
+}
+
+/**
+ * 当前页面主体真实底色（与 [AppScaffold] 的 containerColor 100% 同源）：
+ * - Miuix 引擎：对应 MiuixTheme.colorScheme.surface；
+ * - 其余引擎：对应 LegadoTheme.colorScheme.background。
+ * 用于非扁平化静止态顶栏，彻底根除顶栏纯白、下方正文浅灰的色差断层。
+ */
+@Composable
+fun resolvePageSurfaceBackgroundColor(): Color {
+    return if (LegadoTheme.composeEngine == ComposeEngine.Miuix) {
+        MiuixTheme.colorScheme.surface
+    } else {
+        LegadoTheme.colorScheme.background
+    }
 }

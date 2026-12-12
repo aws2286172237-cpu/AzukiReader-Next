@@ -31,6 +31,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -67,6 +70,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.stringArrayResource
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
+import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore
+import io.legado.app.feature.bookshelf.archive.DualMarqueeBookshelfCard
 import io.legado.app.feature.bookshelf.archive.Wenku8ShelfCatalogueRow
 import io.legado.app.feature.bookshelf.archive.Wenku8ShelfDiscoveryHeader
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -90,8 +95,10 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.ViewCarousel
@@ -105,10 +112,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -118,8 +127,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -156,9 +169,19 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.adaptiveContentPaddingBookshelf
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
+import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
+import io.legado.app.ui.widget.components.topbar.ColorOsProgressiveTopBackdrop
+import io.legado.app.ui.widget.components.topbar.LocalUnifiedTopBarCircleButtons
+import io.legado.app.ui.widget.components.topbar.LocalUnifiedTopBarScrollProgress
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.ui.widget.components.AppPullToRefresh
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
@@ -744,6 +767,14 @@ fun BookshelfScreen(
 
     val overflowMenuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = { dismiss ->
         RoundDropdownMenuItem(
+            text = "切换分组（$currentDisplayGroupName）",
+            onClick = {
+                dismiss()
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupMenu))
+            },
+            leadingIcon = { AppIcon(Icons.Default.Menu, null) },
+        )
+        RoundDropdownMenuItem(
             text = if (currentLayoutMode != 0) "切换列表视图" else "切换网格视图",
             onClick = { dismiss(); toggleLayoutModeAction() },
             leadingIcon = {
@@ -929,8 +960,10 @@ fun BookshelfScreen(
         }
     }
 
+    val bookshelfFlatUi = LocalFlatUiEnabled.current
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
+        alwaysDrawBehindBars = !bookshelfFlatUi,
         showArchiveGrid = false,
         snackbarHost = {
             SnackbarHost(
@@ -943,22 +976,45 @@ fun BookshelfScreen(
         topBar = if (hideStandaloneTopBar) null else {
             {
                 val visibleGroup = uiState.groups.getOrNull(pagerState.currentPage)
-                val isContentScrolled = when {
-                    uiState.groups.isEmpty() && !uiState.isSearch -> false
-                    isShowingFolderRoot -> folderGridState.canScrollBackward
-                    isUsingStandaloneSearchGroup ->
-                        !uiState.selectedGroupLocked && (
-                            standaloneSearchGridState.canScrollBackward ||
-                                standaloneSearchListState.canScrollBackward
-                        )
-                    visibleGroup != null && !uiState.isGroupLocked(visibleGroup) ->
-                        groupGridStates[visibleGroup.groupId]?.canScrollBackward == true ||
-                            groupListStates[visibleGroup.groupId]?.canScrollBackward == true
-                    else -> false
+                val scrollRangePx = with(LocalDensity.current) { 64.dp.toPx() }.coerceAtLeast(1f)
+                fun listProgress(listState: androidx.compose.foundation.lazy.LazyListState?): Float {
+                    if (listState == null) return 0f
+                    return if (listState.firstVisibleItemIndex > 0) 1f
+                    else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                }
+                fun gridProgress(gridState: androidx.compose.foundation.lazy.grid.LazyGridState?): Float {
+                    if (gridState == null) return 0f
+                    return if (gridState.firstVisibleItemIndex > 0) 1f
+                    else (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                }
+                val topBarScrollProgress by remember(
+                    uiState.groups.isEmpty(),
+                    uiState.isSearch,
+                    isShowingFolderRoot,
+                    isUsingStandaloneSearchGroup,
+                    uiState.selectedGroupLocked,
+                    visibleGroup,
+                    scrollRangePx,
+                ) {
+                    derivedStateOf {
+                        when {
+                            uiState.groups.isEmpty() && !uiState.isSearch -> 0f
+                            isShowingFolderRoot -> gridProgress(folderGridState)
+                            isUsingStandaloneSearchGroup -> if (uiState.selectedGroupLocked) 0f else maxOf(
+                                gridProgress(standaloneSearchGridState),
+                                listProgress(standaloneSearchListState),
+                            )
+                            visibleGroup != null && !uiState.isGroupLocked(visibleGroup) -> maxOf(
+                                gridProgress(groupGridStates[visibleGroup.groupId]),
+                                listProgress(groupListStates[visibleGroup.groupId]),
+                            )
+                            else -> 0f
+                        }
+                    }
                 }
                 BookshelfTopBar(
                     uiState = uiState,
-                    isContentScrolled = isContentScrolled,
+                    scrollProgress = topBarScrollProgress,
                     isGridMode = currentLayoutMode != 0,
                     currentGroupName = currentDisplayGroupName,
                     showGroupMenu = showGroupMenu,
@@ -1510,11 +1566,11 @@ internal fun toggleBookshelfFilter(
 @Composable
 private fun BookshelfTopBar(
     uiState: BookshelfUiState,
-    @Suppress("UNUSED_PARAMETER") isContentScrolled: Boolean,
-    isGridMode: Boolean,
+    scrollProgress: Float,
+    @Suppress("UNUSED_PARAMETER") isGridMode: Boolean,
     currentGroupName: String,
     showGroupMenu: Boolean,
-    onToggleLayoutMode: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleLayoutMode: () -> Unit,
     onToggleGroupMenu: (Boolean) -> Unit,
     groupDropdownContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
     onSearchClick: () -> Unit,
@@ -1532,114 +1588,202 @@ private fun BookshelfTopBar(
     val exitEditModeDescription = stringResource(R.string.cancel_select)
     val isDark = LegadoTheme.isDark
     val flatUi = LocalFlatUiEnabled.current
-    val hasImageBg = LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark)
-    val barColor = when {
-        hasImageBg -> Color.Transparent
-        flatUi -> resolveFlatBarSurfaceColor()
-        else -> LegadoTheme.colorScheme.background
-    }
+    val themeSettings = LocalAppUiConfiguration.current.theme
+    val hasImageBg = themeSettings.hasBackgroundImage(isDark)
+    val isPureWhiteLight = !isDark && themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
+    val hazeState = LocalHazeState.current
+    val effectiveProgress = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f)
     val searchPillBg = when {
         hasImageBg -> (if (isDark) Color(0xFF1C1C1E) else Color.White).copy(alpha = if (flatUi) 0.54f else 0.72f)
         flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.055f)
-        isDark -> LegadoTheme.colorScheme.surfaceContainerHigh
-        else -> Color.White
+        !isDark -> Color.White.copy(alpha = 0.94f - 0.14f * effectiveProgress)
+        else -> lerp(LegadoTheme.colorScheme.surfaceContainerHigh, Color(0xFF262629).copy(alpha = 0.76f), effectiveProgress)
     }
-    val placeholderText = remember(currentGroupName, uiState.upBooksCount) {
-        val groupHint = if (currentGroupName.isNotBlank() && currentGroupName != "全部") {
+    val titleColor = if (!flatUi && effectiveProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
+    } else {
+        LegadoTheme.colorScheme.onSurface
+    }
+    val subtitleColor = if (!flatUi && effectiveProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), effectiveProgress)
+    } else {
+        LegadoTheme.colorScheme.onSurfaceVariant
+    }
+    val groupSubtitle = remember(currentGroupName, uiState.upBooksCount) {
+        val groupPart = currentGroupName.takeIf { it.isNotBlank() && it != "全部" }
+        val updatePart = if (uiState.upBooksCount > 0) "${uiState.upBooksCount}更新" else null
+        listOfNotNull(groupPart, updatePart).joinToString(" · ")
+    }
+    val placeholderText = remember(currentGroupName) {
+        if (currentGroupName.isNotBlank() && currentGroupName != "全部") {
             "在「$currentGroupName」中搜索"
         } else {
             "搜索书名或作者"
         }
-        if (uiState.upBooksCount > 0) "$groupHint · ${uiState.upBooksCount}更新" else groupHint
     }
 
-    // 高空间感极简搜索顶栏：直接融入页面底色（无生硬白横条、无顶部分割线），
-    // 左侧菜单/分组切换，中间轻盈圆角搜索框，右侧视图切换四宫格 + 更多入口。
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(barColor)
-            .statusBarsPadding()
-    ) {
-        Row(
+    // 严格对齐图 2（书签）双行极简顶栏：
+    // - 第 1 行（固定 46dp）：右侧「搜索 🔍」+「更多 ⋮」（分组切换与视图切换统一收纳进 ⋮ 菜单）；
+    // - 第 2 行（固定 44dp，padding start 20dp）：左对齐「书架」大标题 + 可选副标题，与书签/发现/首页/订阅像素级重合；
+    // - 进入内联搜索态时展开圆角搜索输入框。
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (flatUi) {
+            if (!hasImageBg) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(resolveFlatBarSurfaceColor())
+                )
+            }
+        } else {
+            ColorOsProgressiveTopBackdrop(
+                scrollProgress = effectiveProgress,
+                hazeState = hazeState,
+                isDark = isDark,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .statusBarsPadding()
         ) {
             if (uiState.isEditMode) {
-                TopBarNavigationButton(
-                    onClick = onExitEditMode,
-                    imageVector = AppIcons.Close,
-                    contentDescription = exitEditModeDescription,
-                )
-                AppText(
-                    text = uiState.title.ifEmpty { stringResource(R.string.bookshelf) },
-                    style = LegadoTheme.typography.titleMedium,
-                    color = LegadoTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    actions()
-                }
-            } else {
-                Box {
-                    IconButton(
-                        onClick = { onToggleGroupMenu(!showGroupMenu) },
-                        modifier = Modifier
-                            .focusRequester(drawerTriggerFocus)
-                            .size(40.dp),
-                    ) {
-                        AppIcon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = stringResource(R.string.group_manage),
-                            tint = LegadoTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    RoundDropdownMenu(
-                        expanded = showGroupMenu,
-                        onDismissRequest = { onToggleGroupMenu(false) },
-                        content = groupDropdownContent,
-                    )
-                }
-
-                // 中间轻盈圆角搜索框：未搜索时点击触发搜索，搜索态直接内联输入
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(searchPillBg, CircleShape)
-                        .then(
-                            if (!uiState.isSearch) {
-                                Modifier.combinedClickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (searchFirst) searchContentDescription else filterContentDescription,
-                                    onLongClickLabel = if (searchFirst) filterContentDescription else searchContentDescription,
-                                    onClick = onSearchClick,
-                                    onLongClick = onSearchLongClick,
-                                )
-                            } else Modifier
-                        )
-                        .padding(horizontal = 14.dp),
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    AppIcon(
-                        imageVector = AppIcons.Search,
-                        contentDescription = null,
-                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                    TopBarNavigationButton(
+                        onClick = onExitEditMode,
+                        imageVector = AppIcons.Close,
+                        contentDescription = exitEditModeDescription,
                     )
-                    if (uiState.isSearch) {
+                    AppText(
+                        text = uiState.title.ifEmpty { stringResource(R.string.bookshelf) },
+                        style = LegadoTheme.typography.titleMedium,
+                        color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        actions()
+                    }
+                }
+            } else {
+                // 静止态：左「书架」大标题与右侧按钮（🔍 ⋮）严格水平平行；
+                // 上滑态：整行（标题与右侧按钮）同步向上位移到顶部紧贴状态栏的紧凑栏位置。
+                val collapseP = scrollProgress.coerceIn(0f, 1f)
+                val topBreathSpacer = 32.dp * (1f - collapseP)
+                val titleFontSp = (30f - 9f * collapseP).sp
+                val titleLineSp = (36f - 10f * collapseP).sp
+                if (topBreathSpacer > 0.5.dp) {
+                    Spacer(modifier = Modifier.height(topBreathSpacer))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .padding(start = 20.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        AppText(
+                            text = stringResource(R.string.bookshelf),
+                            style = LegadoTheme.typography.headlineMedium.copy(
+                                fontSize = titleFontSp,
+                                lineHeight = titleLineSp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (groupSubtitle.isNotEmpty()) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AppText(
+                                text = groupSubtitle,
+                                style = LegadoTheme.typography.bodyMedium.copy(
+                                    fontSize = (14f - 1.5f * collapseP).sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = subtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = (4f * (1f - 0.5f * collapseP)).dp),
+                            )
+                        }
+                    }
+                    CompositionLocalProvider(
+                        LocalUnifiedTopBarCircleButtons provides !flatUi,
+                        LocalUnifiedTopBarScrollProgress provides effectiveProgress,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TopBarActionButton(
+                                onClick = onSearchClick,
+                                onLongClick = onSearchLongClick,
+                                onLongClickLabel = if (searchFirst) filterContentDescription else searchContentDescription,
+                                imageVector = if (uiState.isSearch) AppIcons.Close else AppIcons.Search,
+                                contentDescription = if (uiState.isSearch) {
+                                    stringResource(R.string.close)
+                                } else if (searchFirst) {
+                                    searchContentDescription
+                                } else {
+                                    filterContentDescription
+                                },
+                            )
+                            Box(modifier = Modifier.focusRequester(drawerTriggerFocus)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    content = actions,
+                                )
+                                RoundDropdownMenu(
+                                    expanded = showGroupMenu,
+                                    onDismissRequest = { onToggleGroupMenu(false) },
+                                    content = groupDropdownContent,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // 内联过滤/搜索态展开轻盈搜索框
+                AnimatedVisibility(visible = uiState.isSearch) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 4.dp, bottom = 10.dp)
+                            .height(42.dp)
+                            .clip(CircleShape)
+                            .background(searchPillBg, CircleShape)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppIcon(
+                            imageVector = AppIcons.Search,
+                            contentDescription = null,
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (uiState.searchKey.isEmpty()) {
                                 AppText(
@@ -1681,35 +1825,8 @@ private fun BookshelfTopBar(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                    } else {
-                        AppText(
-                            text = placeholderText,
-                            color = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
                     }
                 }
-
-                IconButton(
-                    onClick = onToggleLayoutMode,
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    AppIcon(
-                        imageVector = if (isGridMode) {
-                            Icons.AutoMirrored.Filled.FormatListBulleted
-                        } else {
-                            Icons.Default.GridView
-                        },
-                        contentDescription = stringResource(R.string.layout_setting),
-                        tint = LegadoTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-
-                actions()
             }
         }
     }
@@ -2118,15 +2235,100 @@ fun BookshelfPage(
                 }
             }
         }
+        val useMarqueeShelf by BookshelfShowcaseStore.useMarqueeShelf.collectAsStateWithLifecycle()
+        val anyTopShelfEnabled = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
+        val sharedShelfCount = displayBooks.size.coerceAtMost(
+            uiState.settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100)
+        )
+        val marqueeCollapseRangePx = with(LocalDensity.current) { 185.dp.toPx() }.coerceAtLeast(1f)
+        var marqueeCollapsePx by remember { mutableFloatStateOf(0f) }
+        val marqueeScope = rememberCoroutineScope()
+        val marqueeCollapseProgress = (marqueeCollapsePx / marqueeCollapseRangePx).coerceIn(0f, 1f)
+        // 双排位移书封三段式丝滑联动（全部位于同一 LazyColumn/Grid 内，彻底消除第二排被裁压扁的 Bug）：
+        // - 状态 1（图 2，collapse = 0）：两排等高大竖版书封，底部留白把书籍列表推到底栏外；
+        // - 上滑阶段一（图 2 -> 图 3）：列表停在顶部，先将双排书封平滑收缩到 3 本紧凑双排并拉出书籍列表；
+        // - 上滑阶段二（图 3 -> 图 4）：收缩到位后放行给 LazyColumn，双排书封随列表自然上滑滚出屏幕，全屏展示书籍列表；
+        // - 下拉回来（图 4 -> 图 3 -> 图 2）：列表回到顶部后自动重新展开为首屏大双排。
+        val isMarqueeActive = discoveryLayout && anyTopShelfEnabled && useMarqueeShelf && !canReorderBooks
+        val marqueeStageNestedScroll = remember(marqueeCollapseRangePx, isMarqueeActive, isGridMode) {
+            object : NestedScrollConnection {
+                private fun isAtTop(): Boolean = if (isGridMode) {
+                    gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                } else {
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                }
+
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (!isMarqueeActive) return Offset.Zero
+                    val dy = available.y
+                    if (dy < 0f && marqueeCollapsePx < marqueeCollapseRangePx && isAtTop()) {
+                        val old = marqueeCollapsePx
+                        val next = (old - dy).coerceIn(0f, marqueeCollapseRangePx)
+                        marqueeCollapsePx = next
+                        return Offset(0f, -(next - old))
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (!isMarqueeActive) return Offset.Zero
+                    val dy = available.y
+                    if (dy > 0f && marqueeCollapsePx > 0f && isAtTop()) {
+                        val old = marqueeCollapsePx
+                        val next = (old - dy).coerceIn(0f, marqueeCollapseRangePx)
+                        marqueeCollapsePx = next
+                        return Offset(0f, -(next - old))
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPostFling(
+                    consumed: androidx.compose.ui.unit.Velocity,
+                    available: androidx.compose.ui.unit.Velocity,
+                ): androidx.compose.ui.unit.Velocity {
+                    if (isMarqueeActive && isAtTop() &&
+                        marqueeCollapsePx > 1f && marqueeCollapsePx < marqueeCollapseRangePx - 1f
+                    ) {
+                        val target = if (marqueeCollapsePx >= marqueeCollapseRangePx * 0.42f) {
+                            marqueeCollapseRangePx
+                        } else {
+                            0f
+                        }
+                        marqueeScope.launch {
+                            androidx.compose.animation.core.animate(
+                                initialValue = marqueeCollapsePx,
+                                targetValue = target,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = 0.88f,
+                                    stiffness = 420f,
+                                ),
+                            ) { value, _ ->
+                                marqueeCollapsePx = value
+                            }
+                        }
+                    }
+                    return androidx.compose.ui.unit.Velocity.Zero
+                }
+            }
+        }
+
         if (discoveryLayout && !isGridMode && !canReorderBooks) {
-            // 统一单 LazyColumn 容器：极简搜索顶栏下方留出宽敞对称的上下呼吸留白（42dp 上 + 42dp 下），
-            // 满宽 3D 书架独立居中悬浮（右侧最后一本完整不被截断），下方自然衔接「书目 ⌃」与书籍列表。
-            val showShelf = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
-            val listTopPadding = paddingValues.calculateTopPadding() + if (showShelf) 42.dp else 10.dp
+            // 统一单 LazyColumn：同时承载 3D 书架（对齐图 1）与双排位移书封（图 2 -> 图 3 -> 图 4 三段联动）
+            val showShelf = anyTopShelfEnabled
+            val listTopPadding = paddingValues.calculateTopPadding() + when {
+                !showShelf -> 10.dp
+                useMarqueeShelf -> 0.dp
+                else -> 2.dp
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (isMarqueeActive) Modifier.nestedScroll(marqueeStageNestedScroll) else Modifier)
                     .semantics {
                         contentDescription = listContentDescription
                         testTagsAsResourceId = true
@@ -2144,29 +2346,40 @@ fun BookshelfPage(
                 ),
             ) {
                 if (showShelf) {
-                    item(key = "shelf-3d-header") {
-                        key(
-                            uiState.settings.wenku8ArchiveShelfBookCount,
-                            uiState.settings.bookshelfInfiniteLoop,
-                        ) {
-                            io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
-                                count = displayBooks.size.coerceAtMost(
-                                    uiState.settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100)
-                                ),
-                                initialIndex = 0,
-                                key = { displayBooks[it].book.bookUrl },
+                    item(key = if (useMarqueeShelf) "shelf-marquee-header" else "shelf-3d-header") {
+                        if (useMarqueeShelf) {
+                            DualMarqueeBookshelfCard(
+                                count = sharedShelfCount,
                                 title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
-                                author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
                                 subtitle = shelfSubtitle,
-                                onSettled = {},
+                                infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                collapseProgress = marqueeCollapseProgress,
                                 onOpen = { openArchive(it, false, null) },
                                 onLongOpen = { openArchive(it, true, null) },
-                                infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
-                            ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                                cover = { idx, mod -> archiveCover(idx, mod, null, false) },
+                            )
+                        } else {
+                            key(
+                                uiState.settings.wenku8ArchiveShelfBookCount,
+                                uiState.settings.bookshelfInfiniteLoop,
+                            ) {
+                                io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
+                                    count = sharedShelfCount,
+                                    initialIndex = 0,
+                                    key = { displayBooks[it].book.bookUrl },
+                                    title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                    author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
+                                    subtitle = shelfSubtitle,
+                                    onSettled = {},
+                                    onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
+                                ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                            }
+                            // 对齐图 1 排版：悬浮底栏下进一步收紧间隔，确保首屏底栏上方完整露出第 1 本书
+                            Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
                         }
-                        // 与上方 42dp 对称的宽敞下留白，首屏干净通透、下方列表自然承接
-                        Spacer(Modifier.height(42.dp))
                     }
                 }
                 item(key = "shelf-catalogue-heading") {
@@ -2201,6 +2414,7 @@ fun BookshelfPage(
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (isMarqueeActive) Modifier.nestedScroll(marqueeStageNestedScroll) else Modifier)
                 .semantics {
                     contentDescription = listContentDescription
                     testTagsAsResourceId = true
@@ -2224,28 +2438,45 @@ fun BookshelfPage(
             showFastScroll = showFastScroll
         ) {
             if (discoveryLayout) {
-                item(key = "wenku8-discovery-header", span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = if (useMarqueeShelf) "wenku8-marquee-header" else "wenku8-discovery-header",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     Wenku8ShelfDiscoveryHeader(
-                        showShelf = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch,
+                        showShelf = anyTopShelfEnabled,
                         sortLabel = sortLabel,
                         onSort = onConfigure,
                         onToggleShelf = onToggleShelf,
                     ) {
-                        key(
-                            uiState.settings.wenku8ArchiveShelfBookCount,
-                            uiState.settings.bookshelfInfiniteLoop,
-                        ) {
-                            io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
-                                count = displayBooks.size.coerceAtMost(uiState.settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100)), initialIndex = 0,
-                                key = { displayBooks[it].book.bookUrl },
+                        if (useMarqueeShelf) {
+                            DualMarqueeBookshelfCard(
+                                count = sharedShelfCount,
                                 title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
-                                author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
                                 subtitle = shelfSubtitle,
-                                onSettled = {}, onOpen = { openArchive(it, false, null) },
-                                onLongOpen = { openArchive(it, true, null) },
                                 infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
-                            ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                                collapseProgress = marqueeCollapseProgress,
+                                onOpen = { openArchive(it, false, null) },
+                                onLongOpen = { openArchive(it, true, null) },
+                                fullBleedHorizontalPadding = 18.dp,
+                                cover = { idx, mod -> archiveCover(idx, mod, null, false) },
+                            )
+                        } else {
+                            key(
+                                uiState.settings.wenku8ArchiveShelfBookCount,
+                                uiState.settings.bookshelfInfiniteLoop,
+                            ) {
+                                io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
+                                    count = sharedShelfCount, initialIndex = 0,
+                                    key = { displayBooks[it].book.bookUrl },
+                                    title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                    author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
+                                    subtitle = shelfSubtitle,
+                                    onSettled = {}, onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
+                                ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                            }
                         }
                     }
                 }

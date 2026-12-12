@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.domain.model.settings.customColors
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.core.designsystem.wenku8.Wenku8Design
@@ -41,9 +43,12 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.regularHazeEffect
 import io.legado.app.ui.theme.miuixBottomBarBlur
+import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.widget.components.GlassDefaults
 import io.legado.app.ui.widget.components.text.AnimatedText
 import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
@@ -78,12 +83,18 @@ fun AppNavigationBar(
     // 2. 无背景图 + 扁平化模式：使用与纯白通栏顶栏 100% 一致的 resolveFlatBarSurfaceColor()，无顶部分割线，上下严格呼应。
     val flatUi = LocalFlatUiEnabled.current
     val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
+    val globalGlassActive = isGlobalGlassBlurActive()
     val flatBarSurfaceColor = resolveFlatBarSurfaceColor()
+    val globalGlassColor = if (globalGlassActive) resolveGlobalGlassSurfaceColor(alpha = 0.56f) else Color.Unspecified
+    val globalHazeStyle = if (globalGlassActive) rememberGlobalGlassHazeStyle() else null
     val hazeState = LocalHazeState.current
-    val hazeModifier = if (!flatUi && hazeState != null) {
-        Modifier.regularHazeEffect(hazeState)
-    } else {
-        Modifier
+    val hazeModifier = when {
+        flatUi || hazeState == null -> Modifier
+        globalGlassActive && globalHazeStyle != null -> Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = globalHazeStyle,
+        )
+        else -> Modifier.regularHazeEffect(hazeState)
     }
     val flatDividerModifier = Modifier
 
@@ -93,13 +104,16 @@ fun AppNavigationBar(
                 hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.background.copy(alpha = 0.20f)
                 hasCustomSecondary -> Color(customSecondaryColor)
                 flatUi -> flatBarSurfaceColor
+                globalGlassActive -> globalGlassColor
                 else -> GlassDefaults.glassColor(
-                    noBlurColor = MiuixTheme.colorScheme.surface,
+                    noBlurColor = resolveGlobalGlassSurfaceColor(alpha = 1f),
                     blurAlpha = GlassDefaults.TransparentAlpha
                 )
             }
             val finalColor = if (hasImageBg) {
                 baseColor
+            } else if (globalGlassActive) {
+                baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0.05f, 0.90f))
             } else {
                 baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
             }
@@ -108,6 +122,7 @@ fun AppNavigationBar(
                 modifier = modifier.then(flatDividerModifier)
                     .then(if (flatUi) Modifier else Modifier.miuixBottomBarBlur()),
                 color = finalColor,
+                showDivider = !flatUi,
                 mode = miuixMode,
                 content = content
             )
@@ -117,13 +132,16 @@ fun AppNavigationBar(
                 hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.background.copy(alpha = 0.20f)
                 hasCustomSecondary -> Color(customSecondaryColor)
                 flatUi -> flatBarSurfaceColor
+                globalGlassActive -> globalGlassColor.copy(alpha = if (hazeState != null) 0.28f else 0.72f)
                 else -> GlassDefaults.glassColor(
-                    noBlurColor = BottomAppBarDefaults.containerColor,
+                    noBlurColor = resolveGlobalGlassSurfaceColor(alpha = 1f),
                     blurAlpha = GlassDefaults.TransparentAlpha
                 )
             }
             val finalColor = if (hasImageBg) {
                 baseColor
+            } else if (globalGlassActive) {
+                baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0.05f, 0.90f))
             } else {
                 baseColor.copy(alpha = (baseColor.alpha * opacity).coerceIn(0f, 1f))
             }

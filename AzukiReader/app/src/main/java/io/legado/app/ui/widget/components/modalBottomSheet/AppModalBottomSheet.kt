@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -106,6 +107,9 @@ private fun MiuixSheetLocals(
     }
 }
 
+/** Optional translucent reader tint for modal bottom sheets opened from the reader screen. */
+val LocalReaderSheetBackdropColor = compositionLocalOf<Color?> { null }
+
 enum class MochiSheetLayout {
     /** Floating half-height panel. The content owns its vertical scrolling. */
     HalfScreen,
@@ -139,10 +143,14 @@ fun AppModalBottomSheet(
     val colorScheme = LocalLegadoThemeColors.current.colorScheme
     val flatUi = LocalFlatUiEnabled.current
     val globalGlassActive = isGlobalGlassBlurActive()
-    val sheetContainerColor = if (globalGlassActive) {
-        resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.80f else 0.84f)
-    } else {
-        LegadoTheme.colorScheme.surfaceContainer
+    val readerSheetTint = LocalReaderSheetBackdropColor.current
+    val sheetContainerColor = when {
+        !flatUi && readerSheetTint != null ->
+            readerSheetTint.copy(alpha = if (LegadoTheme.isDark) 0.86f else 0.88f)
+        globalGlassActive ->
+            resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.80f else 0.84f)
+        else ->
+            LegadoTheme.colorScheme.surfaceContainer
     }
     val sheetContentColor = LegadoTheme.colorScheme.onSurface
     val sheetDragHandleColor = LegadoTheme.colorScheme.onSurfaceVariant

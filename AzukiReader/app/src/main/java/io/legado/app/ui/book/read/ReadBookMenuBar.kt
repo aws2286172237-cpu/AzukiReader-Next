@@ -226,25 +226,12 @@ fun ReadBookMenuBar(
                 contentAlignment = if (brightnessIsLeft) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 Surface(
-                    modifier = if (useBrightnessHaze && hazeState != null) {
-                        Modifier.readMenuBottomBarHazeEffect(
-                            state = hazeState,
-                            colors = menuColors,
-                            shape = brightnessShape,
-                            menuConfig = state.menuConfig,
-                            visualState = brightnessVisualState,
-                        )
-                    } else {
-                        Modifier
-                    },
                     shape = brightnessShape,
-                    color = if (useBrightnessHaze) {
-                        Color.Transparent
-                    } else if (flatUi) {
+                    color = if (flatUi) {
                         menuColors.background.copy(alpha = 1f)
                     } else {
                         menuColors.background.copy(
-                            alpha = state.menuConfig.readMenuBlurAlpha.coerceIn(0, 100) / 100f
+                            alpha = state.menuConfig.readMenuBlurAlpha.coerceIn(70, 100) / 100f
                         )
                     },
                     contentColor = LegadoTheme.colorScheme.onSurface,
@@ -468,14 +455,14 @@ private fun ReadBookMenuSurface(
         0.34f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.90f).coerceIn(0f, 1f)),
         1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.97f).coerceIn(0f, 1f)),
     )
-    val useBottomProgressiveHaze = isMainFullWidthBar && !flatUi && hazeState != null
-    val bottomProgressiveVisualState = ReaderMenuVisualState(
-        effect = if (useBottomProgressiveHaze) ReaderMenuEffect.Haze else ReaderMenuEffect.None,
-        tintStyle = ReaderMenuTintStyle.Gradient,
-        styleEnabled = !flatUi,
-        tintAllowed = !flatUi,
-        tintFill = true,
+    // 彻底避免 AnimatedVisibility 退场节点挂载 hazeEffect 引发 LayoutCoordinates isAttached 崩溃：
+    // 顶栏/底栏及所有子面板统一使用纯 Compose 多层垂直渐变半透明背景，零崩溃且翻页更顺滑。
+    val expandedFadeBrush = Brush.verticalGradient(
+        0.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.58f).coerceIn(0f, 1f)),
+        0.16f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.88f).coerceIn(0f, 1f)),
+        1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.96f).coerceIn(0f, 1f)),
     )
+    val dialogBlurFillColor = bottomTintColor.copy(alpha = (bottomBarAlpha * 0.94f).coerceIn(0f, 1f))
 
     Surface(
         modifier = Modifier
@@ -501,31 +488,17 @@ private fun ReadBookMenuSurface(
                 IntOffset(x = 0, y = -dialogLiftPx.roundToInt())
             }
             .then(
-                if (useBottomProgressiveHaze && hazeState != null) {
-                    Modifier.readerMenuHazeEffect(
-                        state = hazeState,
-                        visualState = bottomProgressiveVisualState,
-                        placement = ReaderMenuPlacement.Bottom,
-                        baseColor = colors.background,
-                        tintColor = readMenuTintColor(state.menuConfig),
-                        blurRadius = state.menuConfig.readMenuBlurRadius.coerceIn(12, 24),
-                        surfaceAlpha = (bottomBarAlpha * 72f).roundToInt(),
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .then(
-                if (isMainFullWidthBar) {
-                    Modifier
+                when {
+                    flatUi -> Modifier
+                    isMainFullWidthBar -> Modifier
                         .background(bottomFadeBrush)
                         .padding(top = 16.dp)
-                } else {
-                    Modifier
+                    dialogLikeRoute -> Modifier.background(dialogBlurFillColor)
+                    else -> Modifier.background(expandedFadeBrush)
                 }
             ),
         shape = surfaceShape,
-        color = if (isMainFullWidthBar) Color.Transparent else colors.background.copy(alpha = 1f),
+        color = if (flatUi) colors.background else Color.Transparent,
         contentColor = colors.content,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

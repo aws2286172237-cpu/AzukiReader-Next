@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components.topbar
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.Arrangement
@@ -12,14 +13,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -57,8 +63,45 @@ internal fun MiuixNativeTopBar(
     defaultBar: @Composable () -> Unit,
 ) {
     val theme = LocalAppUiConfiguration.current.theme
+    val flatUi = LocalFlatUiEnabled.current
+    val isDark = LegadoTheme.isDark
+    val hazeState = LocalHazeState.current
+    val density = LocalDensity.current
+    val rangePx = with(density) { 56.dp.toPx() }.coerceAtLeast(1f)
+    val rawScrollProgress = when {
+        flatUi -> 0f
+        isContentScrolled != null -> if (isContentScrolled) 1f else 0f
+        scrollBehavior != null -> maxOf(
+            scrollBehavior.state.collapsedFraction,
+            (-scrollBehavior.state.contentOffset / rangePx).coerceIn(0f, 1f),
+        ).coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val smoothScrollProgress by animateFloatAsState(
+        targetValue = rawScrollProgress,
+        animationSpec = tween(durationMillis = 120),
+        label = "MiuixNativeTopBarScrollProgress",
+    )
+
     if (!isMiuixHyperOs4Enabled()) {
-        defaultBar()
+        if (flatUi) {
+            defaultBar()
+        } else {
+            Box(modifier) {
+                ColorOsProgressiveTopBackdrop(
+                    scrollProgress = smoothScrollProgress,
+                    hazeState = hazeState,
+                    isDark = isDark,
+                    modifier = Modifier.matchParentSize(),
+                )
+                CompositionLocalProvider(
+                    LocalUnifiedTopBarCircleButtons provides true,
+                    LocalUnifiedTopBarScrollProgress provides smoothScrollProgress,
+                ) {
+                    defaultBar()
+                }
+            }
+        }
         return
     }
 
@@ -70,26 +113,21 @@ internal fun MiuixNativeTopBar(
         transitionSpec = { tween(350, easing = LinearEasing) },
         label = "miuixTopBarActionMaterial",
     ) { if (it) 1f else 0f }
-    val blurBackdrop = backdrop.takeIf { theme.enableBlur }
-    val progressiveBlur = blurBackdrop != null && theme.enableProgressiveBlur
-    val bandVisibility = if (blurBackdrop != null && (!progressiveBlur || isContentScrolled != null)) {
-        transition.animateFloat(
-            transitionSpec = { tween(100, easing = LinearEasing) },
-            label = "miuixTopBarBlurVisibility",
-        ) { if (it) 1f else 0f }
-    } else null
 
     CompositionLocalProvider(
         LocalMiuixGlassTopBar provides true,
         LocalMiuixGlassTopBarActionProgress provides actionProgress,
+        LocalUnifiedTopBarCircleButtons provides !flatUi,
+        LocalUnifiedTopBarScrollProgress provides smoothScrollProgress,
     ) {
         Box(modifier) {
-            if (blurBackdrop != null && !progressiveBlur) {
-                // The native non-progressive band is a color gradient. Sample the page for regular blur.
-                Box(
-                    Modifier.matchParentSize()
-                        .graphicsLayer { alpha = bandVisibility?.value ?: 1f }
-                        .textureBlur(backdrop = blurBackdrop, shape = RectangleShape, blurRadius = 25f),
+            // 全站 Miuix 二级页面（设置及所有子页）统一使用相册视频同款 ColorOS 16 渐进式模糊 + 柔和暗渐变遮罩
+            if (!flatUi) {
+                ColorOsProgressiveTopBackdrop(
+                    scrollProgress = smoothScrollProgress,
+                    hazeState = hazeState,
+                    isDark = isDark,
+                    modifier = Modifier.matchParentSize(),
                 )
             }
             NativeGlassTopAppBar(
@@ -99,11 +137,11 @@ internal fun MiuixNativeTopBar(
                 subtitle = subtitle,
                 scrollBehavior = scrollBehavior,
                 defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-                backdrop = backdrop,
-                progressiveBlur = progressiveBlur,
+                backdrop = null,
+                progressiveBlur = false,
                 bandBrush = SolidColor(Color.Transparent),
                 bandOverhang = 0.dp,
-                backgroundAlpha = { if (progressiveBlur) bandVisibility?.value ?: 1f else 0f },
+                backgroundAlpha = { 0f },
                 navigationIcon = navigationIcon,
                 actions = { MiuixGlassTopBarActions(compactActions, actions) },
                 bottomContent = bottomContent,

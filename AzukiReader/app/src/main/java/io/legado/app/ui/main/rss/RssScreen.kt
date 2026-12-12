@@ -72,6 +72,7 @@ import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.TopBarOverflowMenu
 import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
+import io.legado.app.ui.widget.components.topbar.rememberLazyGridScrollProgress
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.flow.collectLatest
@@ -170,9 +171,11 @@ fun RssScreen(
     var overflowExpanded by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val flatUi = LocalFlatUiEnabled.current
+    val gridScrollProgress = rememberLazyGridScrollProgress(gridState)
 
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
+        alwaysDrawBehindBars = !flatUi,
         topBar = {
             UnifiedTabTopBar(
                 title = stringResource(R.string.rss),
@@ -186,7 +189,7 @@ fun RssScreen(
                     onIntent(RssIntent.Search(query))
                 },
                 searchPlaceholder = stringResource(R.string.search_rss_source),
-                isScrolled = gridState.canScrollBackward,
+                scrollProgress = gridScrollProgress,
                 actions = {
                     TopBarOverflowMenu(
                         expanded = overflowExpanded,

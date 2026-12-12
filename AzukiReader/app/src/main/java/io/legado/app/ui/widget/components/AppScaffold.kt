@@ -44,6 +44,7 @@ import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolveWallpaperScrimColor
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.LocalTopBarBackdrop
@@ -117,7 +118,7 @@ fun AppScaffold(
     val hazeState = if (
         !flatUi &&
         !disableContentSampling &&
-        ((composeEngine == ComposeEngine.Material && hasBars && themeSettings.enableBlur) || globalGlassBlur)
+        (alwaysDrawBehindBars || hasBars)
     ) {
         remember { HazeState() }
     } else null
@@ -166,16 +167,19 @@ fun AppScaffold(
         alwaysDrawBehindBars || hazeState != null || miuixBarBlur || mochiBackdrop != null ||
             mochiScrollBlur || couiBackdrop != null
 
-    val containerColor = if (hasImageBg) {
-        Color.Transparent
-    } else {
-        LegadoTheme.colorScheme.background
+    // 扁平化无背景图模式：全页（顶栏 + 内容区 + 底栏）统一为干净的同一纯白色（深色为纯黑/深炭），
+    // 彻底消除“灰一块白一块”的两色分层感。
+    val flatPageColor = resolveFlatBarSurfaceColor()
+    val containerColor = when {
+        hasImageBg -> Color.Transparent
+        flatUi -> flatPageColor
+        else -> LegadoTheme.colorScheme.background
     }
 
-    val miuixContainerColor = if (hasImageBg) {
-        Color.Transparent
-    } else {
-        miuixSurfaceColor
+    val miuixContainerColor = when {
+        hasImageBg -> Color.Transparent
+        flatUi -> flatPageColor
+        else -> miuixSurfaceColor
     }
     val topBarBackgroundBackdrop = if (liquidGlassEnabled) rememberLayerBackdrop {
         drawRect(backdropBaseColor)
@@ -234,6 +238,11 @@ fun AppScaffold(
                                 .then(
                                     if (miuixBackdrop != null) {
                                         Modifier.miuixLayerBackdrop(miuixBackdrop)
+                                    } else Modifier
+                                )
+                                .then(
+                                    if (hazeState != null && !disableContentSampling) {
+                                        Modifier.hazeSource(hazeState)
                                     } else Modifier
                                 )
                                 .then(

@@ -327,18 +327,19 @@ fun MainScreen(
         useFloatingBottomBar = true,
         useRail = useRail,
     )
+    val themeSettings = LocalAppUiConfiguration.current.theme
+    val globalGlassActive = !flatUi && themeSettings.globalGlassBlurEnabled
     val useLiquidGlass = useFloatingBottomBar &&
-            (!wenku8PageMotion || effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
+            (globalGlassActive || !wenku8PageMotion || effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var floatingFooterHeight by remember { mutableStateOf(0.dp) }
     val alwaysShowLabel = labelVisibilityMode == "labeled"
     val showLabel = !isUnlabeled
     val isMochi = engine == ComposeEngine.Mochi
-    val themeSettings = LocalAppUiConfiguration.current.theme
     val useMiuixGlassNavigation = engine == ComposeEngine.Miuix && useLiquidGlass &&
-        themeSettings.useHyperOs4Components
+        (themeSettings.useHyperOs4Components || globalGlassActive)
     val mochiPageBackdrop = if (isMochi && useLiquidGlass) rememberMochiBackdrop(LegadoTheme.colorScheme.background) else null
-    // COUI 悬浮胶囊采用轻量高明度材质，不再对整页内容做每帧离屏录制，彻底消除滑动掉帧。
+    // COUI 悬浮胶囊默认采用轻量高明度材质；开启全局透明玻璃模糊时复用 floatingBarBackdrop 实时模糊。
     val couiNavigation: CouiFloatingNavigation? = null
     val miuixPageBackdrop = if (engine == ComposeEngine.Miuix && useLiquidGlass) {
         rememberMiuixLayerBackdrop {
@@ -346,8 +347,8 @@ fun MainScreen(
             drawContent()
         }
     } else null
-    // 仅 Material / Wenku8 液态玻璃底栏需要 Kyant LayerBackdrop；COUI / Miuix / Mochi 不做多余整屏录制。
-    val floatingBarBackdrop = if (useLiquidGlass && (engine == ComposeEngine.Material || LegadoTheme.isWenku8)) {
+    // Material / Wenku8 液态玻璃底栏，或 COUI 开启全局透明玻璃模糊时启用 LayerBackdrop 实时透明模糊。
+    val floatingBarBackdrop = if (useLiquidGlass && (engine == ComposeEngine.Material || LegadoTheme.isWenku8 || (isCoui && globalGlassActive))) {
         rememberLayerBackdrop {
             drawRect(floatingBarSurfaceColor)
             drawContent()
@@ -876,18 +877,27 @@ fun MainScreen(
                                         modifier = Modifier.align(Alignment.BottomStart)
                                             .offset(x = navigationStartInset).width(normalNavigationWidth),
                                     ) {
+                                        val isDark = LegadoTheme.isDark
+                                        val appThemeKey = LocalAppUiConfiguration.current.theme.appTheme
+                                        val isPureWhiteOrNeutral = appThemeKey == ThemeResolver.APP_THEME_PURE_WHITE ||
+                                            appThemeKey == "3" ||
+                                            appThemeKey == "4" ||
+                                            appThemeKey == "13"
+                                        val selectedTint = when {
+                                            isPureWhiteOrNeutral -> if (isDark) Color.White else Color(0xFF111111)
+                                            else -> LegadoTheme.colorScheme.primary
+                                        }
+                                        val unselectedTint = if (isDark) {
+                                            Color.White.copy(alpha = 0.76f)
+                                        } else {
+                                            Color(0xFF1F2229)
+                                        }
                                         destinations.forEachIndexed { index, destination ->
                                             val selected = pagerState.targetPage == index
                                             val customIconPath = mainUiState.customIconPath(destination)
                                             val selectedCustomIconPath =
                                                 mainUiState.selectedCustomIconPath(destination)
-                                            val couiItemColor = when {
-                                                !isCoui -> Color.Unspecified
-                                                selected && LegadoTheme.isDark -> Color.White
-                                                selected -> Color(0xFF111111)
-                                                LegadoTheme.isDark -> Color.White.copy(alpha = 0.55f)
-                                                else -> Color(0xFF666668)
-                                            }
+                                            val tabItemColor = if (selected) selectedTint else unselectedTint
                                             FloatingBottomBarItem(
                                                 onClick = {
                                                     handleMainDestinationClick(index, destination)
@@ -902,8 +912,8 @@ fun MainScreen(
                                                     } else {
                                                         customIconPath
                                                     },
-                                                    modifier = Modifier.size(if (isCoui) 22.dp else 24.dp),
-                                                    tint = couiItemColor,
+                                                    modifier = Modifier.size(if (selected) 22.dp else 21.dp),
+                                                    tint = tabItemColor,
                                                 )
                                                 if (showLabel) {
                                                     AppText(
@@ -914,9 +924,10 @@ fun MainScreen(
                                                                 destination.labelId
                                                             }
                                                         ),
-                                                        color = couiItemColor,
-                                                        fontSize = if (isCoui) 11.sp else 12.sp,
-                                                        fontWeight = if (isCoui && selected) FontWeight.Bold else FontWeight.Normal,
+                                                        color = tabItemColor,
+                                                        fontSize = 10.5.sp,
+                                                        lineHeight = 13.sp,
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )

@@ -116,10 +116,15 @@ internal fun ProvideCouiTheme(
         isDark,
         useDefaultColors,
         defaults,
+        hostScheme.primary,
+        hostScheme.onPrimary,
         hostScheme.background,
         hostScheme.surface,
         hostScheme.surfaceContainerLow,
         hostScheme.surfaceContainer,
+        hostScheme.onSurface,
+        hostScheme.onSurfaceVariant,
+        hostScheme.outlineVariant,
     ) {
         if (useDefaultColors) {
             val preset = if (isDark) CouiPresets.Dark else CouiPresets.Light
@@ -144,7 +149,20 @@ internal fun ProvideCouiTheme(
                 )
             }
         } else {
-            defaults.colorScheme
+            // 非默认 COUI（如「纯白」主题）：将主背景、卡片与强调色精确同步到原生 COUI 组件，
+            // 确保开关、标题与卡片彻底去掉默认蓝/灰，呈现纯净极简配色。
+            defaults.colorScheme.copy(
+                accent = hostScheme.primary,
+                onAccent = hostScheme.onPrimary,
+                accentOnSurface = hostScheme.primary,
+                background = hostScheme.background,
+                surface = hostScheme.surface,
+                card = hostScheme.surfaceContainer,
+                container = hostScheme.surfaceContainer,
+                onSurface = hostScheme.onSurface,
+                onSurfaceVariant = hostScheme.onSurfaceVariant,
+                outlineVariant = hostScheme.outlineVariant,
+            )
         }
     }
     CouiTheme(

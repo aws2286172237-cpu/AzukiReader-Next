@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.widget.components.AppScaffold
@@ -71,6 +72,7 @@ import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
+import io.legado.app.ui.widget.components.topbar.rememberLazyListScrollProgress
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -189,10 +191,13 @@ fun AllBookmarkScreen(
         onIntent(AllBookmarkIntent.TargetConsumed)
     }
 
+    val flatUi = LocalFlatUiEnabled.current
     val useUnifiedTabBar = embeddedInNavigation && selectedBook == null
+    val overviewScrollProgress = rememberLazyListScrollProgress(overviewListState)
     AppScaffold(
         modifier = if (useUnifiedTabBar) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = if (useUnifiedTabBar) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
+        alwaysDrawBehindBars = useUnifiedTabBar && !flatUi,
         topBar = {
             if (useUnifiedTabBar) {
                 UnifiedTabTopBar(
@@ -201,7 +206,7 @@ fun AllBookmarkScreen(
                     searchQuery = state.searchQuery,
                     onSearchQueryChange = { onIntent(AllBookmarkIntent.SetSearchQuery(it)) },
                     searchPlaceholder = stringResource(R.string.feature_bookmarks_search_notes),
-                    isScrolled = overviewListState.canScrollBackward,
+                    scrollProgress = overviewScrollProgress,
                     actions = {
                         exportAllAction()
                     },

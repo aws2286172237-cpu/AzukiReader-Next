@@ -354,16 +354,14 @@ fun Wenku8ArchiveShelf(
         }
         val active = slotIndex(activeLane)
         val metaText = subtitle?.invoke(active)?.takeIf { it.isNotBlank() } ?: author(active)
-        // 3D 书架下方宽敞留白 + 极简两行信息：
-        // 第 1 行：加粗书名；
-        // 第 2 行：左侧「作者 · 阅读进度」，右侧与作者行水平对齐「01 / 05」。
+        // 对齐图 1 精致比例，确保悬浮底栏与贴底底栏下首屏都正好完整露出下方第 1 本书
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .archiveShelfReveal(entrance.asState(), .52f)
                 .clickable { onOpen?.invoke(active) }
                 .padding(horizontal = 20.dp)
-                .padding(top = 20.dp, bottom = 2.dp),
+                .padding(top = 40.dp, bottom = 2.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Text(

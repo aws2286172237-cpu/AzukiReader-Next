@@ -1,6 +1,9 @@
 package io.legado.app.feature.explore
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -74,6 +82,8 @@ import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
+import io.legado.app.ui.theme.resolvePageSurfaceBackgroundColor
+import io.legado.app.ui.theme.resolveThemedControlSurfaceColor
 import io.legado.app.R
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
@@ -98,6 +108,7 @@ import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.tabRow.AppTabRow
 import io.legado.app.ui.widget.components.tabRow.AppTabRowIconButton
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.ui.widget.components.topbar.ColorOsProgressiveTopBackdrop
 import io.legado.app.ui.widget.components.topbar.DynamicTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
@@ -150,31 +161,14 @@ fun ExploreMainRoute(
                     }
             }
 
-            // 追踪列表上滑距离，驱动紧凑大标题收起 + 白色高斯柔焦吸顶栏（绝不拦截任何滚动手势）
-            val collapseRangeDp = 42.dp
-            val collapseRangePx = with(density) { collapseRangeDp.toPx() }
-            var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
+            // 按真实列表滚动位置（firstVisibleItemIndex / firstVisibleItemScrollOffset）记录每个分类页的进度，
+            // 彻底消除中段往回拉时顶栏提前变透明压字的问题：只要未滚回真正顶部，毛玻璃模糊始终稳固生效。
+            val collapseRangeDp = 44.dp
+            val tabScrollProgressMap = remember { mutableStateMapOf<Int, Float>() }
 
-            // 切换分类、排版视图或书源时平滑恢复顶部展开态
-            LaunchedEffect(pagerState.currentPage, layoutStyle, state.showContent) {
-                collapseOffsetPx = 0f
-            }
-
-            val headerSyncConnection = remember(collapseRangePx) {
-                object : NestedScrollConnection {
-                    override fun onPostScroll(
-                        consumed: Offset,
-                        available: Offset,
-                        source: NestedScrollSource,
-                    ): Offset {
-                        val deltaY = consumed.y
-                        if (deltaY != 0f) {
-                            collapseOffsetPx = (collapseOffsetPx - deltaY)
-                                .coerceIn(0f, collapseRangePx)
-                        }
-                        return Offset.Zero
-                    }
-                }
+            // 切换排版视图或内容模式时重置记录，切回顶部展开态
+            LaunchedEffect(layoutStyle, state.showContent) {
+                tabScrollProgressMap.clear()
             }
 
             val stickyHazeState = remember(flatUi) {
@@ -182,9 +176,10 @@ fun ExploreMainRoute(
             }
 
             val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-            val actionRowHeightDp = 50.dp
+            val topBreathDp = 32.dp
+            val titleActionRowHeightDp = 50.dp
             val tabRowHeightDp = if (kinds.isNotEmpty()) 44.dp else 0.dp
-            val expandedHeaderHeightDp = statusBarTopDp + actionRowHeightDp + collapseRangeDp + tabRowHeightDp
+            val expandedHeaderHeightDp = statusBarTopDp + topBreathDp + titleActionRowHeightDp + tabRowHeightDp
 
             var sourceSheetVisible by remember { mutableStateOf(false) }
             var kindSheetVisible by remember { mutableStateOf(false) }
@@ -195,23 +190,15 @@ fun ExploreMainRoute(
             ) { showContent ->
                 if (!showContent) {
                     var sourceGroupMenuExpanded by remember { mutableStateOf(false) }
-                    var sourceListScrolled by remember { mutableStateOf(false) }
-                    val sourceScrollTracker = remember {
-                        object : NestedScrollConnection {
-                            override fun onPostScroll(
-                                consumed: Offset,
-                                available: Offset,
-                                source: NestedScrollSource,
-                            ): Offset {
-                                if (consumed.y < -1f) sourceListScrolled = true
-                                else if (consumed.y > 1f && available.y > 1f) sourceListScrolled = false
-                                return Offset.Zero
-                            }
-                        }
-                    }
+                    var rawSourceScrollProgress by remember { mutableFloatStateOf(0f) }
+                    val sourceScrollProgress by animateFloatAsState(
+                        targetValue = rawSourceScrollProgress.coerceIn(0f, 1f),
+                        animationSpec = tween(durationMillis = 120),
+                        label = "ExploreSourceScrollProgress",
+                    )
                     AppScaffold(
-                        modifier = Modifier.nestedScroll(sourceScrollTracker),
                         contentWindowInsets = WindowInsets(0),
+                        alwaysDrawBehindBars = !flatUi,
                         topBar = {
                             UnifiedTabTopBar(
                                 title = stringResource(R.string.discovery),
@@ -225,7 +212,8 @@ fun ExploreMainRoute(
                                     sourceViewModel.onIntent(ExploreIntent.Search(query))
                                 },
                                 searchPlaceholder = stringResource(R.string.search),
-                                isScrolled = sourceListScrolled,
+                                searchLeadingInActions = true,
+                                scrollProgress = sourceScrollProgress,
                                 actions = {
                                     TopBarActionButton(
                                         onClick = {
@@ -268,12 +256,18 @@ fun ExploreMainRoute(
                             onOpenEdit = onOpenEdit,
                             onOpenSearch = onOpenSearch,
                             embeddedPadding = padding,
+                            onScrollProgressChanged = { rawSourceScrollProgress = it },
                         )
                     }
                 } else {
-                    val collapseProgress = (collapseOffsetPx / collapseRangePx).coerceIn(0f, 1f)
+                    val rawCollapseProgress = (tabScrollProgressMap[pagerState.currentPage] ?: 0f)
+                        .coerceIn(0f, 1f)
+                    val collapseProgress by animateFloatAsState(
+                        targetValue = rawCollapseProgress,
+                        animationSpec = tween(durationMillis = 120),
+                        label = "ExploreHeaderCollapseProgress",
+                    )
                     AppScaffold(
-                        modifier = Modifier.nestedScroll(headerSyncConnection),
                         contentWindowInsets = WindowInsets(0),
                         // 内部已独立维护 stickyHazeState，关闭外层采样避免双层 hazeSource 嵌套冲突
                         disableContentSampling = true,
@@ -326,6 +320,9 @@ fun ExploreMainRoute(
                                             embeddedPadding = PaddingValues(top = expandedHeaderHeightDp),
                                             embeddedScrollBehavior = null,
                                             sourceName = selectedSource.name,
+                                            onScrollProgressChanged = { progress ->
+                                                tabScrollProgressMap[page] = progress
+                                            },
                                         )
                                     }
                                 }
@@ -416,106 +413,121 @@ private fun ExploreGlassStickyTopBar(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LegadoTheme.isDark
-    val bgColor = LegadoTheme.colorScheme.background
     val flatBarColor = resolveFlatBarSurfaceColor()
     val hasImageBg = LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark)
-    val isSticky = collapseProgress > 0.08f
-    val globalGlassActive = isGlobalGlassBlurActive()
+    val effectiveProgress = if (flatUi) 0f else collapseProgress.coerceIn(0f, 1f)
 
-    // 吸顶时采用全引擎通用的干净高斯柔焦白色磨砂模糊（深色模式为中性深炭磨砂；
-    // 开启全局透明玻璃模糊并选彩色主题时柔和混入 10% 主题色），底层封面柔和雾化绝不出现脏乱透字。
-    val frostSolidColor = if (globalGlassActive) {
-        resolveGlobalGlassSurfaceColor(alpha = 1f)
-    } else if (isDark) {
-        Color(0xFF141416)
-    } else {
-        Color.White
-    }
-    val frostTintColor = frostSolidColor.copy(alpha = if (isDark) 0.80f else 0.82f)
-    val frostStyle = if (globalGlassActive) {
-        rememberGlobalGlassHazeStyle(blurRadiusDp = 26, tintAlpha = if (isDark) 0.74f else 0.76f)
-    } else {
-        HazeLegado.custom(
-            containerColor = frostSolidColor,
-            blurRadius = 26,
-            blurAlpha = if (isDark) 74 else 78,
-        )
-    }
-    val surfaceModifier = when {
-        hasImageBg && isSticky && !flatUi && hazeState != null -> Modifier
-            .hazeBlur(
-                input = HazeInput.Sources(hazeState),
-                style = frostStyle,
-            )
-            .background(frostTintColor.copy(alpha = (0.30f * collapseProgress).coerceIn(0f, 0.30f)))
-        hasImageBg && isSticky -> Modifier.background(bgColor.copy(alpha = 0.54f))
-        hasImageBg -> Modifier.background(Color.Transparent)
-        flatUi -> Modifier.background(flatBarColor)
-        isSticky && hazeState != null -> Modifier
-            .hazeBlur(
-                input = HazeInput.Sources(hazeState),
-                style = frostStyle,
-            )
-            .background(frostTintColor.copy(alpha = (0.35f * collapseProgress).coerceIn(0f, 0.35f)))
-        isSticky -> Modifier.background(frostTintColor.copy(alpha = 0.94f))
-        else -> Modifier.background(bgColor)
-    }
-
-    // 严格互斥两段式显隐，彻底根除半截被截断重影文字：
-    // 展开大标题在 0..0.42 区间内干净消失；居中简洁标题在 0.52..1.0 区间内优雅淡入。
-    val expandedTitleHeight = 42.dp * (1f - collapseProgress).coerceIn(0f, 1f)
-    val largeTitleAlpha = (1f - collapseProgress / 0.42f).coerceIn(0f, 1f)
-    val collapsedTitleAlpha = ((collapseProgress - 0.52f) / 0.48f).coerceIn(0f, 1f)
-    // 非扁平化模式全站顶栏功能按钮统一包裹精致纯白圆形外圈，与底部悬浮白胶囊呼应；扁平模式无圆框。
+    // 静止态：左大标题（发现 + 书源名）与右侧按钮严格水平平行，上方留 32dp 舒展间距；
+    // 上滑态：整行（标题与右侧按钮）同步向上位移到顶部紧贴状态栏的紧凑位置，标题平滑缩为紧凑分类名/发现。
+    val collapseP = collapseProgress.coerceIn(0f, 1f)
+    val topBreathSpacer = 32.dp * (1f - collapseP)
     val useCircleButtons = !flatUi
-    val stickyCenterTitle = activeKindTitle?.takeIf { it.isNotBlank() } ?: title
+    val displayTitle = if (collapseP > 0.65f) {
+        activeKindTitle?.takeIf { it.isNotBlank() } ?: title
+    } else {
+        title
+    }
+    val titleFontSp = (30f - 9f * collapseP).sp
+    val titleLineSp = (36f - 10f * collapseP).sp
+    val subtitleAlpha = (1f - collapseP / 0.45f).coerceIn(0f, 1f)
+    val animatedTitleColor = if (!flatUi && effectiveProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
+    } else {
+        LegadoTheme.colorScheme.onSurface
+    }
+    val animatedSubtitleColor = if (!flatUi && effectiveProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.82f), effectiveProgress)
+    } else {
+        LegadoTheme.colorScheme.onSurfaceVariant
+    }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        // 底层背景：扁平化为纯白通栏（有壁纸时透明）；非扁平化复刻 ColorOS 16 渐进式模糊 + 顶部柔和暗渐变遮罩（零硬边界）
+        if (flatUi) {
+            if (!hasImageBg) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(flatBarColor)
+                )
+            }
+        } else {
+            ColorOsProgressiveTopBackdrop(
+                scrollProgress = effectiveProgress,
+                hazeState = hazeState,
+                isDark = isDark,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(surfaceModifier)
                 .statusBarsPadding(),
         ) {
-            // 第一行：左搜索 / 中吸顶居中简洁标题 / 右切源 + 更多（非扁平化统一纯白圆形按钮）
+            if (topBreathSpacer > 0.5.dp) {
+                Spacer(modifier = Modifier.height(topBreathSpacer))
+            }
+            // 主标题与右侧功能按钮严格同一行水平平行；上滑后随 topBreathSpacer 收缩一起平滑位移至顶部紧凑栏
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 20.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ExploreTopBarCircleButton(
-                    icon = AppIcons.Search,
-                    contentDescription = stringResource(R.string.search),
-                    showCircleChrome = useCircleButtons,
-                    isDark = isDark,
-                    onClick = onSearchClick,
-                )
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 12.dp)
-                        .graphicsLayer { alpha = collapsedTitleAlpha },
-                    contentAlignment = Alignment.Center,
+                        .padding(end = 10.dp),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
                     AppText(
-                        text = stickyCenterTitle,
-                        style = LegadoTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = LegadoTheme.colorScheme.onSurface,
+                        text = displayTitle,
+                        style = LegadoTheme.typography.headlineMedium.copy(
+                            fontSize = titleFontSp,
+                            lineHeight = titleLineSp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = animatedTitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!sourceName.isNullOrBlank() && subtitleAlpha > 0.02f) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AppText(
+                            text = sourceName,
+                            style = LegadoTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = animatedSubtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(bottom = 4.dp)
+                                .graphicsLayer { alpha = subtitleAlpha },
+                        )
+                    }
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    ExploreTopBarCircleButton(
+                        icon = AppIcons.Search,
+                        contentDescription = stringResource(R.string.search),
+                        showCircleChrome = useCircleButtons,
+                        scrollProgress = effectiveProgress,
+                        isDark = isDark,
+                        onClick = onSearchClick,
+                    )
                     ExploreTopBarCircleButton(
                         icon = Icons.Filled.SwapHoriz,
                         contentDescription = stringResource(R.string.explore_source_list),
                         showCircleChrome = useCircleButtons,
+                        scrollProgress = effectiveProgress,
                         isDark = isDark,
                         onClick = onSwitchModeClick,
                     )
@@ -523,89 +535,169 @@ private fun ExploreGlassStickyTopBar(
                         icon = AppIcons.MoreVert,
                         contentDescription = stringResource(R.string.explore_select_source),
                         showCircleChrome = useCircleButtons,
+                        scrollProgress = effectiveProgress,
                         isDark = isDark,
                         onClick = onMoreClick,
                     )
                 }
             }
 
-            // 第二行：紧凑大标题 + 书源名（上滑即干净收起淡出，绝无半截重影）
-            if (expandedTitleHeight > 1.dp) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(expandedTitleHeight)
-                        .clipToBounds(),
-                ) {
-                    if (largeTitleAlpha > 0.02f) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .align(Alignment.CenterStart)
-                                .graphicsLayer { alpha = largeTitleAlpha },
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            AppText(
-                                text = title,
-                                style = LegadoTheme.typography.headlineMedium.copy(
-                                    fontSize = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = LegadoTheme.colorScheme.onSurface,
-                                maxLines = 1,
+            // 下方横向分类条：非扁平模式下为通透玻璃胶囊（配合背后常驻渐进模糊层，零 isAttached 崩溃风险）
+            if (kinds.isNotEmpty()) {
+                if (flatUi) {
+                    AppTabRow(
+                        tabTitles = kinds.map { it.title },
+                        selectedTabIndex = selectedTabIndex,
+                        onTabSelected = onTabSelected,
+                        horizontalPadding = 12.dp,
+                        leadingAction = {
+                            AppTabRowIconButton(
+                                onClick = onKindSheetClick,
+                                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                                contentDescription = stringResource(R.string.select_or_search_category),
                             )
-                            if (!sourceName.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                AppText(
-                                    text = sourceName,
-                                    style = LegadoTheme.typography.bodySmall,
-                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .padding(bottom = 2.dp),
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
+                } else {
+                    ExploreGlassKindBar(
+                        kinds = kinds,
+                        selectedTabIndex = selectedTabIndex,
+                        scrollProgress = effectiveProgress,
+                        isDark = isDark,
+                        onKindSheetClick = onKindSheetClick,
+                        onTabSelected = onTabSelected,
+                    )
                 }
             }
+        }
+    }
+}
 
-            // 第三行：横向分类条，顺势吸顶融入柔焦磨砂栏
-            if (kinds.isNotEmpty()) {
-                AppTabRow(
-                    tabTitles = kinds.map { it.title },
-                    selectedTabIndex = selectedTabIndex,
-                    onTabSelected = onTabSelected,
-                    horizontalPadding = 12.dp,
-                    leadingAction = {
-                        AppTabRowIconButton(
-                            onClick = onKindSheetClick,
-                            icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                            contentDescription = stringResource(R.string.select_or_search_category),
-                        )
-                    },
-                )
-            }
+@Composable
+private fun ExploreGlassKindBar(
+    kinds: List<ExploreKind>,
+    selectedTabIndex: Int,
+    scrollProgress: Float,
+    isDark: Boolean,
+    onKindSheetClick: () -> Unit,
+    onTabSelected: (Int) -> Unit,
+) {
+    val p = scrollProgress.coerceIn(0f, 1f)
+    val globalGlass = isGlobalGlassBlurActive()
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex in kinds.indices) {
+            listState.animateScrollToItem(selectedTabIndex)
+        }
+    }
+    val glassSheenBrush = remember(isDark, globalGlass) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (isDark) 0.16f else if (globalGlass) 0.46f else 0.28f),
+            1f to Color.White.copy(alpha = if (isDark) 0.03f else 0.06f),
+        )
+    }
+    val themedControlBg = resolveThemedControlSurfaceColor(scrollProgress = p)
+    val themedUnselectedBg = resolveThemedControlSurfaceColor(
+        scrollProgress = p,
+        baseLightAlpha = if (globalGlass) 0.34f else 0.22f,
+        baseDarkAlpha = if (globalGlass) 0.24f else 0.16f,
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // 左侧 [≡] 分类菜单按钮：与当前主题背景自然融色，开启全局玻璃时通透发光
+        val menuBtnBorder = when {
+            globalGlass -> Color.White.copy(alpha = if (isDark) 0.26f else 0.78f)
+            isDark -> Color.White.copy(alpha = 0.16f + 0.12f * p)
+            else -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.64f), p)
+        }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(themedControlBg, CircleShape)
+                .background(glassSheenBrush, CircleShape)
+                .border(0.6.dp, menuBtnBorder, CircleShape)
+                .clickable(onClick = onKindSheetClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                contentDescription = stringResource(R.string.select_or_search_category),
+                tint = LegadoTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
         }
 
-        // 吸顶底部柔和过渡羽化带，让下方滚动封面自然柔焦融入
-        if (!flatUi && isSticky) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(12.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                (if (isDark) Color(0xFF141416) else Color.White).copy(alpha = 0.28f * collapseProgress),
-                                Color.Transparent,
-                            )
+        // 右侧横向分类胶囊条：选中胶囊与背景主题融色，开启全局玻璃/上滑时呈现通透磨砂玻璃质感
+        LazyRow(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(end = 4.dp),
+        ) {
+            itemsIndexed(
+                items = kinds,
+                key = { index, kind -> "${index}_${kind.title}_${kind.url}" },
+            ) { index, kind ->
+                val selected = index == selectedTabIndex
+                val pillBg by animateColorAsState(
+                    targetValue = when {
+                        selected -> themedControlBg
+                        p > 0.08f || globalGlass -> themedUnselectedBg.copy(
+                            alpha = themedUnselectedBg.alpha * (if (globalGlass) 0.55f + 0.45f * p else p)
                         )
-                    ),
-            )
+                        else -> Color.Transparent
+                    },
+                    label = "ExploreKindPillBg",
+                )
+                val pillBorder by animateColorAsState(
+                    targetValue = when {
+                        selected && globalGlass -> Color.White.copy(alpha = if (isDark) 0.28f else 0.80f)
+                        selected && isDark -> Color.White.copy(alpha = 0.22f)
+                        selected -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.68f), p)
+                        (p > 0.12f || globalGlass) && isDark -> Color.White.copy(alpha = 0.14f)
+                        p > 0.12f || globalGlass -> Color.White.copy(alpha = 0.46f * (if (globalGlass) 0.5f + 0.5f * p else p))
+                        else -> Color.Transparent
+                    },
+                    label = "ExploreKindPillBorder",
+                )
+                val textColor by animateColorAsState(
+                    targetValue = when {
+                        selected -> LegadoTheme.colorScheme.onSurface
+                        isDark -> Color.White.copy(alpha = 0.78f + 0.16f * p)
+                        else -> lerp(LegadoTheme.colorScheme.onSurfaceVariant, LegadoTheme.colorScheme.onSurface, p)
+                    },
+                    label = "ExploreKindPillText",
+                )
+                Box(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(pillBg, CircleShape)
+                        .then(if (selected) Modifier.background(glassSheenBrush, CircleShape) else Modifier)
+                        .border(0.6.dp, pillBorder, CircleShape)
+                        .clickable { onTabSelected(index) }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppText(
+                        text = kind.title,
+                        style = LegadoTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -615,38 +707,59 @@ private fun ExploreTopBarCircleButton(
     icon: ImageVector,
     contentDescription: String,
     showCircleChrome: Boolean,
+    scrollProgress: Float,
     isDark: Boolean,
     onClick: () -> Unit,
 ) {
+    val p = scrollProgress.coerceIn(0f, 1f)
+    val globalGlass = isGlobalGlassBlurActive()
     val circleBg = if (showCircleChrome) {
-        if (isDark) Color(0xFF262629).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
+        resolveThemedControlSurfaceColor(scrollProgress = p)
     } else {
         Color.Transparent
     }
     val circleBorder = if (showCircleChrome) {
-        BorderStroke(
-            width = 0.5.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f),
+        when {
+            globalGlass -> Color.White.copy(alpha = if (isDark) 0.28f else 0.80f)
+            isDark -> Color.White.copy(alpha = 0.16f + 0.12f * p)
+            else -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.68f), p)
+        }
+    } else Color.Transparent
+    val glassSheenBrush = remember(isDark, globalGlass) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (isDark) 0.16f else if (globalGlass) 0.46f else 0.28f),
+            1f to Color.White.copy(alpha = if (isDark) 0.03f else 0.06f),
         )
-    } else null
-    Surface(
-        shape = CircleShape,
-        color = circleBg,
-        border = circleBorder,
-        shadowElevation = if (showCircleChrome) 3.dp else 0.dp,
-        tonalElevation = 0.dp,
+    }
+    Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = LegadoTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp),
+            .then(
+                if (showCircleChrome) {
+                    Modifier.shadow(
+                        elevation = (2.5f * (1f - 0.45f * p)).dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.08f),
+                    )
+                } else Modifier
             )
-        }
+            .clip(CircleShape)
+            .background(circleBg, CircleShape)
+            .then(if (showCircleChrome) Modifier.background(glassSheenBrush, CircleShape) else Modifier)
+            .then(
+                if (showCircleChrome) Modifier.border(0.6.dp, circleBorder, CircleShape)
+                else Modifier
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = LegadoTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

@@ -18,10 +18,15 @@ import io.legado.app.domain.usecase.ResolveBookShelfStateUseCase
 import io.legado.app.domain.usecase.ResolveBookshelfConflictUseCase
 import io.legado.app.domain.usecase.SaveSearchBooksUseCase
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.conflict.BookshelfConflictController
 import io.legado.app.utils.stackTraceStr
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +75,8 @@ class ExploreShowViewModel(
     private val _loadState = MutableStateFlow(ExploreShowLoadState())
     private val _kindState = MutableStateFlow(ExploreShowKindState())
     private val _pageState = MutableStateFlow(ExplorePageState())
+    private val _loadingPreviewUrls = MutableStateFlow<Set<String>>(emptySet())
+    private val previewFetchedUrls = mutableSetOf<String>()
     private val _displayState = MutableStateFlow(
         ExploreShowDisplayState(
             layoutState = 0,
@@ -165,6 +172,8 @@ class ExploreShowViewModel(
                 )
             )
 
+            is ExploreShowIntent.FetchBookPreview -> fetchBookPreview(intent.book)
+
             is ExploreShowIntent.AddToShelf -> conflictController.addToShelf(intent.book)
 
             ExploreShowIntent.DismissBookshelfConflict -> conflictController.dismiss()
@@ -257,13 +266,16 @@ class ExploreShowViewModel(
             val loadAndKind = combine(
                 _loadState,
                 _kindState,
-            ) { loadState, kindState -> loadState to kindState }
+                _loadingPreviewUrls,
+            ) { loadState, kindState, loadingPreviewUrls ->
+                Triple(loadState, kindState, loadingPreviewUrls)
+            }
             combine(
                 books,
                 loadAndKind,
                 displayAndCoverSettings,
             ) { books, loadAndKindState, displayAndCover ->
-                val (loadState, kindState) = loadAndKindState
+                val (loadState, kindState, loadingPreviewUrls) = loadAndKindState
                 val (displayState, coverSettings, pageState) = displayAndCover
 
                 ExploreShowUiState(
@@ -281,9 +293,55 @@ class ExploreShowViewModel(
                     filterStateId = coverSettings.exploreFilterState,
                     currentPage = pageState.currentPage,
                     canJumpPage = pageState.canJumpPage,
+                    loadingPreviewUrls = loadingPreviewUrls.toImmutableSet(),
                 )
             }.collect { newState ->
                 _uiState.value = newState
+            }
+        }
+    }
+
+    /**
+     * 部分书源（如轻说百科等）发现列表页不返回简介/作者，
+     * 焦点轮播展开到详情预览态时在 IO 线程按需补拉详情页信息并写回列表。
+     */
+    private fun fetchBookPreview(book: SearchBook) {
+        val url = book.bookUrl
+        if (url.isBlank() || !book.intro.isNullOrBlank()) return
+        if (!previewFetchedUrls.add(url)) return
+        viewModelScope.launch {
+            _loadingPreviewUrls.update { it + url }
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val originUrl = book.origin.ifBlank { sourceUrl.orEmpty() }
+                    if (originUrl.isBlank()) return@withContext null
+                    val source = bookSourceRepository.getBookSource(originUrl) ?: return@withContext null
+                    withTimeoutOrNull(8_000L) {
+                        runCatching {
+                            WebBook.getBookInfoAwait(source, book.toBook(), canReName = false)
+                        }.getOrNull()
+                    }
+                }
+                if (loaded != null) {
+                    _rawBooks.update { list ->
+                        list.map { item ->
+                            if (item.bookUrl == url) {
+                                item.copy(
+                                    intro = loaded.intro?.takeIf { it.isNotBlank() } ?: item.intro,
+                                    author = loaded.author.takeIf { it.isNotBlank() } ?: item.author,
+                                    kind = loaded.kind?.takeIf { it.isNotBlank() } ?: item.kind,
+                                    wordCount = loaded.wordCount?.takeIf { it.isNotBlank() } ?: item.wordCount,
+                                    latestChapterTitle = loaded.latestChapterTitle?.takeIf { it.isNotBlank() }
+                                        ?: item.latestChapterTitle,
+                                )
+                            } else {
+                                item
+                            }
+                        }
+                    }
+                }
+            } finally {
+                _loadingPreviewUrls.update { it - url }
             }
         }
     }

@@ -54,11 +54,12 @@ object ThemeEngine {
         composeEngine: ComposeEngine = ComposeEngine.Material,
     ): ColorScheme {
         val resolvedMode = resolveMode(mode = mode, forceOpaque = forceOpaque)
-        // COUI 引擎用自己的原生配色槽位，不再要求配色同时是 Dynamic：
-        // 那个条件会让「COUI 引擎 + 任意配色」掉回 Material 方案，卡片层级直接塌陷。
+        // COUI 引擎默认用原生配色槽位，但当用户主动选择了「纯白」主题色时，
+        // 优先尊重「纯白」极简色板（#FFFFFF 主背景 + #1C1C1E 强调色 + #F5F5F7 轻分层卡片）。
         val baseColorScheme = if (
             composeEngine == ComposeEngine.Coui &&
-            ThemeResolver.isCouiSupported()
+            ThemeResolver.isCouiSupported() &&
+            resolvedMode != AppThemeMode.PureWhite
         ) {
             couiDefaultColorScheme(darkTheme)
         } else {

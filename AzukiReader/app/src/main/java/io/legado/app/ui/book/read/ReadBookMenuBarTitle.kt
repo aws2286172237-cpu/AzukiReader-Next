@@ -128,25 +128,11 @@ internal fun MenuTitleBar(
     )
     val useTitleCapsule = !LegadoTheme.isWenku8 && state.menuConfig.readMenuTopBarTitleCapsule
 
-    // 顶栏满宽通栏方正布局：去掉底部分割线与硬边界，底缘通过多层垂直渐变透明度 + 柔和渐进模糊自然融入阅读正文
+    // 顶栏满宽通栏方正布局：去掉 AnimatedVisibility 内部节点上的 hazeEffect（避免退场 isAttached 崩溃），
+    // 用纯 Compose 多层垂直渐变半透明背景无缝融入阅读正文
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (useTopBarBlur && hazeState != null) {
-                    Modifier.readerMenuHazeEffect(
-                        state = hazeState,
-                        visualState = topBarVisualState,
-                        placement = ReaderMenuPlacement.Top,
-                        baseColor = colors.background,
-                        tintColor = readMenuTintColor(state.menuConfig),
-                        blurRadius = state.menuConfig.readMenuBlurRadius.coerceIn(12, 24),
-                        surfaceAlpha = (animatedTopBarAlpha * 0.72f).roundToInt(),
-                    )
-                } else {
-                    Modifier
-                }
-            )
             .background(topBarFadeBrush)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(

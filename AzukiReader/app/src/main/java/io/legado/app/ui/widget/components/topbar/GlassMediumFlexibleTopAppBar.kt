@@ -16,6 +16,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,9 +28,16 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.MiuixBlurredTopBar
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
+import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
+import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.theme.responsiveHazeEffect
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.ui.widget.components.GlassDefaults
 import io.legado.app.ui.widget.components.coui.AppCouiTopBar
 import io.legado.app.ui.widget.components.coui.CouiGlassScrollBehavior
@@ -72,27 +80,65 @@ fun GlassMediumFlexibleTopAppBar(
     }
     val hazeState = LocalHazeState.current
     val themeSettings = LocalAppUiConfiguration.current.theme
+    val flatUi = LocalFlatUiEnabled.current
+    val isDark = LegadoTheme.isDark
+    val effectiveScrollProgress = when {
+        flatUi -> 0f
+        isContentScrolled != null -> if (isContentScrolled) 1f else 0f
+        scrollBehavior != null -> scrollBehavior.scrollProgress.coerceIn(0f, 1f)
+        else -> 0f
+    }
     if (composeEngine == ComposeEngine.Coui) {
-        AppCouiTopBar(
-            title = title,
-            modifier = modifier,
-            navigationIcon = navigationIcon,
-            actions = actions,
-            subtitle = subtitle,
-            useCharMode = useCharMode,
-            expanded = themeSettings.useFlexibleTopAppBar,
-            scrollBehavior = scrollBehavior,
-            bottomContent = bottomContent,
-        )
+        Box(modifier) {
+            if (!flatUi) {
+                ColorOsProgressiveTopBackdrop(
+                    scrollProgress = effectiveScrollProgress,
+                    hazeState = hazeState,
+                    isDark = isDark,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            CompositionLocalProvider(
+                LocalUnifiedTopBarCircleButtons provides !flatUi,
+                LocalUnifiedTopBarScrollProgress provides effectiveScrollProgress,
+            ) {
+                AppCouiTopBar(
+                    title = title,
+                    modifier = Modifier,
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                    subtitle = subtitle,
+                    useCharMode = useCharMode,
+                    expanded = themeSettings.useFlexibleTopAppBar,
+                    scrollBehavior = scrollBehavior,
+                    bottomContent = bottomContent,
+                )
+            }
+        }
         return
     }
     if (composeEngine == ComposeEngine.Mochi) {
-        Column(modifier) {
-            AppMochiTitleBar(
-                title, subtitle = subtitle, navigationIcon = navigationIcon, actions = actions,
-                scrollBehavior = scrollBehavior, expandable = true,
-            )
-            bottomContent?.invoke(this)
+        Box(modifier) {
+            if (!flatUi) {
+                ColorOsProgressiveTopBackdrop(
+                    scrollProgress = effectiveScrollProgress,
+                    hazeState = hazeState,
+                    isDark = isDark,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            CompositionLocalProvider(
+                LocalUnifiedTopBarCircleButtons provides !flatUi,
+                LocalUnifiedTopBarScrollProgress provides effectiveScrollProgress,
+            ) {
+                Column {
+                    AppMochiTitleBar(
+                        title, subtitle = subtitle, navigationIcon = navigationIcon, actions = actions,
+                        scrollBehavior = scrollBehavior, expandable = true,
+                    )
+                    bottomContent?.invoke(this)
+                }
+            }
         }
         return
     }
@@ -112,97 +158,106 @@ fun GlassMediumFlexibleTopAppBar(
             isContentScrolled = isContentScrolled,
             compactActions = compactMiuixActions,
         ) {
-            MiuixBlurredTopBar(modifier.background(GlassTopAppBarDefaults.getMiuixAppBarColor()), miuixBehavior) {
-                Column {
-                    MiuixTopAppBar(
-                        modifier = contentModifier,
-                        title = title,
-                        subtitle = subtitleText.orEmpty(),
-                        navigationIcon = navigationIcon,
-                        actions = actions,
-                        color = Color.Transparent,
-                        defaultWindowInsetsPadding = false,
-                        scrollBehavior = miuixBehavior,
-                    )
-                    bottomContent?.invoke(this)
-                }
+            Column(
+                modifier = if (flatUi) Modifier.background(resolveFlatBarSurfaceColor()) else Modifier
+            ) {
+                MiuixTopAppBar(
+                    modifier = contentModifier,
+                    title = title,
+                    subtitle = subtitleText.orEmpty(),
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                    color = Color.Transparent,
+                    defaultWindowInsetsPadding = false,
+                    scrollBehavior = miuixBehavior,
+                )
+                bottomContent?.invoke(this)
             }
         }
         return
     }
 
-    val containerColor = GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.containerColor() }
-    val scrolledColor = GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.scrolledContainerColor() }
-    val fraction = scrollBehavior?.collapsedFraction ?: 0f
-    val animatedColor = lerp(containerColor, scrolledColor, fraction)
-    val background = modifier.background(color = animatedColor)
-    val finalModifier = hazeState?.let { background.responsiveHazeEffect(state = it) } ?: background
-
+    val flatBarColor = resolveFlatBarSurfaceColor()
     val transparentColors = TopAppBarDefaults.topAppBarColors(
         containerColor = Color.Transparent,
-        scrolledContainerColor = Color.Transparent
+        scrolledContainerColor = Color.Transparent,
     )
-    Column(
-        modifier = finalModifier
+    Box(
+        modifier = if (flatUi) modifier.background(flatBarColor) else modifier
     ) {
-        if (themeSettings.useFlexibleTopAppBar) {
-            MediumFlexibleTopAppBar(
-                modifier = Modifier,
-                title = {
-                    AdaptiveAnimatedText(
-                        text = title,
-                        useCharMode = useCharMode,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                subtitle = subtitleText?.let { text ->
-                    {
-                        AnimatedTextLine(text = text)
-                    }
-                },
-                navigationIcon = navigationIcon,
-                actions = {
-                    Box(modifier = Modifier.padding(end = 12.dp)) {
-                        TopBarActionsRow { actions() }
-                    }
-                },
-                scrollBehavior = (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior,
-                colors = transparentColors
-            )
-        } else {
-            TopAppBar(
-                modifier = Modifier,
-                title = {
-                    Column {
-                        AdaptiveAnimatedText(
-                            text = title,
-                            useCharMode = useCharMode,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        subtitleText?.let { text ->
-                            AnimatedTextLine(
-                                text = text,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                },
-                navigationIcon = navigationIcon,
-                actions = {
-                    Box(modifier = Modifier.padding(end = 12.dp)) {
-                        TopBarActionsRow { actions() }
-                    }
-                },
-                scrollBehavior = (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior,
-                colors = transparentColors
+        if (!flatUi) {
+            ColorOsProgressiveTopBackdrop(
+                scrollProgress = effectiveScrollProgress,
+                hazeState = hazeState,
+                isDark = isDark,
+                modifier = Modifier.matchParentSize(),
             )
         }
-        bottomContent?.invoke(this)
+        CompositionLocalProvider(
+            LocalUnifiedTopBarCircleButtons provides !flatUi,
+            LocalUnifiedTopBarScrollProgress provides effectiveScrollProgress,
+        ) {
+            Column {
+                if (themeSettings.useFlexibleTopAppBar) {
+                    MediumFlexibleTopAppBar(
+                        modifier = Modifier,
+                        title = {
+                            AdaptiveAnimatedText(
+                                text = title,
+                                useCharMode = useCharMode,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        subtitle = subtitleText?.let { text ->
+                            {
+                                AnimatedTextLine(text = text)
+                            }
+                        },
+                        navigationIcon = navigationIcon,
+                        actions = {
+                            Box(modifier = Modifier.padding(end = 12.dp)) {
+                                TopBarActionsRow { actions() }
+                            }
+                        },
+                        scrollBehavior = (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior,
+                        colors = transparentColors
+                    )
+                } else {
+                    TopAppBar(
+                        modifier = Modifier,
+                        title = {
+                            Column {
+                                AdaptiveAnimatedText(
+                                    text = title,
+                                    useCharMode = useCharMode,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                subtitleText?.let { text ->
+                                    AnimatedTextLine(
+                                        text = text,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        },
+                        navigationIcon = navigationIcon,
+                        actions = {
+                            Box(modifier = Modifier.padding(end = 12.dp)) {
+                                TopBarActionsRow { actions() }
+                            }
+                        },
+                        scrollBehavior = (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior,
+                        colors = transparentColors
+                    )
+                }
+                bottomContent?.invoke(this)
+            }
+        }
     }
 }
 
@@ -210,7 +265,12 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun getMiuixAppBarColor(): Color {
+        val flatUi = LocalFlatUiEnabled.current
+        if (flatUi) return resolveFlatBarSurfaceColor()
         val baseColor = GlassDefaults.secondaryColorOr { MiuixTheme.colorScheme.surface }
+        if (isGlobalGlassBlurActive()) {
+            return resolveGlobalGlassSurfaceColor(alpha = 0.56f)
+        }
         return GlassDefaults.glassColor(
             noBlurColor = baseColor,
             blurAlpha = GlassDefaults.TransparentAlpha
@@ -275,7 +335,10 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun containerColor(): Color {
-        val baseColor = GlassDefaults.secondaryColorOr { MaterialTheme.colorScheme.surface }
+        val flatUi = LocalFlatUiEnabled.current
+        if (flatUi) return resolveFlatBarSurfaceColor()
+        // 非扁平化静止态与页面主体背景保持完全同色，消除上白下灰分层
+        val baseColor = GlassDefaults.secondaryColorOr { MaterialTheme.colorScheme.background }
         val glassColor = GlassDefaults.glassColor(
             noBlurColor = baseColor,
             blurAlpha = GlassDefaults.TransparentAlpha
@@ -285,8 +348,13 @@ object GlassTopAppBarDefaults {
 
     @Composable
     fun scrolledContainerColor(): Color {
+        val flatUi = LocalFlatUiEnabled.current
+        if (flatUi) return resolveFlatBarSurfaceColor()
+        if (isGlobalGlassBlurActive()) {
+            return applyTopBarOpacity(resolveGlobalGlassSurfaceColor(alpha = 0.62f))
+        }
         val baseColor = GlassDefaults.secondaryColorOr {
-            MaterialTheme.colorScheme.surfaceContainer
+            MaterialTheme.colorScheme.background
         }
         val glassColor = GlassDefaults.glassColor(
             noBlurColor = baseColor,

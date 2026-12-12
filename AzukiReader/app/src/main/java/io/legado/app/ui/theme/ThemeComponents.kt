@@ -43,8 +43,77 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColorScheme
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 import java.io.File
+
+private fun buildMiuixLightColors(isPureWhiteTheme: Boolean): top.yukonga.miuix.kmp.theme.Colors {
+    val base = miuixLightColorScheme()
+    if (!isPureWhiteTheme) return base
+    return base.copy(
+        primary = Color(0xFF1C1C1E),
+        onPrimary = Color.White,
+        primaryVariant = Color(0xFF2C2C2E),
+        onPrimaryVariant = Color.White,
+        disabledPrimary = Color(0xFFD4D4D8),
+        disabledOnPrimary = Color(0xFF8E8E93),
+        disabledPrimaryButton = Color(0xFFE5E5EA),
+        disabledOnPrimaryButton = Color(0xFF8E8E93),
+        disabledPrimarySlider = Color(0xFFD4D4D8),
+        primaryContainer = Color(0xFFEBEBED),
+        onPrimaryContainer = Color(0xFF111113),
+        secondary = Color(0xFF52525B),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFF0F0F2),
+        onSecondaryContainer = Color(0xFF1C1C1E),
+        tertiaryContainer = Color(0xFFF5F5F7),
+        onTertiaryContainer = Color(0xFF1C1C1E),
+        background = Color(0xFFF5F5F7),
+        onBackground = Color(0xFF111113),
+        onBackgroundVariant = Color(0xFF6E6E73),
+        surface = Color(0xFFF5F5F7),
+        onSurface = Color(0xFF111113),
+        surfaceVariant = Color(0xFFEEEEF1),
+        onSurfaceSecondary = Color(0xFF6E6E73),
+        onSurfaceVariantSummary = Color(0xFF6E6E73),
+        onSurfaceVariantActions = Color(0xFF1C1C1E),
+        surfaceContainer = Color.White,
+        onSurfaceContainer = Color(0xFF111113),
+        onSurfaceContainerVariant = Color(0xFF6E6E73),
+        surfaceContainerHigh = Color(0xFFF8F8FA),
+        onSurfaceContainerHigh = Color(0xFF111113),
+        surfaceContainerHighest = Color(0xFFEEEEF1),
+        onSurfaceContainerHighest = Color(0xFF111113),
+        outline = Color(0xFFD8D8DD),
+        dividerLine = Color(0xFFE5E5EA),
+    )
+}
+
+private fun buildMiuixDarkColors(
+    pureBlack: Boolean,
+    isPureWhiteTheme: Boolean,
+): top.yukonga.miuix.kmp.theme.Colors {
+    val base = miuixDarkColorScheme()
+    val withPureBlack = if (!pureBlack) base else base.copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceContainer = Color(0xFF121212),
+        surfaceContainerHigh = Color(0xFF1C1C1C),
+        surfaceContainerHighest = Color(0xFF242424),
+    )
+    if (!isPureWhiteTheme) return withPureBlack
+    return withPureBlack.copy(
+        primary = Color(0xFFF4F4F5),
+        onPrimary = Color(0xFF111113),
+        primaryVariant = Color(0xFFE4E4E7),
+        onPrimaryVariant = Color(0xFF111113),
+        primaryContainer = Color(0xFF27272A),
+        onPrimaryContainer = Color(0xFFFAFAFA),
+        secondary = Color(0xFFA1A1AA),
+        secondaryContainer = Color(0xFF27272A),
+        onSecondaryContainer = Color(0xFFE4E4E7),
+    )
+}
 
 @Composable
 fun rememberCustomFont(fontPath: String?): FontFamily? {
@@ -111,7 +180,8 @@ fun MiuixThemeWrapper(
 ) {
     val configuration = LocalAppUiConfiguration.current
     val themeSettings = configuration.theme
-    val useMiuixMonet = themeSettings.useMiuixMonet
+    val isPureWhiteTheme = themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
+    val useMiuixMonet = themeSettings.useMiuixMonet && !isPureWhiteTheme
     val paletteStyleValue = themeSettings.paletteStyle
     val materialVersion = themeSettings.materialVersion
     val darkTheme = themeColors.isDark
@@ -138,20 +208,13 @@ fun MiuixThemeWrapper(
 
     val keyColor = themeColors.seedColor
 
-    // 「纯黑深色模式」在 Miuix 上必须从 ThemeController 这一层就吃进去。
-    // 之前只在映射出来的 LegadoColorScheme 里改，而 Miuix 自己的组件（Scaffold 容器、
-    // 卡片、顶栏、标签、下拉）读的是 ThemeController 生成的 miuix Colors，
-    // 于是页面壳仍是原来的深灰，纯黑开关看起来没反应。
+    // 「纯黑深色模式」与「纯白主题」在 Miuix 上必须从 ThemeController 这一层就吃进去。
     val pureBlack = themeSettings.isPureBlack && darkTheme
-    val miuixDarkColors = remember(pureBlack) {
-        val base = miuixDarkColorScheme()
-        if (!pureBlack) base else base.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceContainer = Color(0xFF121212),
-            surfaceContainerHigh = Color(0xFF1C1C1C),
-            surfaceContainerHighest = Color(0xFF242424),
-        )
+    val miuixLightColors = remember(isPureWhiteTheme) {
+        buildMiuixLightColors(isPureWhiteTheme)
+    }
+    val miuixDarkColors = remember(pureBlack, isPureWhiteTheme) {
+        buildMiuixDarkColors(pureBlack, isPureWhiteTheme)
     }
 
     val controller = remember(
@@ -161,13 +224,13 @@ fun MiuixThemeWrapper(
         miuixPaletteStyle,
         miuixColorSpec,
         darkTheme,
+        miuixLightColors,
         miuixDarkColors,
     ) {
         if (useMiuixMonet) {
-            // Monet 模式下颜色由 seed 推导，darkColors 会被 colorsFromSeed 覆盖，
-            // 纯黑在 Monet 下不生效（需要时请关闭 Miuix Monet）。
             ThemeController(
                 colorSchemeMode = miuixColorSchemeMode,
+                lightColors = miuixLightColors,
                 darkColors = miuixDarkColors,
                 keyColor = keyColor,
                 paletteStyle = miuixPaletteStyle,
@@ -177,6 +240,7 @@ fun MiuixThemeWrapper(
         } else {
             ThemeController(
                 colorSchemeMode = miuixColorSchemeMode,
+                lightColors = miuixLightColors,
                 darkColors = miuixDarkColors,
                 isDark = darkTheme
             )
@@ -215,6 +279,7 @@ fun MiuixThemeWrapper(
             miuixColorScheme.surfaceContainer,
             darkTheme,
             pureBlack,
+            isPureWhiteTheme,
             isDeepPersonalizationActive,
             customColors,
             themeSettings.bookInfoInputColor,
@@ -222,7 +287,7 @@ fun MiuixThemeWrapper(
             val customBgColor = if (isDeepPersonalizationActive && customColors.background != 0) {
                 Color(customColors.background)
             } else {
-                miuixColorScheme.background
+                miuixColorScheme.surface
             }
             val customFontColor = if (isDeepPersonalizationActive && customColors.primaryText != 0) {
                 Color(customColors.primaryText)
@@ -308,6 +373,7 @@ fun MiuixThemeWrapper(
                 cardContainer = when {
                     pureBlack -> Color(0xFF161616)
                     darkTheme -> miuixColorScheme.surfaceContainer
+                    isPureWhiteTheme -> Color.White
                     else -> Color.White
                 },
                 onCardContainer = miuixColorScheme.onSurface,
@@ -377,7 +443,10 @@ fun MiuixThemeWrapper(
             CompositionLocalProvider(
                 LocalLegadoTypography provides legadoTypography,
                 LocalLegadoColorScheme provides mappedColorScheme,
-                LocalHasMiuixPopupHost provides (glassOverlay != null),
+                // Theme wrapper does NOT mount a MiuixScaffold / MiuixPopupHost; only AppScaffold does.
+                // Leaving this false prevents non-scaffold screens (like ReadBookRouteScreen) from
+                // dispatching OverlayBottomSheet into a non-existent root popup host.
+                LocalHasMiuixPopupHost provides false,
                 LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
                 LocalAppGlassOverlay provides glassOverlay,
             ) {
@@ -494,7 +563,8 @@ internal fun UnifiedEngineThemeHost(
     val isWenku8 = engine == ComposeEngine.Material && themeSettings.appTheme == Wenku8Design.ThemeValue
 
     // --- 1. Miuix ThemeController & TextStyles（仅提供 Miuix locals，零布局节点） ---
-    val useMiuixMonet = themeSettings.useMiuixMonet
+    val isPureWhiteTheme = themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
+    val useMiuixMonet = themeSettings.useMiuixMonet && !isPureWhiteTheme
     val paletteStyleValue = themeSettings.paletteStyle
     val materialVersion = themeSettings.materialVersion
     val miuixColorSchemeMode = remember(darkTheme, useMiuixMonet) {
@@ -513,15 +583,11 @@ internal fun UnifiedEngineThemeHost(
     }
     val keyColor = themeColors.seedColor
     val pureBlack = themeSettings.isPureBlack && darkTheme
-    val miuixDarkColors = remember(pureBlack) {
-        val base = miuixDarkColorScheme()
-        if (!pureBlack) base else base.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceContainer = Color(0xFF121212),
-            surfaceContainerHigh = Color(0xFF1C1C1C),
-            surfaceContainerHighest = Color(0xFF242424),
-        )
+    val miuixLightColors = remember(isPureWhiteTheme) {
+        buildMiuixLightColors(isPureWhiteTheme)
+    }
+    val miuixDarkColors = remember(pureBlack, isPureWhiteTheme) {
+        buildMiuixDarkColors(pureBlack, isPureWhiteTheme)
     }
     val miuixController = remember(
         miuixColorSchemeMode,
@@ -530,11 +596,13 @@ internal fun UnifiedEngineThemeHost(
         miuixPaletteStyle,
         miuixColorSpec,
         darkTheme,
+        miuixLightColors,
         miuixDarkColors,
     ) {
         if (useMiuixMonet) {
             ThemeController(
                 colorSchemeMode = miuixColorSchemeMode,
+                lightColors = miuixLightColors,
                 darkColors = miuixDarkColors,
                 keyColor = keyColor,
                 paletteStyle = miuixPaletteStyle,
@@ -544,6 +612,7 @@ internal fun UnifiedEngineThemeHost(
         } else {
             ThemeController(
                 colorSchemeMode = miuixColorSchemeMode,
+                lightColors = miuixLightColors,
                 darkColors = miuixDarkColors,
                 isDark = darkTheme,
             )
@@ -602,14 +671,17 @@ internal fun UnifiedEngineThemeHost(
             miuixColorScheme.surfaceContainer,
             darkTheme,
             pureBlack,
+            isPureWhiteTheme,
             isDeepPersonalizationActive,
             customColors,
             themeSettings.bookInfoInputColor,
         ) {
+            // MiuixScaffold 正文底层画的是 miuixColorScheme.surface；
+            // 将 LegadoColorScheme.background 与其保持严格同色，彻底根除顶栏纯白、正文浅灰的色差断层！
             val customBgColor = if (isDeepPersonalizationActive && customColors.background != 0) {
                 Color(customColors.background)
             } else {
-                miuixColorScheme.background
+                miuixColorScheme.surface
             }
             val customFontColor = if (isDeepPersonalizationActive && customColors.primaryText != 0) {
                 Color(customColors.primaryText)
@@ -651,18 +723,21 @@ internal fun UnifiedEngineThemeHost(
                 surfaceContainer = when {
                     pureBlack -> Color(0xFF161616)
                     darkTheme -> miuixColorScheme.surfaceContainer
-                    else -> miuixColorScheme.surface
+                    isPureWhiteTheme -> Color.White
+                    else -> miuixColorScheme.surfaceContainer
                 },
                 surfaceContainerHigh = if (pureBlack) Color(0xFF1C1C1C) else miuixColorScheme.surfaceContainerHigh,
                 surfaceContainerHighest = if (pureBlack) Color(0xFF242424) else miuixColorScheme.surfaceContainerHighest,
                 surfaceContainerLow = when {
                     pureBlack -> Color(0xFF121212)
                     darkTheme -> miuixColorScheme.surfaceContainer
+                    isPureWhiteTheme -> Color.White
                     else -> Color.White
                 },
                 surfaceContainerLowest = when {
                     pureBlack -> Color.Black
                     darkTheme -> miuixColorScheme.background
+                    isPureWhiteTheme -> Color.White
                     else -> Color.White
                 },
                 primaryFixed = miuixColorScheme.primaryContainer,
@@ -680,6 +755,7 @@ internal fun UnifiedEngineThemeHost(
                 cardContainer = when {
                     pureBlack -> Color(0xFF161616)
                     darkTheme -> miuixColorScheme.surfaceContainer
+                    isPureWhiteTheme -> Color.White
                     else -> Color.White
                 },
                 onCardContainer = miuixColorScheme.onSurface,
@@ -779,7 +855,9 @@ internal fun UnifiedEngineThemeHost(
                         LocalLifecycleOwner provides lifecycleOwner,
                         LocalLegadoTypography provides activeLegadoTypography,
                         LocalLegadoColorScheme provides activeLegadoScheme,
-                        LocalHasMiuixPopupHost provides (glassOverlay != null),
+                        // Theme host does NOT mount a MiuixScaffold / MiuixPopupHost; only AppScaffold does.
+                        // Keeping this false ensures reader sheets fall back to WindowBottomSheet and open reliably.
+                        LocalHasMiuixPopupHost provides false,
                         LocalMiuixBarBackdrop provides glassOverlay?.backdrop,
                         LocalAppGlassOverlay provides glassOverlay,
                         LocalMochiBackdropRegistry provides mochiRegistry,

@@ -35,8 +35,17 @@ import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.CouiTopAppBarButtonDefaults
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
+import io.legado.app.ui.theme.resolveGlobalGlassBorder
+import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import timber.log.Timber
 
 /**
@@ -49,39 +58,81 @@ import timber.log.Timber
  */
 @Composable
 internal fun Modifier.couiLiquidGlassCapsule(
-    @Suppress("UNUSED_PARAMETER") backdrop: Backdrop?,
-    @Suppress("UNUSED_PARAMETER") isBlurEnabled: Boolean,
+    backdrop: Backdrop?,
+    isBlurEnabled: Boolean,
     isDark: Boolean = LegadoTheme.isDark,
     shadowAlpha: Float = 1f,
 ): Modifier {
     val flatUi = LocalFlatUiEnabled.current
-    val surfaceFill = if (!isDark) {
-        if (flatUi) Color.White else Color.White.copy(alpha = 0.92f)
-    } else {
-        if (flatUi) Color(0xFF1C1C1E) else Color(0xFF1C1C1E).copy(alpha = 0.92f)
-    }
+    val globalGlassActive = isGlobalGlassBlurActive()
     if (flatUi) {
+        val surfaceFill = resolveGlobalGlassSurfaceColor(alpha = 1f)
         return this.background(surfaceFill, CircleShape)
     }
-    val borderBrush = if (!isDark) {
+    val useGlass = isBlurEnabled || globalGlassActive
+    val clampedShadow = shadowAlpha.coerceIn(0f, 1f)
+    val shadowColor = Color.Black.copy(
+        alpha = (if (!isDark) 0.09f else 0.26f) * clampedShadow
+    )
+    val specularBorder = if (!isDark) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color.White.copy(alpha = 0.36f),
+                Color.White.copy(alpha = if (useGlass) 0.90f else 0.96f),
+                Color.White.copy(alpha = if (useGlass) 0.30f else 0.36f),
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.18f),
-                Color.White.copy(alpha = 0.05f),
+                Color.White.copy(alpha = if (useGlass) 0.24f else 0.16f),
+                Color.White.copy(alpha = if (useGlass) 0.08f else 0.05f),
             )
         )
     }
-    val clampedShadow = shadowAlpha.coerceIn(0f, 1f)
-    val shadowColor = Color.Black.copy(
-        alpha = (if (!isDark) 0.08f else 0.26f) * clampedShadow
-    )
+    if (useGlass) {
+        val glassFill = resolveGlobalGlassSurfaceColor(alpha = if (!isDark) 0.56f else 0.58f)
+        if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return this
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { CircleShape },
+                    effects = {
+                        vibrancy()
+                        blur(24.dp.toPx())
+                        lens(10.dp.toPx(), 10.dp.toPx())
+                    },
+                    highlight = { Highlight.Default },
+                    shadow = {
+                        Shadow.Default.copy(
+                            color = shadowColor,
+                        )
+                    },
+                    onDrawSurface = { drawRect(glassFill) },
+                )
+                .border(width = 1.dp, brush = specularBorder, shape = CircleShape)
+        }
+        return this
+            .then(
+                if (clampedShadow > 0f) {
+                    Modifier.shadow(
+                        elevation = 9.dp * clampedShadow,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = shadowColor,
+                        spotColor = shadowColor,
+                    )
+                } else Modifier
+            )
+            .background(glassFill, CircleShape)
+            .border(width = 1.dp, brush = specularBorder, shape = CircleShape)
+    }
+    // 关掉玻璃模糊时：纯白主题用纯净 #FFFFFF，彩色主题自动同步主题色底色
+    val solidFill = resolveGlobalGlassSurfaceColor(alpha = 1f)
+    val solidBorder = if (!isDark) {
+        Color.Black.copy(alpha = 0.06f)
+    } else {
+        Color.White.copy(alpha = 0.10f)
+    }
     return this
         .then(
             if (clampedShadow > 0f) {
@@ -94,8 +145,8 @@ internal fun Modifier.couiLiquidGlassCapsule(
                 )
             } else Modifier
         )
-        .background(surfaceFill, CircleShape)
-        .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
+        .background(solidFill, CircleShape)
+        .border(width = 0.75.dp, color = solidBorder, shape = CircleShape)
 }
 
 internal val LocalCouiFloatingNavigation = staticCompositionLocalOf<CouiFloatingNavigation?> { null }

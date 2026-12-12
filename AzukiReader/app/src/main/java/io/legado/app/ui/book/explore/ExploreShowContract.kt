@@ -8,7 +8,9 @@ import io.legado.app.domain.model.BookshelfConflict
 import io.legado.app.domain.model.ConflictBookSummary
 import io.legado.app.domain.usecase.ChangeSourceMigrationOptions
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 
 @Stable
 data class ExploreShowUiState(
@@ -28,6 +30,7 @@ data class ExploreShowUiState(
     val isResolvingBookshelfConflict: Boolean = false,
     val currentPage: Int = 1,
     val canJumpPage: Boolean = false,
+    val loadingPreviewUrls: ImmutableSet<String> = persistentSetOf(),
 )
 
 @Stable
@@ -59,6 +62,7 @@ sealed interface ExploreShowIntent {
     data class ShowSheet(val sheet: ExploreShowSheet) : ExploreShowIntent
     data object DismissSheet : ExploreShowIntent
     data class OpenBook(val book: SearchBook, val sharedCoverKey: String?) : ExploreShowIntent
+    data class FetchBookPreview(val book: SearchBook) : ExploreShowIntent
     data class AddToShelf(val book: SearchBook) : ExploreShowIntent
     data object DismissBookshelfConflict : ExploreShowIntent
     data class OpenBookshelfConflictBook(val summary: ConflictBookSummary) : ExploreShowIntent

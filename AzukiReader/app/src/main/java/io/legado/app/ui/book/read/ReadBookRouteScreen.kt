@@ -111,6 +111,8 @@ import io.legado.app.ui.replace.ReplaceEditRoute
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.widget.components.modalBottomSheet.LocalReaderSheetBackdropColor
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.takePersistablePermissionSafely
 import io.legado.app.utils.toastOnUi
@@ -293,12 +295,10 @@ fun ReadBookRouteScreen(
     } else null
     val selectionMenuState = controller.textMenuState.collectAsStateWithLifecycle()
     val menuHazeState = remember { HazeState() }
-    val useMenuHazeSource = state.menuConfig.readMenuTopBarBlurMode == ReadMenuBlurMode.Haze ||
-            state.menuConfig.readMenuBottomBarBlurMode == ReadMenuBlurMode.Haze ||
-            (
-                    !state.menuConfig.readMenuFloatingBottomBar &&
-                            state.menuConfig.readMenuBottomBarBlurMode == ReadMenuBlurMode.LiquidGlass
-                    )
+    val readerFlatUi = LocalFlatUiEnabled.current
+    // 阅读页菜单改用纯 Compose 多层垂直渐变半透明背景（避免 AnimatedVisibility 内 hazeEffect 退场崩溃），
+    // 不再对全屏翻页画布挂多余的 hazeSource。
+    val useMenuHazeSource = false
     val canHandleBack = isTopRoute
 
     var isDismissed by remember { mutableStateOf(false) }
@@ -915,7 +915,10 @@ fun ReadBookRouteScreen(
             preferences = readPreferences,
             isDarkTheme = isDarkTheme,
         ) {
-            CompositionLocalProvider(LocalAiIllustrationActions provides illustrationActions) {
+            CompositionLocalProvider(
+                LocalAiIllustrationActions provides illustrationActions,
+                LocalReaderSheetBackdropColor provides readerSurfaceColor.takeIf { !readerFlatUi },
+            ) {
             Box(Modifier.fillMaxSize()) {
                 AiIllustrationCornerBadge(
                     state = illustrationState,

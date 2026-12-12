@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.ui.config.themeConfig.LabelColorManageSheet
@@ -100,17 +101,35 @@ fun BookshelfConfigSheet(
                 }
             )
 
+            val useMarqueeShelf by io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore.useMarqueeShelf.collectAsStateWithLifecycle()
+
             CompactSwitchSettingItem(
                 title = stringResource(R.string.wenku8_show_archive_shelf),
                 checked = settings.wenku8ShowArchiveShelf,
                 color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value -> onUpdate { it.copy(wenku8ShowArchiveShelf = value) } }
+                onCheckedChange = { value ->
+                    onUpdate { it.copy(wenku8ShowArchiveShelf = value) }
+                }
             )
 
+            // 与「显示立体书架分栏」自然配合：开启时在上方区域替代 3D 书架展示双排反向位移书封，关闭时恢复 3D 书架。
+            AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
+                CompactSwitchSettingItem(
+                    title = "双排位移书封",
+                    description = "开启后以双排反向无缝位移书封替代 3D 书架，关闭恢复 3D 书架",
+                    checked = useMarqueeShelf,
+                    color = LegadoTheme.colorScheme.surface,
+                    onCheckedChange = { value ->
+                        io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore.setUseMarqueeShelf(value)
+                    }
+                )
+            }
+
+            // 数量与无限循环对 3D 书架与双排位移书封同时生效；下方书籍列表始终显示全部书籍。
             AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
                 CompactSliderSettingItem(
-                    title = stringResource(R.string.wenku8_archive_shelf_book_count),
-                    description = stringResource(R.string.wenku8_archive_shelf_book_count_summary),
+                    title = "分栏显示书籍数量",
+                    description = "对 3D 书架与双排位移书封同时生效（按当前排序取前 N 本）",
                     value = settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100).toFloat(),
                     valueRange = 1f..100f,
                     steps = 98,
@@ -118,11 +137,10 @@ fun BookshelfConfigSheet(
                 )
             }
 
-            // 与上面的书架上限同组：默认关闭，书架有几本就摆几本，翻到头即止。
             AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
                 CompactSwitchSettingItem(
-                    title = stringResource(R.string.bookshelf_infinite_loop),
-                    description = stringResource(R.string.bookshelf_infinite_loop_summary),
+                    title = "书架轮播/位移无限循环",
+                    description = "对 3D 书架与双排位移书封同时生效；开启后藏书较少也自动循环铺满",
                     checked = settings.bookshelfInfiniteLoop,
                     color = LegadoTheme.colorScheme.surface,
                     onCheckedChange = { value ->

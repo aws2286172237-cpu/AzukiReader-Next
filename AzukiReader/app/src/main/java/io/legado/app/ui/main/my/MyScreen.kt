@@ -54,12 +54,14 @@ import io.legado.app.R
 import io.legado.app.ui.file.FileManageActivity
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.topbar.UnifiedTabTopBar
+import io.legado.app.ui.widget.components.topbar.rememberScrollStateProgress
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
 
@@ -115,14 +117,17 @@ fun MyScreen(
     onNavigateToChat: () -> Unit,
     onNavigate: (PrefClickEvent) -> Unit,
 ) {
+    val flatUi = LocalFlatUiEnabled.current
     val scrollState = rememberScrollState()
+    val myScrollProgress = rememberScrollStateProgress(scrollState)
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
+        alwaysDrawBehindBars = !flatUi,
         topBar = {
             UnifiedTabTopBar(
                 title = stringResource(R.string.my),
                 showSearchBar = false,
-                isScrolled = scrollState.canScrollBackward,
+                scrollProgress = myScrollProgress,
             )
         }
     ) { padding ->

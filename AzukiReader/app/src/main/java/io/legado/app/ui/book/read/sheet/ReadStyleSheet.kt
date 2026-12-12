@@ -1,14 +1,21 @@
 package io.legado.app.ui.book.read.sheet
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,9 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.data.repository.ReadPreferences
@@ -30,10 +41,11 @@ import io.legado.app.ui.book.read.ConfigUpdate
 import io.legado.app.ui.book.read.ReadBookButtonConfigItem
 import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookStyleConfig
+import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.pager.pagerHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerAnimatedHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughConnection
-import io.legado.app.ui.widget.components.tabRow.CardTabRow
+import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.launch
 
 @Composable
@@ -128,24 +140,67 @@ fun ReadStyleContent(
             stringResource(R.string.information),
             stringResource(R.string.more_setting),
         )
-        CardTabRow(
-            tabTitles = tabTitles,
-            selectedTabIndex = currentPage,
-            onTabSelected = { index ->
-                when (index) {
-                    0, 1 -> {
-                        scope.launch {
-                            pagerState.animateScrollToPage(
-                                page = index,
-                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                            )
-                        }
-                    }
-                    2 -> onOpenInformationConfig()
-                    3 -> onOpenMoreConfig()
+        // 与上方眼睛/太阳 SmallTonalButton 同色系：柔和浅色调胶囊，去掉突兀硬黑与细框
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabTitles.forEachIndexed { index, title ->
+                val selected = index == currentPage
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) {
+                        LegadoTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                    } else {
+                        LegadoTheme.colorScheme.surfaceContainerHigh
+                    },
+                    label = "ReadStyleTabBg",
+                )
+                val pillContent by animateColorAsState(
+                    targetValue = if (selected) {
+                        LegadoTheme.colorScheme.onSurface
+                    } else {
+                        LegadoTheme.colorScheme.onSurfaceVariant
+                    },
+                    label = "ReadStyleTabContent",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .background(pillBg, CircleShape)
+                        .clickable(role = Role.Tab) {
+                            when (index) {
+                                0, 1 -> {
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(
+                                            page = index,
+                                            animationSpec = tween(
+                                                durationMillis = 300,
+                                                easing = FastOutSlowInEasing,
+                                            )
+                                        )
+                                    }
+                                }
+                                2 -> onOpenInformationConfig()
+                                3 -> onOpenMoreConfig()
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppText(
+                        text = title,
+                        style = LegadoTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = pillContent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-        )
+            }
+        }
     }
 }

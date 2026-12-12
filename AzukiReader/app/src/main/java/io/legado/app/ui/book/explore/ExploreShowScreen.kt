@@ -99,6 +99,7 @@ fun ExploreShowRouteScreen(
     embeddedPadding: PaddingValues = PaddingValues(0.dp),
     embeddedScrollBehavior: GlassTopAppBarScrollBehavior? = null,
     sourceName: String? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // 本页还在退场动画里时 ViewModel 可能才把「打开书籍简介」的 effect 推上来，
@@ -136,6 +137,7 @@ fun ExploreShowRouteScreen(
         embeddedPadding = embeddedPadding,
         embeddedScrollBehavior = embeddedScrollBehavior,
         sourceName = sourceName,
+        onScrollProgressChanged = onScrollProgressChanged,
     )
 }
 
@@ -157,6 +159,7 @@ fun ExploreShowScreen(
     embeddedPadding: PaddingValues = PaddingValues(0.dp),
     embeddedScrollBehavior: GlassTopAppBarScrollBehavior? = null,
     sourceName: String? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
 ) {
 
     var previewBook by remember { mutableStateOf<SearchBook?>(null) }
@@ -236,8 +239,12 @@ fun ExploreShowScreen(
 
     val resultContent: @Composable (PaddingValues) -> Unit = { paddingValues ->
         val topPad = paddingValues.calculateTopPadding()
-        val bottomPad = paddingValues.calculateBottomPadding() +
-            if (embeddedInMain) 108.dp.coerceAtLeast(LocalBottomOverlayPadding.current) else 20.dp
+        val overlayBottom = LocalBottomOverlayPadding.current
+        val bottomPad = paddingValues.calculateBottomPadding() + when {
+            embeddedInMain && overlayBottom > 0.dp -> overlayBottom
+            embeddedInMain -> 10.dp
+            else -> 20.dp
+        }
         val activeCategoryTitle = state.selectedKindTitle ?: title
         val openBook: (SearchBook, String?) -> Unit = { book, coverKey ->
             onIntent(ExploreShowIntent.OpenBook(book, coverKey))
@@ -278,6 +285,7 @@ fun ExploreShowScreen(
                         loadMoreFooter = footerSlot,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onScrollProgressChanged = onScrollProgressChanged,
                     )
 
                     ExploreLayoutStyle.FOCUS_CAROUSEL -> ExploreFocusCarouselView(
@@ -295,6 +303,11 @@ fun ExploreShowScreen(
                         loadMoreFooter = footerSlot,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onScrollProgressChanged = onScrollProgressChanged,
+                        loadingPreviewUrls = state.loadingPreviewUrls,
+                        onRequestBookPreview = { book ->
+                            onIntent(ExploreShowIntent.FetchBookPreview(book))
+                        },
                     )
 
                     ExploreLayoutStyle.WATERFALL -> ExploreWaterfallView(
@@ -310,6 +323,7 @@ fun ExploreShowScreen(
                         loadMoreFooter = footerSlot,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onScrollProgressChanged = onScrollProgressChanged,
                     )
 
                     ExploreLayoutStyle.CAPSULE_LIST -> ExploreCapsuleListView(
@@ -325,6 +339,7 @@ fun ExploreShowScreen(
                         loadMoreFooter = footerSlot,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onScrollProgressChanged = onScrollProgressChanged,
                     )
 
                     ExploreLayoutStyle.POSTER_GRID -> ExplorePosterGridView(
@@ -340,6 +355,7 @@ fun ExploreShowScreen(
                         loadMoreFooter = footerSlot,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onScrollProgressChanged = onScrollProgressChanged,
                     )
                 }
             }

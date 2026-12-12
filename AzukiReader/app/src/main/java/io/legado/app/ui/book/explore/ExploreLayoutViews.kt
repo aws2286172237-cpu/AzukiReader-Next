@@ -4,6 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +15,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,19 +83,23 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.widget.components.image.cover.BookCoverImage
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.HtmlFormatter
@@ -214,6 +222,8 @@ private fun ExploreCoverBox(
     cornerRadius: Dp,
     modifier: Modifier = Modifier,
     shadowElevation: Dp = 0.dp,
+    rankBadgeText: String? = null,
+    rankBadgeHighlight: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -253,6 +263,33 @@ private fun ExploreCoverBox(
             animatedVisibilityScope = animatedVisibilityScope,
             showLoadingPlaceholder = sharedCoverKey == null,
         )
+        if (!rankBadgeText.isNullOrBlank()) {
+            val badgeBg = if (rankBadgeHighlight) {
+                Color(0xFFE05263)
+            } else {
+                Color.Black.copy(alpha = 0.56f)
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(badgeBg)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppText(
+                    text = rankBadgeText,
+                    style = LegadoTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                )
+            }
+        }
         val badgeIcon = when (shelfState) {
             BookShelfState.IN_SHELF -> Icons.Rounded.Check
             BookShelfState.SAME_NAME_AUTHOR -> Icons.Rounded.Shuffle
@@ -287,7 +324,7 @@ private fun ExploreCoverBox(
 private sealed interface BentoBlock {
     val key: String
 
-    /** 左 2×2 大竖版主封面 + 右列上下 2 个 1×1 小竖版封面（大、小块均为竖版书封比例） */
+    /** 样式 1：左 2/3 大竖版主封面 + 右列上下 2 个 1/3 小竖版封面 */
     data class LeftHero(
         val blockIndex: Int,
         val hero: Pair<Int, ExploreBookItemUi>,
@@ -297,7 +334,25 @@ private sealed interface BentoBlock {
         override val key: String = "bento_lh_${blockIndex}_${hero.first}_${hero.second.book.bookUrl}"
     }
 
-    /** 左列上下 2 个 1×1 小竖版封面 + 右 2×2 大竖版主封面 */
+    /** 样式 2：两本 1:1 大号竖版封面并排（宽松呼吸间隙） */
+    data class TwoUpRow(
+        val blockIndex: Int,
+        val items: List<Pair<Int, ExploreBookItemUi>>,
+    ) : BentoBlock {
+        override val key: String =
+            "bento_2u_${blockIndex}_${items.firstOrNull()?.first ?: 0}_${items.firstOrNull()?.second?.book?.bookUrl.orEmpty()}"
+    }
+
+    /** 样式 3：四本紧凑小号画廊竖版封面并排（极细 2dp 缝隙） */
+    data class FourMiniRow(
+        val blockIndex: Int,
+        val items: List<Pair<Int, ExploreBookItemUi>>,
+    ) : BentoBlock {
+        override val key: String =
+            "bento_4m_${blockIndex}_${items.firstOrNull()?.first ?: 0}_${items.firstOrNull()?.second?.book?.bookUrl.orEmpty()}"
+    }
+
+    /** 样式 4：左列上下 2 个 1/3 小竖版封面 + 右 2/3 大竖版主封面 */
     data class RightHero(
         val blockIndex: Int,
         val topLeft: Pair<Int, ExploreBookItemUi>,
@@ -307,13 +362,25 @@ private sealed interface BentoBlock {
         override val key: String = "bento_rh_${blockIndex}_${topLeft.first}_${topLeft.second.book.bookUrl}"
     }
 
-    /** 三本等宽中号竖版书封并排（保持全竖版节奏变化） */
+    /** 样式 5：三本等宽中号竖版书封并排 */
     data class ThreeUpRow(
         val blockIndex: Int,
         val items: List<Pair<Int, ExploreBookItemUi>>,
     ) : BentoBlock {
         override val key: String =
             "bento_3u_${blockIndex}_${items.firstOrNull()?.first ?: 0}_${items.firstOrNull()?.second?.book?.bookUrl.orEmpty()}"
+    }
+
+    /** 样式 6：非对称 58% : 42% 杂志拼版（左中大单封 + 右中号双排小封） */
+    data class AsymmetricMosaic(
+        val blockIndex: Int,
+        val leftFeature: Pair<Int, ExploreBookItemUi>,
+        val rightTop: Pair<Int, ExploreBookItemUi>,
+        val rightBottomLeft: Pair<Int, ExploreBookItemUi>?,
+        val rightBottomRight: Pair<Int, ExploreBookItemUi>?,
+    ) : BentoBlock {
+        override val key: String =
+            "bento_am_${blockIndex}_${leftFeature.first}_${leftFeature.second.book.bookUrl}"
     }
 
     /** 末尾补齐行（1~2 本竖版书封） */
@@ -335,7 +402,7 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
     while (i < books.size) {
         val remain = books.size - i
         when {
-            pattern % 3 == 0 && remain >= 3 -> {
+            pattern % 6 == 0 && remain >= 3 -> {
                 result += BentoBlock.LeftHero(
                     blockIndex = blockIndex++,
                     hero = i to books[i],
@@ -345,7 +412,38 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
                 i += 3
                 pattern++
             }
-            pattern % 3 == 1 && remain >= 3 -> {
+            pattern % 6 == 1 && remain >= 2 -> {
+                result += BentoBlock.TwoUpRow(
+                    blockIndex = blockIndex++,
+                    items = listOf(i to books[i], (i + 1) to books[i + 1]),
+                )
+                i += 2
+                pattern++
+            }
+            pattern % 6 == 2 && remain >= 4 -> {
+                result += BentoBlock.FourMiniRow(
+                    blockIndex = blockIndex++,
+                    items = listOf(
+                        i to books[i],
+                        (i + 1) to books[i + 1],
+                        (i + 2) to books[i + 2],
+                        (i + 3) to books[i + 3],
+                    ),
+                )
+                i += 4
+                pattern++
+            }
+            pattern % 6 == 3 && remain >= 3 -> {
+                result += BentoBlock.RightHero(
+                    blockIndex = blockIndex++,
+                    topLeft = i to books[i],
+                    bottomLeft = (i + 1) to books[i + 1],
+                    hero = (i + 2) to books[i + 2],
+                )
+                i += 3
+                pattern++
+            }
+            pattern % 6 == 4 && remain >= 3 -> {
                 result += BentoBlock.ThreeUpRow(
                     blockIndex = blockIndex++,
                     items = listOf(i to books[i], (i + 1) to books[i + 1], (i + 2) to books[i + 2]),
@@ -353,12 +451,21 @@ private fun buildBentoBlocks(books: List<ExploreBookItemUi>): List<BentoBlock> {
                 i += 3
                 pattern++
             }
-            pattern % 3 == 2 && remain >= 3 -> {
-                result += BentoBlock.RightHero(
+            pattern % 6 == 5 && remain >= 4 -> {
+                result += BentoBlock.AsymmetricMosaic(
                     blockIndex = blockIndex++,
-                    topLeft = i to books[i],
-                    bottomLeft = (i + 1) to books[i + 1],
-                    hero = (i + 2) to books[i + 2],
+                    leftFeature = i to books[i],
+                    rightTop = (i + 1) to books[i + 1],
+                    rightBottomLeft = (i + 2) to books[i + 2],
+                    rightBottomRight = (i + 3) to books[i + 3],
+                )
+                i += 4
+                pattern++
+            }
+            remain >= 3 -> {
+                result += BentoBlock.ThreeUpRow(
+                    blockIndex = blockIndex++,
+                    items = listOf(i to books[i], (i + 1) to books[i + 1], (i + 2) to books[i + 2]),
                 )
                 i += 3
                 pattern++
@@ -390,9 +497,20 @@ fun ExploreBentoWallView(
     loadMoreFooter: @Composable () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
+    loadingPreviewUrls: Set<String> = emptySet(),
+    onRequestBookPreview: (SearchBook) -> Unit = {},
 ) {
     val blocks = remember(books) { buildBentoBlocks(books) }
     val listState = rememberLazyListState()
+    val scrollRangePx = with(LocalDensity.current) { 56.dp.toPx() }.coerceAtLeast(1f)
+    val scrollProgress by remember(scrollRangePx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
@@ -404,28 +522,32 @@ fun ExploreBentoWallView(
         if (shouldLoadMore && canLoadMore) onLoadMore()
     }
 
-    val gap = 2.5.dp
-    val sideMargin = 2.5.dp
-    val tileRadius = 4.dp
+    val gap = 3.dp
+    val sideMargin = 3.dp
+    val tileRadius = 6.dp
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val safeWidth = (maxWidth - sideMargin * 2).coerceAtLeast(180.dp)
-        // 1 份小列宽 w1，严格按 0.69 竖版书封比例推导高 h1；
-        // 2 份大块宽 2*w1 + gap、高 2*h1 + gap，同样精确保持 0.69 竖版书封比例（绝无正方形/横扁图）！
+        // 多尺度竖版比例体系：大/中/小/迷你 4 档书封与 2dp~6dp 多档呼吸间隙，全竖版绝不裁正方形
         val smallColWidth = (safeWidth - gap * 2) / 3f
         val smallPortraitHeight = (smallColWidth / 0.69f).coerceIn(136.dp, 260.dp)
         val doublePortraitHeight = smallPortraitHeight * 2 + gap
+        val twoUpWidth = (safeWidth - 6.dp) / 2f
+        val twoUpHeight = (twoUpWidth / 0.70f).coerceIn(196.dp, 310.dp)
+        val fourMiniWidth = (safeWidth - 2.dp * 3) / 4f
+        val fourMiniHeight = (fourMiniWidth / 0.68f).coerceIn(104.dp, 190.dp)
+        val asymmetricHeight = (twoUpHeight * 1.18f).coerceIn(228.dp, 348.dp)
 
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = topPadding + 2.dp,
+                top = topPadding + 4.dp,
                 bottom = bottomPadding,
                 start = sideMargin,
                 end = sideMargin,
             ),
-            verticalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             itemsIndexed(
                 items = blocks,
@@ -441,7 +563,7 @@ fun ExploreBentoWallView(
                         ) {
                             BentoTile(
                                 entry = block.hero,
-                                radius = tileRadius,
+                                radius = 8.dp,
                                 isInteractive = isInteractive,
                                 onBookClick = onBookClick,
                                 onBookLongClick = onBookLongClick,
@@ -489,12 +611,62 @@ fun ExploreBentoWallView(
                         }
                     }
 
+                    is BentoBlock.TwoUpRow -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(twoUpHeight)
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            block.items.forEach { entry ->
+                                BentoTile(
+                                    entry = entry,
+                                    radius = 9.dp,
+                                    isInteractive = isInteractive,
+                                    onBookClick = onBookClick,
+                                    onBookLongClick = onBookLongClick,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                        }
+                    }
+
+                    is BentoBlock.FourMiniRow -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(fourMiniHeight),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            block.items.forEach { entry ->
+                                BentoTile(
+                                    entry = entry,
+                                    radius = 4.dp,
+                                    isInteractive = isInteractive,
+                                    onBookClick = onBookClick,
+                                    onBookLongClick = onBookLongClick,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                        }
+                    }
+
                     is BentoBlock.ThreeUpRow -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(smallPortraitHeight),
-                            horizontalArrangement = Arrangement.spacedBy(gap),
+                                .height(smallPortraitHeight)
+                                .padding(vertical = 1.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             block.items.forEach { entry ->
                                 BentoTile(
@@ -556,7 +728,7 @@ fun ExploreBentoWallView(
                             block.hero?.let { entry ->
                                 BentoTile(
                                     entry = entry,
-                                    radius = tileRadius,
+                                    radius = 8.dp,
                                     isInteractive = isInteractive,
                                     onBookClick = onBookClick,
                                     onBookLongClick = onBookLongClick,
@@ -566,6 +738,83 @@ fun ExploreBentoWallView(
                                         .weight(2f)
                                         .fillMaxHeight(),
                                 )
+                            }
+                        }
+                    }
+
+                    is BentoBlock.AsymmetricMosaic -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(asymmetricHeight)
+                                .padding(vertical = 1.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            BentoTile(
+                                entry = block.leftFeature,
+                                radius = 8.dp,
+                                isInteractive = isInteractive,
+                                onBookClick = onBookClick,
+                                onBookLongClick = onBookLongClick,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                modifier = Modifier
+                                    .weight(1.38f)
+                                    .fillMaxHeight(),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                BentoTile(
+                                    entry = block.rightTop,
+                                    radius = tileRadius,
+                                    isInteractive = isInteractive,
+                                    onBookClick = onBookClick,
+                                    onBookLongClick = onBookLongClick,
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1.15f),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(0.85f),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    block.rightBottomLeft?.let { entry ->
+                                        BentoTile(
+                                            entry = entry,
+                                            radius = 4.dp,
+                                            isInteractive = isInteractive,
+                                            onBookClick = onBookClick,
+                                            onBookLongClick = onBookLongClick,
+                                            sharedTransitionScope = sharedTransitionScope,
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                        )
+                                    }
+                                    block.rightBottomRight?.let { entry ->
+                                        BentoTile(
+                                            entry = entry,
+                                            radius = 4.dp,
+                                            isInteractive = isInteractive,
+                                            onBookClick = onBookClick,
+                                            onBookLongClick = onBookLongClick,
+                                            sharedTransitionScope = sharedTransitionScope,
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -639,7 +888,7 @@ private fun BentoTile(
 // 视图 2：焦点放大 5 本叠层轮播（空安全与边界完全加固）
 // ============================================================================
 
-@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ExploreFocusCarouselView(
     books: List<ExploreBookItemUi>,
@@ -656,11 +905,22 @@ fun ExploreFocusCarouselView(
     loadMoreFooter: @Composable () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
+    loadingPreviewUrls: Set<String> = emptySet(),
+    onRequestBookPreview: (SearchBook) -> Unit = {},
 ) {
     val flatUi = LocalFlatUiEnabled.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val listState = rememberLazyListState()
+    val scrollRangePx = with(density) { 56.dp.toPx() }.coerceAtLeast(1f)
+    val scrollProgress by remember(scrollRangePx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
 
     if (books.isEmpty()) {
         LazyColumn(
@@ -676,7 +936,7 @@ fun ExploreFocusCarouselView(
     }
 
     val safeCount = books.size
-    // 默认选中第 3 本（index = 2），打开即为「中间放大 + 左右各对称露 2 本」的完整 5 本对称扇形
+    // 默认选中第 3 本（index = 2），打开即为「中间超大主封 + 左右各对称露 2 本」的完整 5 本对称扇形
     val defaultCenterPage = if (safeCount >= 3) 2 else 0
     val pagerState = rememberPagerState(initialPage = defaultCenterPage, pageCount = { safeCount })
     val maxValidIndex = (safeCount - 1).coerceAtLeast(0)
@@ -696,80 +956,218 @@ fun ExploreFocusCarouselView(
         }
     }
 
-    val headerLabel = remember(categoryTitle, sourceName) {
-        val cat = categoryTitle.trim()
-        val src = sourceName?.trim().orEmpty()
-        when {
-            cat.isNotEmpty() && src.isNotEmpty() -> "$cat · $src"
-            cat.isNotEmpty() -> cat
-            src.isNotEmpty() -> src
-            else -> "精选书单"
+    val rankAccentColor = Color(0xFFE05263)
+    val isPureWhiteLight = !LegadoTheme.isDark &&
+        LocalAppUiConfiguration.current.theme.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
+    // 两段式流畅上滑状态机：
+    // - detailProgress = 0f（图 2 大画报态）：超大居中封面，上下空隙减半严格对称，底部居中书名；
+    // - 第 1 次上滑 -> detailProgress = 1f（图 3 详情预览态）：发现顶栏上移、出现「分类·书源 / TOP N」、
+    //   5 本完整对称小扇形 + 完整不截断书名 + 作者标签 + 简介卡片；
+    // - 在图 3 态再上滑 -> 丝滑上飞进入书籍详情页（向下滑则返回图 2 大画报态）。
+    val detailExpandAnim = remember { Animatable(0f) }
+    val swipeUpOffsetPx = remember { Animatable(0f) }
+    val swipeExpandRangePx = with(density) { 120.dp.toPx() }.coerceAtLeast(1f)
+    val swipeTriggerThresholdPx = with(density) { 64.dp.toPx() }
+    val swipeLaunchTargetPx = with(density) { -210.dp.toPx() }
+    val expandP = detailExpandAnim.value.coerceIn(0f, 1f)
+
+    // 上滑展开到图 7 详情预览态时，自动通知顶栏上移，并为无简介书源（如轻说百科等）按需补拉详情简介
+    LaunchedEffect(expandP) {
+        onScrollProgressChanged(expandP)
+    }
+
+    val isExpandedForDetail = expandP >= 0.35f
+    LaunchedEffect(isExpandedForDetail, focusedItem.book.bookUrl, focusedItem.book.intro) {
+        if (isExpandedForDetail && focusedItem.book.intro.isNullOrBlank()) {
+            onRequestBookPreview(focusedItem.book)
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = topPadding + 4.dp,
-            bottom = bottomPadding,
-        ),
-    ) {
-        // 1. 顶部榜单头
-        item(key = "carousel_ranking_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                AppText(
-                    text = headerLabel,
-                    style = LegadoTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = LegadoTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(LegadoTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    AppText(
-                        text = "${focusedIndex + 1} / $safeCount",
-                        style = LegadoTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = LegadoTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(18.dp))
+    LaunchedEffect(focusedIndex) {
+        if (swipeUpOffsetPx.value != 0f) {
+            swipeUpOffsetPx.snapTo(0f)
         }
+    }
 
-        // 2. 中间 5 本同屏放大居中叠层轮播
-        item(key = "carousel_stage") {
-            BoxWithConstraints(
+    // 整页响应纵向手势，在任意位置上滑都能丝滑完成「图 2 -> 图 3 -> 进详情页」两段式过渡
+    val stageDragModifier = Modifier.pointerInput(focusedIndex, focusedItem.book.bookUrl, isInteractive) {
+        if (!isInteractive) return@pointerInput
+        detectVerticalDragGestures(
+            onVerticalDrag = { change, dragAmount ->
+                change.consume()
+                scope.launch {
+                    val curExpand = detailExpandAnim.value
+                    if (curExpand < 0.99f && (dragAmount < 0f || curExpand > 0f)) {
+                        // 阶段 1：图 2 大画报 <-> 图 3 完整扇形 + 简介
+                        val next = (curExpand - dragAmount / swipeExpandRangePx).coerceIn(0f, 1f)
+                        detailExpandAnim.snapTo(next)
+                    } else if (curExpand >= 0.99f) {
+                        if (dragAmount < 0f || swipeUpOffsetPx.value < 0f) {
+                            // 阶段 2（在图 3 态继续上滑）：拉升封面准备进入书籍详情页
+                            val nextLaunch = (swipeUpOffsetPx.value + dragAmount)
+                                .coerceIn(swipeLaunchTargetPx, 0f)
+                            swipeUpOffsetPx.snapTo(nextLaunch)
+                        } else if (dragAmount > 0f) {
+                            // 下拉从图 3 收回图 2 大画报态
+                            val next = (curExpand - dragAmount / swipeExpandRangePx).coerceIn(0f, 1f)
+                            detailExpandAnim.snapTo(next)
+                        }
+                    }
+                }
+            },
+            onDragEnd = {
+                scope.launch {
+                    val curLaunch = swipeUpOffsetPx.value
+                    if (-curLaunch >= swipeTriggerThresholdPx) {
+                        val sharedKey = bookCoverSharedElementKey(
+                            focusedItem.book.bookUrl,
+                            "explore:carousel:$focusedIndex",
+                        )
+                        swipeUpOffsetPx.animateTo(
+                            targetValue = swipeLaunchTargetPx,
+                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                        )
+                        onBookClick(focusedItem.book, sharedKey)
+                        swipeUpOffsetPx.snapTo(0f)
+                    } else {
+                        if (curLaunch != 0f) {
+                            swipeUpOffsetPx.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
+                            )
+                        }
+                        val targetExpand = if (detailExpandAnim.value >= 0.36f) 1f else 0f
+                        detailExpandAnim.animateTo(
+                            targetValue = targetExpand,
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
+                        )
+                    }
+                }
+            },
+            onDragCancel = {
+                scope.launch {
+                    swipeUpOffsetPx.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
+                    val targetExpand = if (detailExpandAnim.value >= 0.5f) 1f else 0f
+                    detailExpandAnim.animateTo(targetExpand, spring(dampingRatio = 0.84f, stiffness = 360f))
+                }
+            },
+        )
+    }
+
+    // 随 expandP 上移顶部留白（抵消发现顶栏折叠掉的呼吸间距），并消除扁平模式底栏多余空白
+    val effectiveTopPadding = (topPadding - 30.dp * expandP).coerceAtLeast(0.dp)
+    val effectiveBottomPadding = (bottomPadding - 8.dp).coerceAtLeast(8.dp)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(stageDragModifier)
+            .padding(top = effectiveTopPadding, bottom = effectiveBottomPadding),
+    ) {
+        val safeMaxWidth = maxWidth.coerceAtLeast(260.dp)
+        val safeMaxHeight = maxHeight.coerceAtLeast(360.dp)
+
+        // 图 6 大画报态（expandP = 0f）：进一步放大主封面（更宽更饱满）并收紧上下空隙，保持对称居中
+        val heroTitleReserve = 52.dp
+        val heroMaxH = (safeMaxHeight - heroTitleReserve - 6.dp).coerceAtLeast(330.dp)
+        val heroDesiredW = (safeMaxWidth * 0.84f).coerceIn(284.dp, 396.dp)
+        val heroH = (heroDesiredW * 1.35f).coerceAtMost(heroMaxH).coerceAtLeast(300.dp)
+        val heroW = (heroH / 1.35f).coerceAtMost(heroDesiredW)
+
+        // 图 7 详情预览态（expandP = 1f）：5 本完整对称阶梯扇形（居中 0.44f 屏宽）+ 上方榜单头 + 下方完整书名与简介
+        val compactW = (safeMaxWidth * 0.44f).coerceIn(154.dp, 212.dp)
+        val compactH = (compactW * 1.40f).coerceAtMost((safeMaxHeight * 0.40f).coerceAtLeast(190.dp))
+        val compactFinalW = (compactH / 1.40f).coerceAtMost(compactW)
+
+        val centerWidth = lerp(heroW, compactFinalW, expandP)
+        val centerHeight = lerp(heroH, compactH, expandP)
+        val centerWidthPx = with(density) { centerWidth.toPx() }.coerceAtLeast(1f)
+        val sidePad = ((safeMaxWidth - centerWidth) / 2f).coerceAtLeast(0.dp)
+        val overlapSpacing = -(centerWidth * (0.44f + 0.12f * expandP))
+        val launchFraction = (-swipeUpOffsetPx.value / swipeTriggerThresholdPx).coerceIn(0f, 1.4f)
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = if (expandP < 0.5f) Arrangement.Center else Arrangement.Top,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 1. 图 3 态顶部榜单头（随 expandP 顺滑展开，距离分类条与顶栏紧凑一致）
+            val headerHeight = 40.dp * expandP
+            if (headerHeight > 1.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(headerHeight)
+                        .padding(horizontal = 20.dp)
+                        .graphicsLayer {
+                            alpha = ((expandP - 0.25f) / 0.75f).coerceIn(0f, 1f) *
+                                (1f - launchFraction.coerceAtMost(1f) * 0.5f)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        AppText(
+                            text = categoryTitle.ifBlank { "精选榜单" },
+                            style = LegadoTheme.typography.headlineSmall.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
+                            color = LegadoTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!sourceName.isNullOrBlank()) {
+                            AppText(
+                                text = " · $sourceName",
+                                style = LegadoTheme.typography.titleSmall.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(LegadoTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) {
+                        AppText(
+                            text = "TOP $safeCount",
+                            style = LegadoTheme.typography.labelMedium.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = LegadoTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp * expandP))
+            }
+
+            // 2. 5 本叠层舞台（图 6 大画报 <-> 图 7 完整 5 本对称扇形平滑变形）
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(272.dp),
+                    .height(centerHeight + 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val safeMaxWidth = maxWidth.coerceAtLeast(220.dp)
-                val maxCardWidth = (safeMaxWidth - 32.dp).coerceIn(120.dp, 184.dp)
-                val centerWidth = (safeMaxWidth * 0.44f).coerceIn(120.dp, maxCardWidth)
-                val centerHeight = (centerWidth * 1.44f).coerceAtMost(260.dp)
-                val sidePad = ((safeMaxWidth - centerWidth) / 2f).coerceAtLeast(8.dp)
-                val centerWidthPx = with(density) { centerWidth.toPx() }.coerceAtLeast(1f)
-
                 HorizontalPager(
                     state = pagerState,
                     pageSize = PageSize.Fixed(centerWidth),
                     contentPadding = PaddingValues(horizontal = sidePad),
+                    pageSpacing = overlapSpacing,
                     beyondViewportPageCount = 2,
                     key = { page ->
                         books.getOrNull(page)?.let { "fc_${page}_${it.book.bookUrl}" } ?: "fc_empty_$page"
@@ -781,24 +1179,31 @@ fun ExploreFocusCarouselView(
                     val rel = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
                     val absRel = abs(rel)
                     val dir = sign(rel)
+                    val isCenterPage = page == pagerState.currentPage
 
-                    val scale = when {
-                        absRel <= 1f -> 1f - 0.18f * absRel
-                        absRel <= 2f -> 0.82f - 0.16f * (absRel - 1f)
-                        else -> (0.66f - 0.10f * (absRel - 2f)).coerceAtLeast(0.52f)
+                    val baseScale = when {
+                        absRel <= 1f -> 1f - (0.17f - 0.02f * expandP) * absRel
+                        absRel <= 2f -> (0.83f + 0.02f * expandP) - 0.14f * (absRel - 1f)
+                        else -> (0.69f - 0.10f * (absRel - 2f)).coerceAtLeast(0.54f)
                     }
-                    val pullFactor = when {
-                        absRel <= 1f -> 0.44f * absRel
-                        absRel <= 2f -> 0.44f + 0.68f * (absRel - 1f)
-                        else -> 1.12f + 0.72f * (absRel - 2f)
+                    val outerPullX = if (absRel > 1f) {
+                        -dir * centerWidthPx * (0.16f * expandP) * (absRel - 1f).coerceAtMost(1.4f)
+                    } else 0f
+                    val liftScale = if (isCenterPage) 1f + launchFraction.coerceAtMost(1.2f) * 0.08f else 1f
+                    val liftTranslationY = if (isCenterPage) swipeUpOffsetPx.value * 0.85f else 0f
+                    val liftAlpha = if (isCenterPage) {
+                        (1f - ((launchFraction - 0.9f).coerceAtLeast(0f) * 1.4f)).coerceIn(0.15f, 1f)
+                    } else {
+                        1f - (launchFraction.coerceAtMost(1f) * 0.45f)
                     }
-                    val alpha = when {
-                        absRel <= 1f -> 1f - 0.08f * absRel
-                        absRel <= 2f -> 0.92f - 0.22f * (absRel - 1f)
-                        absRel <= 2.6f -> (0.70f * (1f - (absRel - 2f) / 0.6f)).coerceAtLeast(0f)
+                    val baseAlpha = when {
+                        absRel <= 1f -> 1f - 0.05f * absRel
+                        absRel <= 2f -> 0.95f - 0.12f * (absRel - 1f)
+                        absRel <= 2.55f -> (0.83f * (1f - (absRel - 2f) / 0.55f)).coerceAtLeast(0f)
                         else -> 0f
                     }
                     val zOrder = (10f - absRel * 3.5f).coerceAtLeast(0f)
+                    val rankBadge = if (page + 1 < 10) "0${page + 1}" else "${page + 1}"
 
                     Box(
                         modifier = Modifier
@@ -809,21 +1214,32 @@ fun ExploreFocusCarouselView(
                         ExploreCoverBox(
                             book = item.book,
                             shelfState = item.shelfState,
-                            cornerRadius = 14.dp,
-                            shadowElevation = if (absRel < 0.5f) 14.dp else 4.dp,
+                            cornerRadius = lerp(20.dp, 15.dp, expandP),
+                            shadowElevation = if (absRel < 0.5f) 15.dp else 6.dp,
+                            rankBadgeText = rankBadge,
+                            rankBadgeHighlight = absRel < 0.5f,
                             modifier = Modifier
                                 .width(centerWidth)
                                 .height(centerHeight)
                                 .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationX = -dir * centerWidthPx * pullFactor
-                                    this.alpha = alpha
+                                    val finalScale = baseScale * liftScale
+                                    scaleX = finalScale
+                                    scaleY = finalScale
+                                    translationX = outerPullX
+                                    translationY = liftTranslationY
+                                    this.alpha = (baseAlpha * liftAlpha).coerceIn(0f, 1f)
                                 },
                             onClick = if (isInteractive) {
                                 {
                                     if (page == pagerState.currentPage) {
-                                        onBookClick(item.book, sharedKey)
+                                        scope.launch {
+                                            swipeUpOffsetPx.animateTo(
+                                                targetValue = swipeLaunchTargetPx * 0.45f,
+                                                animationSpec = tween(130, easing = FastOutSlowInEasing),
+                                            )
+                                            onBookClick(item.book, sharedKey)
+                                            swipeUpOffsetPx.snapTo(0f)
+                                        }
                                     } else {
                                         scope.launch { pagerState.animateScrollToPage(page) }
                                     }
@@ -839,11 +1255,12 @@ fun ExploreFocusCarouselView(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(22.dp))
-        }
 
-        // 3. 下方「书名 + 标签 + 简介」精致分层排版
-        item(key = "carousel_detail_panel") {
+            Spacer(modifier = Modifier.height(lerp(8.dp, 12.dp, expandP)))
+
+            // 3. 下方信息区：
+            // - 图 2 态（expandP = 0f）：极简居中序号书名 + 「上滑查看详情」；
+            // - 图 3 态（expandP = 1f）：完整不截断书名 + 作者/字数标签 + 简介卡片 + 「再上滑打开详情」。
             val sharedKey = bookCoverSharedElementKey(
                 focusedItem.book.bookUrl,
                 "explore:carousel:$focusedIndex",
@@ -851,9 +1268,12 @@ fun ExploreFocusCarouselView(
             AnimatedContent(
                 targetState = focusedIndex to focusedItem,
                 transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    fadeIn(tween(160)) togetherWith fadeOut(tween(120))
                 },
                 label = "FocusCarouselDetail",
+                modifier = Modifier.graphicsLayer {
+                    alpha = (1f - launchFraction.coerceAtMost(1f) * 0.7f).coerceIn(0f, 1f)
+                },
             ) { (idx, current) ->
                 val book = current.book
                 val kinds = remember(book.kind) { parseBookKinds(book, maxCount = 3) }
@@ -862,106 +1282,132 @@ fun ExploreFocusCarouselView(
                     val number = idx + 1
                     if (number < 10) "0$number" else number.toString()
                 }
+                val introBg = when {
+                    flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.03f)
+                    isPureWhiteLight -> Color.White
+                    else -> LegadoTheme.colorScheme.surfaceContainerLowest
+                }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .padding(horizontal = 22.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable(enabled = isInteractive) {
                             onBookClick(book, sharedKey)
                         }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = if (expandP < 0.5f) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = if (expandP < 0.5f) Arrangement.Center else Arrangement.Start,
                     ) {
                         AppText(
                             text = rankText,
-                            style = LegadoTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = LegadoTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 10.dp),
+                            style = LegadoTheme.typography.headlineSmall.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            ),
+                            color = rankAccentColor,
+                            modifier = Modifier.padding(end = 8.dp),
                         )
                         AppText(
                             text = book.name,
-                            style = LegadoTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = LegadoTheme.typography.titleLarge.copy(
+                                fontSize = 18.5.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
                             color = LegadoTheme.colorScheme.onSurface,
-                            maxLines = 2,
+                            // 图 3 展开态完整展示书名不截断
+                            maxLines = if (expandP >= 0.5f) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.weight(1f, fill = expandP >= 0.5f),
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (book.author.isNotBlank()) {
-                            AppText(
-                                text = book.author,
-                                style = LegadoTheme.typography.bodySmall,
-                                color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .padding(end = 4.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    if (expandP < 0.45f) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        AppText(
+                            text = "${idx + 1} / $safeCount · 上滑查看详情",
+                            style = LegadoTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                            color = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            maxLines = 1,
+                        )
+                    } else {
+                        val detailAlpha = ((expandP - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                        val isFetchingIntro = loadingPreviewUrls.contains(book.bookUrl)
+                        val hasMeta = book.author.isNotBlank() || kinds.isNotEmpty() || !book.wordCount.isNullOrBlank()
+                        val displayIntro = when {
+                            intro.isNotEmpty() -> intro
+                            isFetchingIntro -> "正在加载作品简介…"
+                            !book.latestChapterTitle.isNullOrBlank() -> "最新更新：${book.latestChapterTitle?.trim()}"
+                            else -> "暂无简介，继续上滑查看完整详情"
                         }
-                        kinds.forEach { tag ->
-                            ExploreMetaPill(text = tag)
-                        }
-                        book.wordCount?.takeIf { it.isNotBlank() }?.let { wc ->
-                            ExploreMetaPill(text = wc)
-                        }
-                        shelfStatusLabel(current.shelfState)?.let { status ->
-                            ExploreMetaPill(text = status, accent = true)
-                        }
-                    }
-
-                    if (intro.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    LegadoTheme.colorScheme.onSurface.copy(
-                                        alpha = if (flatUi) 0.03f else 0.045f,
-                                    )
-                                )
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .graphicsLayer { alpha = detailAlpha },
                         ) {
+                            if (hasMeta) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    if (book.author.isNotBlank()) {
+                                        AppText(
+                                            text = book.author,
+                                            style = LegadoTheme.typography.bodySmall,
+                                            color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .align(Alignment.CenterVertically)
+                                                .padding(end = 2.dp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    kinds.forEach { tag -> ExploreMetaPill(text = tag, compact = true) }
+                                    book.wordCount?.takeIf { it.isNotBlank() }?.let { wc ->
+                                        ExploreMetaPill(text = wc, compact = true)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(introBg)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                AppText(
+                                    text = displayIntro,
+                                    style = LegadoTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 20.sp,
+                                    ),
+                                    color = if (intro.isNotEmpty()) {
+                                        LegadoTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                    },
+                                    maxLines = 5,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                             AppText(
-                                text = intro,
-                                style = LegadoTheme.typography.bodyMedium.copy(
-                                    lineHeight = 21.sp,
-                                ),
-                                color = LegadoTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
+                                text = "⌃ 再上滑打开书籍详情",
+                                style = LegadoTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                                color = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
                             )
                         }
                     }
                 }
-            }
-        }
-
-        if (showLoadMoreFooter) {
-            item(key = "carousel_footer") {
-                Spacer(modifier = Modifier.height(12.dp))
-                loadMoreFooter()
             }
         }
     }
@@ -986,9 +1432,20 @@ fun ExploreWaterfallView(
     loadMoreFooter: @Composable () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
+    loadingPreviewUrls: Set<String> = emptySet(),
+    onRequestBookPreview: (SearchBook) -> Unit = {},
 ) {
     val flatUi = LocalFlatUiEnabled.current
     val gridState = rememberLazyStaggeredGridState()
+    val scrollRangePx = with(LocalDensity.current) { 56.dp.toPx() }.coerceAtLeast(1f)
+    val scrollProgress by remember(scrollRangePx) {
+        derivedStateOf {
+            if (gridState.firstVisibleItemIndex > 0) 1f
+            else (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = gridState.layoutInfo.totalItemsCount
@@ -1021,21 +1478,17 @@ fun ExploreWaterfallView(
             val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:waterfall:$index")
             val kinds = remember(book.kind) { parseBookKinds(book, maxCount = 2) }
             val intro = remember(book.intro) { formatCleanIntro(book) }
-            // 明显拉开左右两列错位高度差：偶数列修长竖封 vs 奇数列偏紧凑比例 + 右列首张错落起始偏移
-            val aspectRatio = remember(index) {
-                when (index % 4) {
-                    0 -> 0.60f
-                    1 -> 0.88f
-                    2 -> 0.85f
-                    else -> 0.62f
-                }
-            }
-            val rightStartStaggerTop = if (index == 1) 18.dp else 0.dp
+            val isPureWhiteLight = !LegadoTheme.isDark &&
+                LocalAppUiConfiguration.current.theme.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
+            // 参考图 10 番茄双列瀑布流：左右两列统一饱满大气竖版大封面（0.68f，绝不压小任一列），
+            // 仅通过右列首张 32dp 起始错位与标题/简介自然行数差形成优雅的左右错落瀑布流。
+            val aspectRatio = 0.68f
+            val rightStartStaggerTop = if (index == 1) 32.dp else 0.dp
             val cardShape = RoundedCornerShape(14.dp)
-            val cardBg = if (flatUi) {
-                Color.Transparent
-            } else {
-                LegadoTheme.colorScheme.surfaceContainerLowest
+            val cardBg = when {
+                flatUi -> Color.Transparent
+                isPureWhiteLight -> Color.White
+                else -> LegadoTheme.colorScheme.surfaceContainerLowest
             }
 
             Column(
@@ -1143,9 +1596,20 @@ fun ExploreCapsuleListView(
     loadMoreFooter: @Composable () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
+    loadingPreviewUrls: Set<String> = emptySet(),
+    onRequestBookPreview: (SearchBook) -> Unit = {},
 ) {
     val flatUi = LocalFlatUiEnabled.current
     val listState = rememberLazyListState()
+    val scrollRangePx = with(LocalDensity.current) { 56.dp.toPx() }.coerceAtLeast(1f)
+    val scrollProgress by remember(scrollRangePx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
@@ -1315,9 +1779,20 @@ fun ExplorePosterGridView(
     loadMoreFooter: @Composable () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onScrollProgressChanged: (Float) -> Unit = {},
+    loadingPreviewUrls: Set<String> = emptySet(),
+    onRequestBookPreview: (SearchBook) -> Unit = {},
 ) {
     val flatUi = LocalFlatUiEnabled.current
     val gridState = rememberLazyGridState()
+    val scrollRangePx = with(LocalDensity.current) { 56.dp.toPx() }.coerceAtLeast(1f)
+    val scrollProgress by remember(scrollRangePx) {
+        derivedStateOf {
+            if (gridState.firstVisibleItemIndex > 0) 1f
+            else (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = gridState.layoutInfo.totalItemsCount
