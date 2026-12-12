@@ -186,10 +186,7 @@ fun FloatingBottomBar(
     } else {
         LegadoTheme.colorScheme.primary
     }
-    val isPureWhiteOrNeutral = themeSettings.appTheme == io.legado.app.ui.theme.ThemeResolver.APP_THEME_PURE_WHITE ||
-        themeSettings.appTheme == "3" ||
-        themeSettings.appTheme == "4" ||
-        themeSettings.appTheme == "13"
+    val isPureWhiteOrNeutral = io.legado.app.ui.theme.isNeutralWhiteGlassTheme(themeSettings.appTheme)
     // 100% 尊重设置中的「底栏透明度」与「底栏模糊透明度」滑块，拖动立刻实时生效
     val opacityFactor = (themeSettings.bottomBarOpacity.coerceIn(0, 100) / 100f)
     val blurAlphaFactor = (themeSettings.bottomBarBlurAlpha.coerceIn(0, 100) / 100f)

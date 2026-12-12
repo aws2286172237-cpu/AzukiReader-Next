@@ -110,9 +110,9 @@ fun RoundDropdownMenu(
     val readerSheetTint = LocalReaderSheetBackdropColor.current
     val popupContainerColor = when {
         !flatUi && readerSheetTint != null ->
-            readerSheetTint.copy(alpha = if (LegadoTheme.isDark) 0.88f else 0.90f)
+            readerSheetTint.copy(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
         globalGlassActive ->
-            resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+            resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
         else ->
             LegadoTheme.colorScheme.surfaceContainer
     }
@@ -210,7 +210,7 @@ fun RoundDropdownMenu(
             val colorScheme = rememberOpaqueColorScheme()
             val resolvedContainerColor = when {
                 flatUi -> LegadoTheme.colorScheme.surface
-                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
                 engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }
@@ -308,7 +308,7 @@ fun RoundDropdownMenuLazy(
             val colorScheme = rememberOpaqueColorScheme()
             val resolvedContainerColor = when {
                 flatUi -> LegadoTheme.colorScheme.surface
-                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.82f else 0.86f)
+                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
                 LegadoTheme.composeEngine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }

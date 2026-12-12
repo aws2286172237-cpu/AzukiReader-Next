@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,11 +62,13 @@ import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.LocalMochiBackdropRegistry
 import io.legado.app.ui.theme.LocalLegadoThemeColors
+import io.legado.app.ui.theme.ApplyDialogWindowGlassBlur
 import io.legado.app.ui.theme.ProvideAppContentColor
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
+import io.legado.app.ui.theme.resolveVideoGlassBorderBrush
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.mochi.MochiOverlayAccessibility
 import io.legado.app.ui.widget.components.mochi.mochiOverlayContentModifier
@@ -77,6 +80,7 @@ import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSheetHeader
 import ui.feice.mochi.basic.rememberMochiSheetState
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.MochiGlassSurface
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiContinuity
 import ui.feice.mochi.theme.MochiTheme
@@ -144,14 +148,28 @@ fun AppModalBottomSheet(
     val flatUi = LocalFlatUiEnabled.current
     val globalGlassActive = isGlobalGlassBlurActive()
     val readerSheetTint = LocalReaderSheetBackdropColor.current
+    val isDark = LegadoTheme.isDark
+    val activity = LocalActivity.current
+    val canHardwareWindowBlur = remember(activity) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { activity?.window?.windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
+    }
+    val wantGlassSheet = !flatUi && (globalGlassActive || readerSheetTint != null)
+    // 视频同款亮白/主题融色玻璃面板：
+    // 有真实高斯模糊时使用高通透亮雾白（alpha ≈ 0.74）；无法模糊时回退至高遮盖亮白（0.96）杜绝底层尖锐文字穿模。
     val sheetContainerColor = when {
         !flatUi && readerSheetTint != null ->
-            readerSheetTint.copy(alpha = if (LegadoTheme.isDark) 0.86f else 0.88f)
+            readerSheetTint.copy(alpha = if (isDark) 0.86f else 0.88f)
         globalGlassActive ->
-            resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.80f else 0.84f)
+            resolveGlobalGlassSurfaceColor(
+                alpha = if (canHardwareWindowBlur) (if (isDark) 0.74f else 0.74f) else 0.96f
+            )
         else ->
             LegadoTheme.colorScheme.surfaceContainer
     }
+    val mochiGlassTint = resolveGlobalGlassSurfaceColor(alpha = if (isDark) 0.60f else 0.62f)
+    val mochiSolidFallback = resolveGlobalGlassSurfaceColor(alpha = 0.96f)
+    val videoGlassBorder = resolveVideoGlassBorderBrush(isDark)
     val sheetContentColor = LegadoTheme.colorScheme.onSurface
     val sheetDragHandleColor = LegadoTheme.colorScheme.onSurfaceVariant
     val composeEngine = LegadoTheme.composeEngine
@@ -175,11 +193,17 @@ fun AppModalBottomSheet(
         LaunchedEffect(state, show) {
             if (show) state.show() else state.hide()
         }
+        val mochiUseRealGlass = globalGlassActive && backdrop != null
+        val mochiEffectiveColor = when {
+            mochiUseRealGlass -> Color.Transparent
+            globalGlassActive -> mochiSolidFallback
+            else -> sheetContainerColor
+        }
         CompositionLocalProvider(LocalMochiBackdrop provides backdrop) {
             MochiSheet(
                 state = state,
                 onDismiss = { if (show) onDismissRequest() },
-                color = sheetContainerColor,
+                color = mochiEffectiveColor,
                 hideNavigationBar = false,
             ) {
                 if (detent == MochiSheetDetent.Large && registry != null) {
@@ -190,42 +214,57 @@ fun AppModalBottomSheet(
                 }
                 ProvideAppDensity {
                     ProvideAppContentColor(sheetContentColor) {
-                        Column(mochiOverlayContentModifier(state::hide, title).fillMaxWidth()) {
-                            val hasHeader = !title.isNullOrEmpty() || startAction != null || endAction != null
-                            if (hasHeader) {
-                                MochiSheetHeader(
-                                    title = title.orEmpty(),
-                                    navigationIcon = startAction,
-                                    actions = endAction,
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (mochiUseRealGlass) {
+                                MochiGlassSurface(
+                                    modifier = Modifier.matchParentSize(),
+                                    material = MochiTheme.materials.bar,
+                                    backdrop = backdrop,
+                                ) {}
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(mochiGlassTint, MochiModalTopShape)
+                                        .border(width = 1.dp, brush = videoGlassBorder, shape = MochiModalTopShape),
                                 )
                             }
-                            val bodyModifier = Modifier
-                                .weight(1f, fill = false)
-                                // The native detent already places the panel below the top safe area.
-                                .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                                .windowInsetsPadding(contentWindowInsets())
-                                .imePadding()
-                                .let { if (animateContentSize) it.animateContentSize() else it }
-                                .then(modifier)
-                            if (mochiLayout == MochiSheetLayout.Compact && contentPaddingEnabled) {
-                                MochiSheetContent(
-                                    modifier = bodyModifier,
-                                    verticalArrangement = Arrangement.Top,
-                                    content = content,
-                                )
-                            } else {
-                                Column(
-                                    modifier = bodyModifier
-                                        .fillMaxWidth()
-                                        .padding(top = if (hasHeader) 8.dp else 16.dp)
-                                        .let {
-                                            if (contentPaddingEnabled) {
-                                                it.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-                                            }
-                                            else it
-                                        },
-                                    content = content,
-                                )
+                            Column(mochiOverlayContentModifier(state::hide, title).fillMaxWidth()) {
+                                val hasHeader = !title.isNullOrEmpty() || startAction != null || endAction != null
+                                if (hasHeader) {
+                                    MochiSheetHeader(
+                                        title = title.orEmpty(),
+                                        navigationIcon = startAction,
+                                        actions = endAction,
+                                    )
+                                }
+                                val bodyModifier = Modifier
+                                    .weight(1f, fill = false)
+                                    // The native detent already places the panel below the top safe area.
+                                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    .windowInsetsPadding(contentWindowInsets())
+                                    .imePadding()
+                                    .let { if (animateContentSize) it.animateContentSize() else it }
+                                    .then(modifier)
+                                if (mochiLayout == MochiSheetLayout.Compact && contentPaddingEnabled) {
+                                    MochiSheetContent(
+                                        modifier = bodyModifier,
+                                        verticalArrangement = Arrangement.Top,
+                                        content = content,
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = bodyModifier
+                                            .fillMaxWidth()
+                                            .padding(top = if (hasHeader) 8.dp else 16.dp)
+                                            .let {
+                                                if (contentPaddingEnabled) {
+                                                    it.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                                                }
+                                                else it
+                                            },
+                                        content = content,
+                                    )
+                                }
                             }
                         }
                     }
@@ -312,7 +351,10 @@ fun AppModalBottomSheet(
                     dragHandleColor = sheetDragHandleColor,
                     onDismissRequest = onDismissRequest,
                     enableWindowDim = true,
-                    content = sheetBody,
+                    content = {
+                        ApplyDialogWindowGlassBlur(enabled = wantGlassSheet, blurRadiusDp = 28.dp)
+                        sheetBody()
+                    },
                 )
             }
         }
@@ -356,6 +398,7 @@ fun AppModalBottomSheet(
                         contentWindowInsets = contentWindowInsets,
                         sheetGesturesEnabled = sheetGesturesEnabled,
                     ) {
+                        ApplyDialogWindowGlassBlur(enabled = wantGlassSheet, blurRadiusDp = 28.dp)
                         ProvideAppDensity {
                             Column(
                                 modifier = Modifier

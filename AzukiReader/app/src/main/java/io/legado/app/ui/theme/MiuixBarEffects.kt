@@ -102,15 +102,20 @@ internal fun Modifier.miuixBottomBarBlur(): Modifier {
     if (LocalFlatUiEnabled.current) return this
     val backdrop = LocalMiuixBarBackdrop.current ?: return this
     val theme = LocalAppUiConfiguration.current.theme
-    if (!theme.enableBlur) return this
-    val radius = theme.bottomBarBlurRadius.dp
-    val alpha = theme.bottomBarBlurAlpha / 100f
-    val tint = GlassDefaults.secondaryColorOr { MiuixTheme.colorScheme.surface }.copy(alpha = alpha)
+    val globalGlass = isGlobalGlassBlurActive()
+    if (!theme.enableBlur && !globalGlass) return this
+    val radius = if (globalGlass) 24.dp else theme.bottomBarBlurRadius.coerceAtLeast(22).dp
+    val alpha = (theme.bottomBarBlurAlpha / 100f).coerceIn(0.16f, 0.88f)
+    val tint = if (globalGlass || theme.appTheme != "12") {
+        resolveGlobalGlassSurfaceColor(alpha = if (globalGlass) (alpha * 0.62f).coerceIn(0.18f, 0.82f) else alpha)
+    } else {
+        GlassDefaults.secondaryColorOr { MiuixTheme.colorScheme.surface }.copy(alpha = alpha)
+    }
     return drawBackdrop(
         backdrop = backdrop,
         shape = { RectangleShape },
         effects = {
-            if (theme.enableProgressiveBlur) progressiveBlur(radius.toPx(), gradient = ProgressiveBlur.Bottom)
+            if (theme.enableProgressiveBlur && !globalGlass) progressiveBlur(radius.toPx(), gradient = ProgressiveBlur.Bottom)
             else blur(radius.toPx())
         },
         onDrawSurface = { drawRect(tint) },
