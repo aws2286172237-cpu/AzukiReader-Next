@@ -17,6 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.legado.app.ui.theme.appPressScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -231,10 +233,13 @@ private fun ExploreCoverBox(
     sharedCoverKey: String? = null,
 ) {
     val flatUi = LocalFlatUiEnabled.current
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val effectiveShadow = if (flatUi) 0.dp else shadowElevation
+    val interactionSource = remember { MutableInteractionSource() }
+    val clickableEnabled = onClick != null || onLongClick != null
     Box(
         modifier = modifier
+            .appPressScale(interactionSource, enabled = clickableEnabled)
             .then(
                 if (effectiveShadow > 0.dp) Modifier.shadow(effectiveShadow, shape, clip = false)
                 else Modifier
@@ -242,8 +247,10 @@ private fun ExploreCoverBox(
             .clip(shape)
             .background(LegadoTheme.colorScheme.surfaceContainerLow)
             .then(
-                if (onClick != null || onLongClick != null) {
+                if (clickableEnabled) {
                     Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
                         onClick = onClick ?: {},
                         onLongClick = onLongClick,
                     )
@@ -1176,33 +1183,9 @@ fun ExploreFocusCarouselView(
                 ) { page ->
                     val item = books.getOrNull(page) ?: return@HorizontalPager
                     val sharedKey = bookCoverSharedElementKey(item.book.bookUrl, "explore:carousel:$page")
-                    val rel = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
-                    val absRel = abs(rel)
-                    val dir = sign(rel)
                     val isCenterPage = page == pagerState.currentPage
-
-                    val baseScale = when {
-                        absRel <= 1f -> 1f - (0.17f - 0.02f * expandP) * absRel
-                        absRel <= 2f -> (0.83f + 0.02f * expandP) - 0.14f * (absRel - 1f)
-                        else -> (0.69f - 0.10f * (absRel - 2f)).coerceAtLeast(0.54f)
-                    }
-                    val outerPullX = if (absRel > 1f) {
-                        -dir * centerWidthPx * (0.16f * expandP) * (absRel - 1f).coerceAtMost(1.4f)
-                    } else 0f
-                    val liftScale = if (isCenterPage) 1f + launchFraction.coerceAtMost(1.2f) * 0.08f else 1f
-                    val liftTranslationY = if (isCenterPage) swipeUpOffsetPx.value * 0.85f else 0f
-                    val liftAlpha = if (isCenterPage) {
-                        (1f - ((launchFraction - 0.9f).coerceAtLeast(0f) * 1.4f)).coerceIn(0.15f, 1f)
-                    } else {
-                        1f - (launchFraction.coerceAtMost(1f) * 0.45f)
-                    }
-                    val baseAlpha = when {
-                        absRel <= 1f -> 1f - 0.05f * absRel
-                        absRel <= 2f -> 0.95f - 0.12f * (absRel - 1f)
-                        absRel <= 2.55f -> (0.83f * (1f - (absRel - 2f) / 0.55f)).coerceAtLeast(0f)
-                        else -> 0f
-                    }
-                    val zOrder = (10f - absRel * 3.5f).coerceAtLeast(0f)
+                    val roughDist = abs(page - pagerState.currentPage)
+                    val zOrder = (10f - roughDist * 3.5f).coerceAtLeast(0f)
                     val rankBadge = if (page + 1 < 10) "0${page + 1}" else "${page + 1}"
 
                     Box(
@@ -1215,13 +1198,39 @@ fun ExploreFocusCarouselView(
                             book = item.book,
                             shelfState = item.shelfState,
                             cornerRadius = lerp(20.dp, 15.dp, expandP),
-                            shadowElevation = if (absRel < 0.5f) 15.dp else 6.dp,
+                            shadowElevation = if (isCenterPage) 15.dp else 6.dp,
                             rankBadgeText = rankBadge,
-                            rankBadgeHighlight = absRel < 0.5f,
+                            rankBadgeHighlight = isCenterPage,
                             modifier = Modifier
                                 .width(centerWidth)
                                 .height(centerHeight)
+                                // 将 pagerState.currentPageOffsetFraction 读取下沉至 graphicsLayer 绘制阶段，
+                                // 实现 5 本扇形横滑 120Hz 零重组丝滑体验
                                 .graphicsLayer {
+                                    val rel = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                    val absRel = abs(rel)
+                                    val dir = sign(rel)
+                                    val baseScale = when {
+                                        absRel <= 1f -> 1f - (0.17f - 0.02f * expandP) * absRel
+                                        absRel <= 2f -> (0.83f + 0.02f * expandP) - 0.14f * (absRel - 1f)
+                                        else -> (0.69f - 0.10f * (absRel - 2f)).coerceAtLeast(0.54f)
+                                    }
+                                    val outerPullX = if (absRel > 1f) {
+                                        -dir * centerWidthPx * (0.16f * expandP) * (absRel - 1f).coerceAtMost(1.4f)
+                                    } else 0f
+                                    val liftScale = if (isCenterPage) 1f + launchFraction.coerceAtMost(1.2f) * 0.08f else 1f
+                                    val liftTranslationY = if (isCenterPage) swipeUpOffsetPx.value * 0.85f else 0f
+                                    val liftAlpha = if (isCenterPage) {
+                                        (1f - ((launchFraction - 0.9f).coerceAtLeast(0f) * 1.4f)).coerceIn(0.15f, 1f)
+                                    } else {
+                                        1f - (launchFraction.coerceAtMost(1f) * 0.45f)
+                                    }
+                                    val baseAlpha = when {
+                                        absRel <= 1f -> 1f - 0.05f * absRel
+                                        absRel <= 2f -> 0.95f - 0.12f * (absRel - 1f)
+                                        absRel <= 2.55f -> (0.83f * (1f - (absRel - 2f) / 0.55f)).coerceAtLeast(0f)
+                                        else -> 0f
+                                    }
                                     val finalScale = baseScale * liftScale
                                     scaleX = finalScale
                                     scaleY = finalScale

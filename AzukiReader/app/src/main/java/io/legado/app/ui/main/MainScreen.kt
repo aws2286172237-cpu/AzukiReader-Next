@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -297,9 +298,16 @@ fun MainScreen(
             if (wenku8PageMotion) {
                 pagerState.requestScrollToPage(index)
             } else {
+                val current = pagerState.currentPage
+                val distance = kotlin.math.abs(index - current)
+                // 跨多页跳转时先一步落到相邻页再平滑弹簧滑入，既保持连贯动效又避免连续扫过中间重页面引发掉帧
+                if (distance > 1) {
+                    val neighbor = if (index > current) index - 1 else index + 1
+                    pagerState.scrollToPage(neighbor)
+                }
                 pagerState.animateScrollToPage(
                     page = index,
-                    animationSpec = AppMotion.tabCrossfadeSpec(),
+                    animationSpec = AppMotion.tabPagerSpring(),
                 )
             }
         }
@@ -654,12 +662,27 @@ fun MainScreen(
                                 }
                             ),
                         userScrollEnabled = true,
-                        beyondViewportPageCount = 4
+                        // 仅预加载左右相邻 1 页，大幅降低冷启动、切主题与滑动时的内存与重组卡顿
+                        beyondViewportPageCount = 1
                     ) { page ->
                         val destination = destinations.getOrNull(page) ?: return@Wenku8MainPager
                         val pageLifecycleOwner = rememberMainPageLifecycleOwner(
                             isActive = page == pagerState.currentPage
                         )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (!wenku8PageMotion) {
+                                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                            .let { kotlin.math.abs(it).coerceIn(0f, 1f) }
+                                        val s = 1f - 0.018f * pageOffset
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = 1f - 0.12f * pageOffset
+                                    }
+                                },
+                        ) {
                         CompositionLocalProvider(
                             LocalLifecycleOwner provides pageLifecycleOwner,
                             io.legado.app.core.designsystem.wenku8.chrome.LocalWenku8NavigationOrdinal provides (page + 1),
@@ -777,6 +800,7 @@ fun MainScreen(
                                     }
                                 }
                             )
+                        }
                         }
                         }
                     }

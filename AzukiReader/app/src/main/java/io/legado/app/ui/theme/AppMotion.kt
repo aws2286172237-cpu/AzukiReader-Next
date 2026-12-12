@@ -11,6 +11,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 
 /**
  * 全 App 统一轻量动效规范。
@@ -63,6 +65,29 @@ object AppMotion {
         durationMillis = TAB_SWITCH_MS,
         easing = FastOutSlowInEasing,
     )
+
+    /** 底部主 Tab 横滑/点击切页连贯轻阻尼弹簧：顺滑无回弹拖尾。 */
+    fun tabPagerSpring(): FiniteAnimationSpec<Float> = spring(
+        dampingRatio = 0.90f,
+        stiffness = 380f,
+    )
+
+    /** 列表/网格排序、增删、切组时的元素位移动画曲线。 */
+    fun itemPlacementSpec(): FiniteAnimationSpec<IntOffset> = spring(
+        dampingRatio = 0.88f,
+        stiffness = 420f,
+    )
+
+    /** 视图布局/分类内容切换的连贯轻缩放淡入淡出过渡（纯 GPU 图层）。 */
+    fun layoutSwitchTransform(): ContentTransform {
+        val enter = fadeIn(tween(185, easing = FastOutSlowInEasing)) +
+            scaleIn(
+                initialScale = 0.975f,
+                animationSpec = tween(185, easing = FastOutSlowInEasing),
+            )
+        val exit = fadeOut(tween(115, easing = FastOutSlowInEasing))
+        return enter togetherWith exit
+    }
 
     /** 按压微缩回弹曲线。 */
     fun pressSpring(): FiniteAnimationSpec<Float> = spring(

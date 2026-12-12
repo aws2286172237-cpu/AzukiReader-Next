@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +36,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import io.legado.app.ui.theme.appPressScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -213,19 +218,26 @@ fun DualMarqueeBookshelfCard(
                 }
             }
 
-            // 无论开/关循环，始终维持恒定丝滑的帧时钟：上排一直向左、下排一直向右
-            var elapsedSeconds by remember(count, infiniteLoop) { mutableFloatStateOf(0f) }
-            LaunchedEffect(count, infiniteLoop) {
-                var lastNanos = 0L
-                while (true) {
-                    withFrameNanos { frameNanos ->
-                        if (lastNanos != 0L) {
-                            val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                            elapsedSeconds += dt
+            // 仅在当前书架 Tab 处于 RESUMED 前台可见状态时推进帧时钟，切换去其他 Tab 自动休眠 0 功耗；
+            // 且通过 lambda 延迟到 graphicsLayer 绘制阶段读取，实现真正的 120Hz 零重组丝滑滚动。
+            val lifecycleOwner = LocalLifecycleOwner.current
+            val elapsedSecondsState = remember(count, infiniteLoop) { mutableFloatStateOf(0f) }
+            LaunchedEffect(lifecycleOwner, count, infiniteLoop) {
+                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    var lastNanos = 0L
+                    while (true) {
+                        withFrameNanos { frameNanos ->
+                            if (lastNanos != 0L) {
+                                val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                                elapsedSecondsState.floatValue += dt
+                            }
+                            lastNanos = frameNanos
                         }
-                        lastNanos = frameNanos
                     }
                 }
+            }
+            val elapsedSecondsProvider: () -> Float = remember(elapsedSecondsState) {
+                { elapsedSecondsState.floatValue }
             }
 
             // 静止首屏态：170dp × 234dp 大气居中；
@@ -257,7 +269,7 @@ fun DualMarqueeBookshelfCard(
                         moveLeft = true,
                         speedDpPerSec = 28f,
                         initialPhaseDp = 0f,
-                        elapsedSeconds = elapsedSeconds,
+                        elapsedSecondsProvider = elapsedSecondsProvider,
                         flatUi = flatUi,
                         onOpen = onOpen,
                         onLongOpen = onLongOpen,
@@ -273,7 +285,7 @@ fun DualMarqueeBookshelfCard(
                         moveLeft = false,
                         speedDpPerSec = 26f,
                         initialPhaseDp = staggerOffsetDp,
-                        elapsedSeconds = elapsedSeconds,
+                        elapsedSecondsProvider = elapsedSecondsProvider,
                         flatUi = flatUi,
                         onOpen = onOpen,
                         onLongOpen = onLongOpen,
@@ -323,7 +335,7 @@ private fun MarqueeCoverRow(
     moveLeft: Boolean,
     speedDpPerSec: Float,
     initialPhaseDp: Float,
-    elapsedSeconds: Float,
+    elapsedSecondsProvider: () -> Float,
     flatUi: Boolean,
     onOpen: (Int) -> Unit,
     onLongOpen: (Int) -> Unit,
@@ -347,7 +359,7 @@ private fun MarqueeCoverRow(
         val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
 
         if (infiniteLoop) {
-            // 开启无限循环：重复拼接铺满整屏 + 双周期无缝模运算，上排恒定向左、下排恒定向右
+            // 开启无限循环：重复拼接铺满整屏 + 双周期无缝模运算，纯 graphicsLayer 阶段驱动零重组
             val minUnitsInCycle = (ceil((viewportWidthPx / stepPx).toDouble()).toInt() + 2)
                 .coerceAtLeast(indices.size)
             val repeatsPerCycle = ceil(minUnitsInCycle.toDouble() / indices.size).toInt().coerceAtLeast(1)
@@ -356,14 +368,13 @@ private fun MarqueeCoverRow(
             }
             val cycleWidthPx = (singleCycle.size * stepPx).coerceAtLeast(1f)
             val totalItems = remember(singleCycle) { singleCycle + singleCycle }
-            val rawOffset = ((elapsedSeconds * speedPx) + initialPhasePx) % cycleWidthPx
-            val translateX = if (moveLeft) -rawOffset else rawOffset - cycleWidthPx
 
             Row(
                 modifier = Modifier
                     .wrapContentWidth(align = Alignment.Start, unbounded = true)
                     .graphicsLayer {
-                        translationX = translateX
+                        val rawOffset = ((elapsedSecondsProvider() * speedPx) + initialPhasePx) % cycleWidthPx
+                        translationX = if (moveLeft) -rawOffset else rawOffset - cycleWidthPx
                     },
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -382,29 +393,25 @@ private fun MarqueeCoverRow(
                 }
             }
         } else {
-            // 关闭无限循环：绝不重复拷贝封面，仅展示实际数量，
-            // 同时始终保持「上排一直恒定匀速向左穿梭、下排一直恒定匀速向右穿梭」（单向进出不抽搐）。
+            // 关闭无限循环：绝不重复拷贝封面，纯 graphicsLayer 单向穿梭零重组
             val contentWidthPx = (indices.size * stepPx - with(density) { gap.toPx() }).coerceAtLeast(1f)
             val travelSpanPx = (viewportWidthPx + contentWidthPx).coerceAtLeast(1f)
             val startPhasePx = if (moveLeft) {
-                // 初始即让书组大致位于屏幕中央偏右，立刻往左平稳滑行
                 ((viewportWidthPx + contentWidthPx) * 0.48f)
             } else {
-                // 初始即让书组大致位于屏幕中央偏左，立刻往右平稳滑行
                 ((viewportWidthPx + contentWidthPx) * 0.52f)
-            }
-            val progress = ((elapsedSeconds * speedPx) + startPhasePx) % travelSpanPx
-            val translateX = if (moveLeft) {
-                viewportWidthPx - progress
-            } else {
-                -contentWidthPx + progress
             }
 
             Row(
                 modifier = Modifier
                     .wrapContentWidth(align = Alignment.Start, unbounded = true)
                     .graphicsLayer {
-                        translationX = translateX
+                        val progress = ((elapsedSecondsProvider() * speedPx) + startPhasePx) % travelSpanPx
+                        translationX = if (moveLeft) {
+                            viewportWidthPx - progress
+                        } else {
+                            -contentWidthPx + progress
+                        }
                     },
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -438,11 +445,13 @@ private fun MarqueeBookCoverTile(
     onLongOpen: (Int) -> Unit,
     cover: @Composable (Int, Modifier) -> Unit,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
+            .appPressScale(interactionSource)
             .then(
                 if (!flatUi) {
                     Modifier.shadow(
@@ -456,6 +465,8 @@ private fun MarqueeBookCoverTile(
             )
             .clip(shape)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
                 onClick = { onOpen(bookIdx) },
                 onLongClick = { onLongOpen(bookIdx) },
             ),

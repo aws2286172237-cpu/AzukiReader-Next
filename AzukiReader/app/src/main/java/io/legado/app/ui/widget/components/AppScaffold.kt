@@ -118,7 +118,7 @@ fun AppScaffold(
     val hazeState = if (
         !flatUi &&
         !disableContentSampling &&
-        (alwaysDrawBehindBars || hasBars)
+        (alwaysDrawBehindBars || globalGlassBlur || themeSettings.enableBlur)
     ) {
         remember { HazeState() }
     } else null

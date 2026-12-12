@@ -1,11 +1,13 @@
 package io.legado.app.ui.book.explore
 
 import android.annotation.SuppressLint
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
+import io.legado.app.ui.theme.AppMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -269,9 +271,13 @@ fun ExploreShowScreen(
             topPadding = topPad,
             scrollBehavior = scrollBehavior
         ) {
-            // 切换排版视图时采用单树 key 切换，避免 Crossfade 同时保留两套 Lazy 容器竞争测量与状态。
-            key(layoutStyle) {
-                when (layoutStyle) {
+            // 切换排版视图时采用轻量 GPU 缩放淡入淡出过渡，兼具连贯手感与低内存开销。
+            AnimatedContent(
+                targetState = layoutStyle,
+                transitionSpec = { AppMotion.layoutSwitchTransform() },
+                label = "exploreLayoutSwitch",
+            ) { currentLayout ->
+                when (currentLayout) {
                     ExploreLayoutStyle.BENTO_WALL -> ExploreBentoWallView(
                         books = books,
                         topPadding = topPad,

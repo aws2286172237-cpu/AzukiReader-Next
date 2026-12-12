@@ -2402,7 +2402,13 @@ fun BookshelfPage(
                         author = if (bookLocked) catalogueTitle else bookUi.book.author,
                         progress = if (bookLocked) null else bookUi.book.durChapterTitle,
                         order = index,
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = androidx.compose.animation.core.tween(180),
+                                placementSpec = io.legado.app.ui.theme.AppMotion.itemPlacementSpec(),
+                                fadeOutSpec = androidx.compose.animation.core.tween(130),
+                            )
+                            .padding(horizontal = 20.dp),
                         onClick = { openArchive(index, false) },
                         onLongClick = { openArchive(index, true) },
                     ) { archiveCover(index, it, bookshelfSharedCoverSourceId(sharedCoverGroupId), false) }
