@@ -103,14 +103,17 @@ fun resolveGlobalGlassSurfaceColor(
     val tintedBase = if (isNeutralWhiteSurfaceMode()) {
         neutralBase
     } else {
-        // 彩色主题（如暖绿/抹茶/樱粉/柠檬等）：直接以当前页面真实底色 + 轻度主色容器融合，
-        // 避免 Miuix 浅色 surfaceContainerLow 硬编码 Color.White 导致换主题色后底栏与按钮仍死白！
+        // 彩色主题（如抹茶/暖绿/柠檬/樱粉/天蓝/自定义等）：
+        // 直接把当前页面底色与高辨识度的 primaryContainer / surfaceContainerHigh 融合，
+        // 让底栏与顶栏按钮在切换主题色后清晰呈现对应主题色调，绝不发死白；
+        // 默认动态 / 纯白 / Miuix 未开自定义色则走上方 neutralBase 保持纯净白零泛蓝。
         val pageBg = resolvePageSurfaceBackgroundColor()
-        lerp(
-            pageBg,
+        val themeContainer = lerp(
+            LegadoTheme.colorScheme.surfaceContainerHigh,
             LegadoTheme.colorScheme.primaryContainer,
-            if (isDark) 0.16f else 0.22f,
+            if (isDark) 0.44f else 0.56f,
         )
+        lerp(pageBg, themeContainer, if (isDark) 0.65f else 0.72f)
     }
     return tintedBase.copy(alpha = alpha.coerceIn(0f, 1f))
 }
@@ -118,7 +121,7 @@ fun resolveGlobalGlassSurfaceColor(
 /**
  * 全站顶栏圆形按钮与发现页胶囊的统一融色基底：
  * - 默认主题（含 Miuix 未开自定义主题色、Mochi、Material）与纯白主题：纯净亮白/深炭圆钮，绝不异常发蓝；
- * - 手动切换彩色主题色（如暖绿/樱粉等）时：真实跟随当前页面主题底色融色，不再死白；
+ * - 手动切换彩色主题色（如暖绿/樱粉等）时：清晰跟随当前主题色融色，不再死白；
  * - 开启「全局透明玻璃模糊」时对齐视频高通透质感，并实时响应「玻璃外观」不透明度滑块。
  */
 @Composable
@@ -135,17 +138,18 @@ fun resolveThemedControlSurfaceColor(
         neutralBase
     } else {
         val pageBg = resolvePageSurfaceBackgroundColor()
-        lerp(
-            pageBg,
+        val themeContainer = lerp(
+            LegadoTheme.colorScheme.surfaceContainerHigh,
             LegadoTheme.colorScheme.primaryContainer,
-            if (isDark) 0.18f else 0.24f,
+            if (isDark) 0.44f else 0.56f,
         )
+        lerp(pageBg, themeContainer, if (isDark) 0.65f else 0.72f)
     }
     val glassAlpha = if (globalGlass) {
-        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.36f else 0.40f)
+        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.34f else 0.36f)
     } else 0f
     val targetAlpha = when {
-        globalGlass -> (glassAlpha * (1f - 0.18f * p)).coerceIn(0f, 0.94f)
+        globalGlass -> (glassAlpha * (1f - 0.16f * p)).coerceIn(0f, 0.94f)
         isDark -> (baseDarkAlpha - 0.52f * p).coerceIn(0.20f, 0.96f)
         else -> (baseLightAlpha - 0.22f * p).coerceIn(0.20f, 0.96f)
     }

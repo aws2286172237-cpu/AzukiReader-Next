@@ -268,9 +268,6 @@ fun ThemeConfigScreen(
                             )
                         }
                     }
-                }
-
-                SplicedColumnGroup {
                     SearchableSetting("theme.pure_black") {
                         SwitchSettingItem(
                             title = stringResource(R.string.pure_black),
@@ -278,47 +275,6 @@ fun ThemeConfigScreen(
                             onCheckedChange = { value ->
                                 updateTheme { it.copy(isPureBlack = value) }
                             }
-                        )
-                    }
-                    if (theme.appTheme == "wenku8") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.wenku8_reduced_effects),
-                            description = stringResource(R.string.wenku8_reduced_effects_summary),
-                            checked = theme.wenku8ReducedEffects,
-                            onCheckedChange = { value -> updateTheme { it.copy(wenku8ReducedEffects = value) } })
-                    }
-                    // 紧跟在「轻量效果」下方，但不受档案主题限制：扁平化是全局开关。
-                    // 两者互不冲突——轻量效果管特效，扁平化管毛玻璃/阴影/悬浮底栏。
-                    SearchableSetting("theme.flat_ui") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.flat_ui),
-                            description = stringResource(R.string.flat_ui_summary),
-                            checked = theme.flatUiEnabled,
-                            onCheckedChange = { value ->
-                                onIntent(ThemeConfigIntent.SetFlatUi(value))
-                            }
-                        )
-                    }
-                    SearchableSetting("theme.global_glass_blur") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.global_glass_blur),
-                            description = stringResource(R.string.global_glass_blur_summary),
-                            checked = theme.globalGlassBlurEnabled && !theme.flatUiEnabled,
-                            onCheckedChange = { enabled ->
-                                updateTheme {
-                                    it.copy(
-                                        globalGlassBlurEnabled = enabled,
-                                        flatUiEnabled = if (enabled) false else it.flatUiEnabled,
-                                        enableBlur = if (enabled) true else it.enableBlur,
-                                    )
-                                }
-                            }
-                        )
-                    }
-                    SearchableSetting("theme.font_setting") {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.font_setting),
-                            onClick = { onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.Font)) }
                         )
                     }
                     if (theme.appTheme == "12" && (!isMiuixEngine || theme.useMiuixMonet)) {
@@ -329,12 +285,21 @@ fun ThemeConfigScreen(
                             )
                         }
                     }
+                    SearchableSetting("theme.theme_pack") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.theme_pack),
+                            description = stringResource(R.string.theme_pack_s),
+                            onClick = onNavigateToThemeManage
+                        )
+                    }
+                }
+
+                // 分组 2：视觉风格与玻璃效果（合并去重旧版重复的「启用模糊」，统一收拢扁平/玻璃/模糊滑块）
+                SplicedColumnGroup(title = "视觉风格与玻璃效果") {
                     SearchableSetting("theme.compose_engine") {
                         val couiSupported = ThemeResolver.isCouiSupported()
                         val coui = ThemeResolver.COMPOSE_ENGINE_COUI
                         val wenku8Style = ThemeResolver.COMPOSE_ENGINE_WENKU8
-                        // 档案风格由 Material 引擎 + 暖纸配色共同承载：仅当两者同时满足时显示
-                        // 「Wenku8 · 阅读档案」，防止 Miuix / COUI / Mochi 手动选暖纸配色时被错判。
                         val isArchiveStyle = composeEngine == ComposeEngine.Material &&
                             theme.appTheme == ThemeResolver.APP_THEME_WENKU8
                         val selectedValue = when {
@@ -343,8 +308,6 @@ fun ThemeConfigScreen(
                                 if (couiSupported) coui else "material"
                             else -> appShell.composeEngine
                         }
-                        // Switching the root theme disposes the menu. Keep it in a separate
-                        // window so disposal cannot remove a DecorView child during measurement.
                         CompositionLocalProvider(LocalUseWindowPopupForMochiMenu provides true) {
                             DropdownListSettingItem(
                                 title = stringResource(R.string.compose_engine),
@@ -357,6 +320,78 @@ fun ThemeConfigScreen(
                                     onIntent(ThemeConfigIntent.SetComposeEngine(value))
                                 },
                             )
+                        }
+                    }
+                    SearchableSetting("theme.flat_ui") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.flat_ui),
+                            description = stringResource(R.string.flat_ui_summary),
+                            checked = theme.flatUiEnabled,
+                            onCheckedChange = { value ->
+                                onIntent(ThemeConfigIntent.SetFlatUi(value))
+                            }
+                        )
+                    }
+                    val isMochi = composeEngine == ComposeEngine.Mochi
+                    val blurSupported = when (composeEngine) {
+                        ComposeEngine.Material -> true
+                        ComposeEngine.Miuix, ComposeEngine.Mochi ->
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                        ComposeEngine.Coui -> ThemeResolver.isCouiSupported()
+                    }
+                    val glassBlurChecked = blurSupported && theme.globalGlassBlurEnabled && !theme.flatUiEnabled
+                    SearchableSetting("theme.global_glass_blur") {
+                        SearchableSetting("theme.is_blur_enable") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.global_glass_blur),
+                                description = stringResource(R.string.global_glass_blur_summary),
+                                checked = glassBlurChecked,
+                                enabled = blurSupported,
+                                onCheckedChange = { enabled ->
+                                    updateTheme {
+                                        it.copy(
+                                            globalGlassBlurEnabled = enabled,
+                                            flatUiEnabled = if (enabled) false else it.flatUiEnabled,
+                                            enableBlur = enabled,
+                                            mochiScrollEdgeBlurEnabled = if (isMochi) enabled else it.mochiScrollEdgeBlurEnabled,
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = glassBlurChecked) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SliderSettingItem(
+                                title = stringResource(R.string.wenku8_glass_blur),
+                                value = theme.wenku8GlassBlur,
+                                defaultValue = 8f,
+                                valueRange = 0f..24f,
+                                onValueChange = { value ->
+                                    updateTheme { it.copy(wenku8GlassBlur = value) }
+                                }
+                            )
+                            SliderSettingItem(
+                                title = stringResource(R.string.wenku8_glass_opacity),
+                                value = theme.wenku8GlassOpacity * 100f,
+                                defaultValue = 87f,
+                                valueRange = 0f..100f,
+                                valueLabel = { "${it.toInt()}%" },
+                                onValueChange = { value ->
+                                    updateTheme { it.copy(wenku8GlassOpacity = (value / 100f).coerceIn(0f, 1f)) }
+                                }
+                            )
+                            if (!isMochi && composeEngine != ComposeEngine.Coui) {
+                                SearchableSetting("theme.is_blur_progressive_enable") {
+                                    SwitchSettingItem(
+                                        title = stringResource(R.string.is_blur_progressive_enable),
+                                        checked = theme.enableProgressiveBlur,
+                                        onCheckedChange = { value ->
+                                            updateTheme { it.copy(enableProgressiveBlur = value) }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                     if (isMiuixEngine) {
@@ -377,15 +412,18 @@ fun ThemeConfigScreen(
                             )
                         }
                     }
-                    SearchableSetting("theme.change_icon") {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.change_icon),
-                            description = stringResource(R.string.change_icon_summary),
-                            onClick = {
-                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.LauncherIcon))
-                            }
+                    if (theme.appTheme == "wenku8") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.wenku8_reduced_effects),
+                            description = stringResource(R.string.wenku8_reduced_effects_summary),
+                            checked = theme.wenku8ReducedEffects,
+                            onCheckedChange = { value -> updateTheme { it.copy(wenku8ReducedEffects = value) } }
                         )
                     }
+                }
+
+                // 分组 3：动效与交互
+                SplicedColumnGroup(title = "动效与交互") {
                     SearchableSetting("theme.navigation_animation") {
                         val styles = NavigationAnimationStyle.entries
                         DropdownListSettingItem(
@@ -415,9 +453,7 @@ fun ThemeConfigScreen(
                             description = stringResource(R.string.predictive_back_summary),
                             checked = appShell.predictiveBackEnabled,
                             onCheckedChange = {
-                                onIntent(
-                                    ThemeConfigIntent.SetPredictiveBackEnabled(it)
-                                )
+                                onIntent(ThemeConfigIntent.SetPredictiveBackEnabled(it))
                             }
                         )
                     }
@@ -431,6 +467,16 @@ fun ThemeConfigScreen(
                             }
                         )
                     }
+                }
+
+                // 分组 4：字体、背景与图标
+                SplicedColumnGroup(title = "字体、背景与图标") {
+                    SearchableSetting("theme.font_setting") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.font_setting),
+                            onClick = { onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.Font)) }
+                        )
+                    }
                     SearchableSetting("theme.font_scale") {
                         SliderSettingItem(
                             title = stringResource(R.string.font_scale),
@@ -442,17 +488,8 @@ fun ThemeConfigScreen(
                             valueRange = 8f..16f,
                             steps = 7,
                             onValueChange = { value ->
-                                onIntent(
-                                    ThemeConfigIntent.SetFontScale(value.toInt())
-                                )
+                                onIntent(ThemeConfigIntent.SetFontScale(value.toInt()))
                             }
-                        )
-                    }
-                    SearchableSetting("theme.theme_pack") {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.theme_pack),
-                            description = stringResource(R.string.theme_pack_s),
-                            onClick = onNavigateToThemeManage
                         )
                     }
                     SearchableSetting("theme.background_image") {
@@ -462,16 +499,24 @@ fun ThemeConfigScreen(
                             onClick = {
                                 onIntent(
                                     ThemeConfigIntent.ShowSheet(
-                                        ThemeConfigSheet.BackgroundImage(
-                                            BackgroundImageTarget.App
-                                        )
+                                        ThemeConfigSheet.BackgroundImage(BackgroundImageTarget.App)
                                     )
                                 )
                             }
                         )
                     }
+                    SearchableSetting("theme.change_icon") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.change_icon),
+                            description = stringResource(R.string.change_icon_summary),
+                            onClick = {
+                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.LauncherIcon))
+                            }
+                        )
+                    }
                 }
 
+                // 分组 5：主页与导航
                 SplicedColumnGroup(title = stringResource(R.string.main_activity)) {
                     SearchableSetting("theme.main_navigation_settings") {
                         ClickableSettingItem(
@@ -480,29 +525,6 @@ fun ThemeConfigScreen(
                             onClick = {
                                 onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.MainNavigation))
                             },
-                        )
-                    }
-                    SearchableSetting("theme.show_status") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.show_status),
-                            checked = appShell.showStatusBar,
-                            onCheckedChange = {
-                                onIntent(
-                                    ThemeConfigIntent.SetShowStatusBar(it)
-                                )
-                            }
-                        )
-                    }
-                    //TODO:这个可以不要了，在删掉原来的设置页以后删
-                    SearchableSetting("theme.show_swipe_animation") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.show_swipe_animation),
-                            checked = appShell.swipeAnimation,
-                            onCheckedChange = {
-                                onIntent(
-                                    ThemeConfigIntent.SetSwipeAnimation(it)
-                                )
-                            }
                         )
                     }
                     SearchableSetting("theme.top_bottom_bar_settings") {
@@ -514,6 +536,15 @@ fun ThemeConfigScreen(
                             },
                         )
                     }
+                    SearchableSetting("theme.show_status") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.show_status),
+                            checked = appShell.showStatusBar,
+                            onCheckedChange = {
+                                onIntent(ThemeConfigIntent.SetShowStatusBar(it))
+                            }
+                        )
+                    }
                     SearchableSetting("theme.tabletInterface") {
                         DropdownListSettingItem(
                             title = stringResource(R.string.tabletInterface),
@@ -521,9 +552,7 @@ fun ThemeConfigScreen(
                             displayEntries = stringArrayResource(R.array.tabletInterface),
                             entryValues = stringArrayResource(R.array.tabletInterface_value),
                             onValueChange = {
-                                onIntent(
-                                    ThemeConfigIntent.SetTabletInterface(it)
-                                )
+                                onIntent(ThemeConfigIntent.SetTabletInterface(it))
                             }
                         )
                     }
@@ -675,40 +704,7 @@ fun ThemeConfigScreen(
                     }
                 }
 
-                SplicedColumnGroup(title = stringResource(R.string.blur_effects)) {
-                    val isMochi = composeEngine == ComposeEngine.Mochi
-                    val blurSupported = when (composeEngine) {
-                        ComposeEngine.Material -> true
-                        ComposeEngine.Miuix, ComposeEngine.Mochi ->
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                        ComposeEngine.Coui -> ThemeResolver.isCouiSupported()
-                    }
-                    val blurEnabled = if (isMochi) theme.mochiScrollEdgeBlurEnabled else theme.enableBlur
-                    SearchableSetting("theme.is_blur_enable") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.is_blur_enable),
-                            checked = blurSupported && blurEnabled,
-                            enabled = blurSupported,
-                            onCheckedChange = { enabled ->
-                                if (isMochi) updateTheme { it.copy(mochiScrollEdgeBlurEnabled = enabled) }
-                                else onIntent(ThemeConfigIntent.SetBlurEnabled(enabled))
-                            }
-                        )
-                    }
-                    AnimatedVisibility(visible = !isMochi && composeEngine != ComposeEngine.Coui &&
-                        blurSupported && theme.enableBlur
-                    ) {
-                        SearchableSetting("theme.is_blur_progressive_enable") {
-                            SwitchSettingItem(
-                                title = stringResource(R.string.is_blur_progressive_enable),
-                                checked = theme.enableProgressiveBlur,
-                                onCheckedChange = { value ->
-                                    updateTheme { it.copy(enableProgressiveBlur = value) }
-                                }
-                            )
-                        }
-                    }
-                }
+                // 旧版独立「模糊效果」分组已合并去重到上方「视觉风格与玻璃效果」中，不再重复显示。
 
             }
 

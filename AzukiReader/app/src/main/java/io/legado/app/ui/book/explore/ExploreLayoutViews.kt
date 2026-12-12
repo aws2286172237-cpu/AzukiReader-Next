@@ -514,7 +514,10 @@ fun ExploreBentoWallView(
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                (raw * 20f).toInt() / 20f
+            }
         }
     }
     LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
@@ -924,7 +927,10 @@ fun ExploreFocusCarouselView(
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                (raw * 20f).toInt() / 20f
+            }
         }
     }
     LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
@@ -1451,7 +1457,10 @@ fun ExploreWaterfallView(
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
             if (gridState.firstVisibleItemIndex > 0) 1f
-            else (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                (raw * 20f).toInt() / 20f
+            }
         }
     }
     LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
@@ -1615,7 +1624,10 @@ fun ExploreCapsuleListView(
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (listState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                (raw * 20f).toInt() / 20f
+            }
         }
     }
     LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }
@@ -1798,7 +1810,10 @@ fun ExplorePosterGridView(
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
             if (gridState.firstVisibleItemIndex > 0) 1f
-            else (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (gridState.firstVisibleItemScrollOffset / scrollRangePx).coerceIn(0f, 1f)
+                (raw * 20f).toInt() / 20f
+            }
         }
     }
     LaunchedEffect(scrollProgress) { onScrollProgressChanged(scrollProgress) }

@@ -69,7 +69,10 @@ fun rememberLazyListScrollProgress(
     val progress by remember(state, rangePx) {
         derivedStateOf {
             if (state.firstVisibleItemIndex > 0) 1f
-            else (state.firstVisibleItemScrollOffset / rangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (state.firstVisibleItemScrollOffset / rangePx).coerceIn(0f, 1f)
+                (raw * 24f).toInt() / 24f
+            }
         }
     }
     return progress
@@ -87,7 +90,10 @@ fun rememberLazyGridScrollProgress(
     val progress by remember(state, rangePx) {
         derivedStateOf {
             if (state.firstVisibleItemIndex > 0) 1f
-            else (state.firstVisibleItemScrollOffset / rangePx).coerceIn(0f, 1f)
+            else {
+                val raw = (state.firstVisibleItemScrollOffset / rangePx).coerceIn(0f, 1f)
+                (raw * 24f).toInt() / 24f
+            }
         }
     }
     return progress
@@ -104,7 +110,8 @@ fun rememberScrollStateProgress(
     val rangePx = with(LocalDensity.current) { rangeDp.toPx() }.coerceAtLeast(1f)
     val progress by remember(state, rangePx) {
         derivedStateOf {
-            (state.value / rangePx).coerceIn(0f, 1f)
+            val raw = (state.value / rangePx).coerceIn(0f, 1f)
+            (raw * 24f).toInt() / 24f
         }
     }
     return progress
@@ -127,7 +134,8 @@ fun ColorOsProgressiveTopBackdrop(
 
     val progressiveStyle = remember {
         HazeBlurStyle {
-            blurRadius(22.dp)
+            // 14.dp 轻量渐进模糊兼顾丝滑柔焦与高刷 120Hz GPU 帧时间（大幅降低填充率开销）
+            blurRadius(14.dp)
             backgroundColor(Color.Transparent)
             progressive(
                 HazeProgressive.verticalGradient(

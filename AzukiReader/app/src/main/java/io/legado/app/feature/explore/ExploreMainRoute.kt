@@ -260,13 +260,10 @@ fun ExploreMainRoute(
                         )
                     }
                 } else {
-                    val rawCollapseProgress = (tabScrollProgressMap[pagerState.currentPage] ?: 0f)
-                        .coerceIn(0f, 1f)
-                    val collapseProgress by animateFloatAsState(
-                        targetValue = rawCollapseProgress,
-                        animationSpec = tween(durationMillis = 120),
-                        label = "ExploreHeaderCollapseProgress",
-                    )
+                    // 下沉滚动进度读取到顶栏内部，避免滚动每一帧都重组整个 AppScaffold 与 HorizontalPager（稳住 120Hz）
+                    val collapseProgressProvider = {
+                        (tabScrollProgressMap[pagerState.currentPage] ?: 0f).coerceIn(0f, 1f)
+                    }
                     AppScaffold(
                         contentWindowInsets = WindowInsets(0),
                         // 内部已独立维护 stickyHazeState，关闭外层采样避免双层 hazeSource 嵌套冲突
@@ -335,7 +332,7 @@ fun ExploreMainRoute(
                                 sourceName = selectedSource?.name,
                                 kinds = kinds,
                                 selectedTabIndex = pagerState.targetPage,
-                                collapseProgress = collapseProgress,
+                                collapseProgressProvider = collapseProgressProvider,
                                 flatUi = flatUi,
                                 hazeState = stickyHazeState,
                                 onSearchClick = {
@@ -402,7 +399,7 @@ private fun ExploreGlassStickyTopBar(
     sourceName: String?,
     kinds: List<ExploreKind>,
     selectedTabIndex: Int,
-    collapseProgress: Float,
+    collapseProgressProvider: () -> Float,
     flatUi: Boolean,
     hazeState: HazeState?,
     onSearchClick: () -> Unit,
@@ -412,6 +409,7 @@ private fun ExploreGlassStickyTopBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val collapseProgress = collapseProgressProvider()
     val isDark = LegadoTheme.isDark
     val flatBarColor = resolveFlatBarSurfaceColor()
     val hasImageBg = LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark)
@@ -590,17 +588,15 @@ private fun ExploreGlassKindBar(
             listState.animateScrollToItem(selectedTabIndex)
         }
     }
-    val glassSheenBrush = remember(isDark, globalGlass) {
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (isDark) 0.16f else if (globalGlass) 0.46f else 0.28f),
-            1f to Color.White.copy(alpha = if (isDark) 0.03f else 0.06f),
-        )
-    }
-    val themedControlBg = resolveThemedControlSurfaceColor(scrollProgress = p)
-    val themedUnselectedBg = resolveThemedControlSurfaceColor(
+    // 统一对齐图 1「月榜 / 最近更新 / 完结」的通透磨砂玻璃质感：
+    // 去掉多余双层不透明白叠层，让左侧 [≡]、选中项「周榜」与右侧「月榜 / 最近更新 / 完结」风格完全一致。
+    val unifiedGlassBg = resolveThemedControlSurfaceColor(
         scrollProgress = p,
-        baseLightAlpha = if (globalGlass) 0.34f else 0.22f,
-        baseDarkAlpha = if (globalGlass) 0.24f else 0.16f,
+        baseLightAlpha = if (p > 0.08f || globalGlass) 0.28f else 0.78f,
+        baseDarkAlpha = if (p > 0.08f || globalGlass) 0.22f else 0.70f,
+    )
+    val selectedGlassBg = unifiedGlassBg.copy(
+        alpha = (unifiedGlassBg.alpha + if (p > 0.08f || globalGlass) 0.12f else 0.14f).coerceIn(0.16f, 0.92f)
     )
 
     Row(
@@ -611,19 +607,18 @@ private fun ExploreGlassKindBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 左侧 [≡] 分类菜单按钮：与当前主题背景自然融色，开启全局玻璃时通透发光
+        // 左侧 [≡] 分类菜单按钮：与「月榜」同款清透玻璃圆形材质
         val menuBtnBorder = when {
-            globalGlass -> Color.White.copy(alpha = if (isDark) 0.26f else 0.78f)
-            isDark -> Color.White.copy(alpha = 0.16f + 0.12f * p)
-            else -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.64f), p)
+            isDark -> Color.White.copy(alpha = if (p > 0.08f || globalGlass) 0.24f else 0.16f)
+            p > 0.08f || globalGlass -> Color.White.copy(alpha = 0.54f)
+            else -> LegadoTheme.colorScheme.outline.copy(alpha = 0.12f)
         }
         Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(themedControlBg, CircleShape)
-                .background(glassSheenBrush, CircleShape)
-                .border(0.6.dp, menuBtnBorder, CircleShape)
+                .background(unifiedGlassBg, CircleShape)
+                .border(0.65.dp, menuBtnBorder, CircleShape)
                 .clickable(onClick = onKindSheetClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -635,7 +630,7 @@ private fun ExploreGlassKindBar(
             )
         }
 
-        // 右侧横向分类胶囊条：选中胶囊与背景主题融色，开启全局玻璃/上滑时呈现通透磨砂玻璃质感
+        // 右侧横向分类胶囊条：所有胶囊（含选中项「周榜」与未选中「月榜」）统一通透玻璃风格，仅以高光细边+加粗字区分选中态
         LazyRow(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -650,9 +645,9 @@ private fun ExploreGlassKindBar(
                 val selected = index == selectedTabIndex
                 val pillBg by animateColorAsState(
                     targetValue = when {
-                        selected -> themedControlBg
-                        p > 0.08f || globalGlass -> themedUnselectedBg.copy(
-                            alpha = themedUnselectedBg.alpha * (if (globalGlass) 0.55f + 0.45f * p else p)
+                        selected -> selectedGlassBg
+                        p > 0.08f || globalGlass -> unifiedGlassBg.copy(
+                            alpha = unifiedGlassBg.alpha * (if (globalGlass) 0.72f + 0.28f * p else p)
                         )
                         else -> Color.Transparent
                     },
@@ -660,11 +655,11 @@ private fun ExploreGlassKindBar(
                 )
                 val pillBorder by animateColorAsState(
                     targetValue = when {
-                        selected && globalGlass -> Color.White.copy(alpha = if (isDark) 0.28f else 0.80f)
+                        selected && (p > 0.08f || globalGlass) -> Color.White.copy(alpha = if (isDark) 0.34f else 0.72f)
                         selected && isDark -> Color.White.copy(alpha = 0.22f)
-                        selected -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.68f), p)
-                        (p > 0.12f || globalGlass) && isDark -> Color.White.copy(alpha = 0.14f)
-                        p > 0.12f || globalGlass -> Color.White.copy(alpha = 0.46f * (if (globalGlass) 0.5f + 0.5f * p else p))
+                        selected -> LegadoTheme.colorScheme.outline.copy(alpha = 0.14f)
+                        (p > 0.10f || globalGlass) && isDark -> Color.White.copy(alpha = 0.18f)
+                        p > 0.10f || globalGlass -> Color.White.copy(alpha = 0.46f * (if (globalGlass) 0.6f + 0.4f * p else p))
                         else -> Color.Transparent
                     },
                     label = "ExploreKindPillBorder",
@@ -682,8 +677,7 @@ private fun ExploreGlassKindBar(
                         .height(34.dp)
                         .clip(CircleShape)
                         .background(pillBg, CircleShape)
-                        .then(if (selected) Modifier.background(glassSheenBrush, CircleShape) else Modifier)
-                        .border(0.6.dp, pillBorder, CircleShape)
+                        .border(if (selected) 0.85.dp else 0.6.dp, pillBorder, CircleShape)
                         .clickable { onTabSelected(index) }
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
@@ -691,7 +685,7 @@ private fun ExploreGlassKindBar(
                     AppText(
                         text = kind.title,
                         style = LegadoTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = textColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -713,43 +707,30 @@ private fun ExploreTopBarCircleButton(
 ) {
     val p = scrollProgress.coerceIn(0f, 1f)
     val globalGlass = isGlobalGlassBlurActive()
+    // 右上角搜索/切源/更多三个圆钮与下方「月榜 / 最近更新」完全统一通透磨砂玻璃材质（不再实心发白）
     val circleBg = if (showCircleChrome) {
-        resolveThemedControlSurfaceColor(scrollProgress = p)
+        resolveThemedControlSurfaceColor(
+            scrollProgress = p,
+            baseLightAlpha = if (p > 0.08f || globalGlass) 0.28f else 0.78f,
+            baseDarkAlpha = if (p > 0.08f || globalGlass) 0.22f else 0.70f,
+        )
     } else {
         Color.Transparent
     }
     val circleBorder = if (showCircleChrome) {
         when {
-            globalGlass -> Color.White.copy(alpha = if (isDark) 0.28f else 0.80f)
-            isDark -> Color.White.copy(alpha = 0.16f + 0.12f * p)
-            else -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.68f), p)
+            isDark -> Color.White.copy(alpha = if (p > 0.08f || globalGlass) 0.26f else 0.16f)
+            p > 0.08f || globalGlass -> Color.White.copy(alpha = 0.56f)
+            else -> LegadoTheme.colorScheme.outline.copy(alpha = 0.12f)
         }
     } else Color.Transparent
-    val glassSheenBrush = remember(isDark, globalGlass) {
-        Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (isDark) 0.16f else if (globalGlass) 0.46f else 0.28f),
-            1f to Color.White.copy(alpha = if (isDark) 0.03f else 0.06f),
-        )
-    }
     Box(
         modifier = Modifier
             .size(38.dp)
-            .then(
-                if (showCircleChrome) {
-                    Modifier.shadow(
-                        elevation = (2.5f * (1f - 0.45f * p)).dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.08f),
-                        spotColor = Color.Black.copy(alpha = 0.08f),
-                    )
-                } else Modifier
-            )
             .clip(CircleShape)
             .background(circleBg, CircleShape)
-            .then(if (showCircleChrome) Modifier.background(glassSheenBrush, CircleShape) else Modifier)
             .then(
-                if (showCircleChrome) Modifier.border(0.6.dp, circleBorder, CircleShape)
+                if (showCircleChrome) Modifier.border(0.65.dp, circleBorder, CircleShape)
                 else Modifier
             )
             .clickable(onClick = onClick),
