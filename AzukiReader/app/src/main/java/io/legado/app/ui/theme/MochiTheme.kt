@@ -43,9 +43,11 @@ internal fun ProvideMochiTheme(
         systemBarAppearance = false,
         materials = iosMaterials(
             isDark = isDark,
-            glass = !flatUi && Build.VERSION.SDK_INT >= 33 && settings.appShell.useFloatingBottomBarLiquidGlass,
-            blur = !flatUi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && settings.theme.mochiScrollEdgeBlurEnabled,
-            themeAccent = true,
+            glass = !flatUi && Build.VERSION.SDK_INT >= 33 && settings.theme.globalGlassBlurEnabled,
+            blur = !flatUi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                (settings.theme.globalGlassBlurEnabled || settings.theme.mochiScrollEdgeBlurEnabled),
+            // 默认/纯白主题关闭 Mochi 玻璃主色染色，彻底消除 Mochi 弹窗与栏位异常泛蓝
+            themeAccent = !isNeutralWhiteSurfaceMode(),
         ),
         content = {
             CompositionLocalProvider(LocalMochiBackdropRegistry provides registry) {

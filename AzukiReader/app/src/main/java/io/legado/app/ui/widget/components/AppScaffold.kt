@@ -152,7 +152,7 @@ fun AppScaffold(
         nativeSamplingSupported && topBar != null && themeSettings.mochiScrollEdgeBlurEnabled
     val mochiScrollProgress = if (mochiScrollBlur) remember { mutableStateOf<() -> Float>({ 1f }) } else null
     val mochiBackdrop = if (composeEngine == ComposeEngine.Mochi && nativeSamplingSupported &&
-        (mochiTopBarGlassEnabled || bottomBar != null && configuration.appShell.useFloatingBottomBarLiquidGlass)) {
+        (mochiTopBarGlassEnabled || globalGlassBlur)) {
         rememberMochiBackdrop(backdropBaseColor)
     } else null
     val mochiRegistry = LocalMochiBackdropRegistry.current

@@ -329,8 +329,10 @@ fun MainScreen(
     )
     val themeSettings = LocalAppUiConfiguration.current.theme
     val globalGlassActive = !flatUi && themeSettings.globalGlassBlurEnabled
+    // 严格跟随「全局透明玻璃模糊」开关：关闭后彻底移除底栏玻璃模糊，恢复图 2 纯白/主题融色洁净浮底；
+    // 仅「暖纸档案」主题保留其自身效果策略。
     val useLiquidGlass = useFloatingBottomBar &&
-            (globalGlassActive || !wenku8PageMotion || effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur) &&
+            (globalGlassActive || (LegadoTheme.isWenku8 && (effectsPolicy.optics || effectsPolicy.blur))) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var floatingFooterHeight by remember { mutableStateOf(0.dp) }
     val alwaysShowLabel = labelVisibilityMode == "labeled"

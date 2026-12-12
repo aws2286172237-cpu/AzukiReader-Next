@@ -39,26 +39,35 @@ internal fun isNeutralWhiteGlassTheme(appTheme: String): Boolean {
         appTheme == "13"   // 透明
 }
 
+/**
+ * 当前是否处于「默认/中性纯净白底」模式（彻底杜绝 Miuix 未开自定义主题色时把默认蓝混入背景/底栏/按钮）：
+ * - Miuix 未开启「自定义主题色」时：无论历史 appTheme 是什么，一律按纯净白处理，严禁发蓝；
+ * - COUI 非深度自定义主题时：一律按纯净白处理；
+ * - 其余引擎：动态默认 / 纯白 / 黑白 / 电子书 / 透明均为纯净白，手动选彩色主题时才同步主题色。
+ */
+@Composable
+internal fun isNeutralWhiteSurfaceMode(): Boolean {
+    val theme = LocalAppUiConfiguration.current.theme
+    val engine = LegadoTheme.composeEngine
+    if (engine == ComposeEngine.Miuix && !theme.useMiuixMonet) return true
+    if (engine == ComposeEngine.Coui && theme.appTheme != "12") return true
+    return isNeutralWhiteGlassTheme(theme.appTheme)
+}
+
 @Composable
 fun resolveGlobalGlassSurfaceColor(
     alpha: Float = 0.78f,
 ): Color {
     val isDark = LegadoTheme.isDark
-    val appTheme = LocalAppUiConfiguration.current.theme.appTheme
     val neutralBase = if (isDark) Color(0xFF1C1C1E) else Color.White
-    val tintedBase = if (isNeutralWhiteGlassTheme(appTheme)) {
+    val tintedBase = if (isNeutralWhiteSurfaceMode()) {
         neutralBase
     } else {
-        // 手动选择了彩色主题色时，取干净的主题表面色并极轻融入主题主色，整站底色统一不发灰不发脏
-        val surfaceTone = lerp(
+        // 仅在用户显式启用彩色主题色时，取干净的主题表面色（严禁混入高饱和 primaryContainer 导致发蓝发脏）
+        lerp(
             neutralBase,
             LegadoTheme.colorScheme.surfaceContainerLow,
-            if (isDark) 0.75f else 0.85f,
-        )
-        lerp(
-            surfaceTone,
-            LegadoTheme.colorScheme.primary,
-            if (isDark) 0.08f else 0.06f,
+            if (isDark) 0.78f else 0.88f,
         )
     }
     return tintedBase.copy(alpha = alpha.coerceIn(0f, 1f))
@@ -66,7 +75,7 @@ fun resolveGlobalGlassSurfaceColor(
 
 /**
  * 全站顶栏圆形按钮与发现页胶囊的统一融色基底：
- * - 默认主题（Miuix / Mochi / Material / COUI）与纯白主题：纯净亮白/深炭圆钮，绝不异常发蓝；
+ * - 默认主题（含 Miuix 未开自定义主题色、Mochi、Material、COUI）与纯白主题：纯净亮白/深炭圆钮，绝不异常发蓝；
  * - 手动切换彩色主题色时：轻柔跟随主题表面色融色；
  * - 开启「全局透明玻璃模糊」或滚动进入暗雾顶栏时呈现视频同款清透亮雾玻璃质感。
  */
@@ -79,17 +88,15 @@ fun resolveThemedControlSurfaceColor(
     val isDark = LegadoTheme.isDark
     val p = scrollProgress.coerceIn(0f, 1f)
     val globalGlass = isGlobalGlassBlurActive()
-    val appTheme = LocalAppUiConfiguration.current.theme.appTheme
     val neutralBase = if (isDark) Color(0xFF262629) else Color.White
-    val themedBase = if (isNeutralWhiteGlassTheme(appTheme)) {
+    val themedBase = if (isNeutralWhiteSurfaceMode()) {
         neutralBase
     } else {
-        val surfaceTone = lerp(
+        lerp(
             neutralBase,
             LegadoTheme.colorScheme.surfaceContainerLow,
-            if (isDark) 0.72f else 0.82f,
+            if (isDark) 0.75f else 0.85f,
         )
-        lerp(surfaceTone, LegadoTheme.colorScheme.primary, if (isDark) 0.08f else 0.06f)
     }
     val targetAlpha = when {
         globalGlass -> (if (isDark) 0.50f else 0.62f) - 0.14f * p
@@ -124,13 +131,12 @@ fun resolveVideoGlassBorderBrush(isDark: Boolean = LegadoTheme.isDark): Brush {
 @Composable
 fun resolveGlobalGlassBorder(): BorderStroke {
     val isDark = LegadoTheme.isDark
-    val appTheme = LocalAppUiConfiguration.current.theme.appTheme
     val primary = LegadoTheme.colorScheme.primary
     val baseBorder = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.82f)
-    val color = if (isNeutralWhiteGlassTheme(appTheme)) {
+    val color = if (isNeutralWhiteSurfaceMode()) {
         baseBorder
     } else {
-        lerp(baseBorder, primary.copy(alpha = if (isDark) 0.24f else 0.18f), 0.20f)
+        lerp(baseBorder, primary.copy(alpha = if (isDark) 0.24f else 0.18f), 0.16f)
     }
     return BorderStroke(0.85.dp, color)
 }
@@ -211,9 +217,8 @@ fun resolveFlatBarSurfaceColor(): Color {
     val theme = LocalAppUiConfiguration.current.theme
     return when {
         isDark && theme.isPureBlack -> Color.Black
-        !isNeutralWhiteGlassTheme(theme.appTheme) -> resolveGlobalGlassSurfaceColor(alpha = 1f)
-        !isDark -> Color.White
-        else -> Color(0xFF141416)
+        isNeutralWhiteSurfaceMode() -> if (!isDark) Color.White else Color(0xFF141416)
+        else -> LegadoTheme.colorScheme.background
     }
 }
 

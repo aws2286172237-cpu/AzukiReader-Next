@@ -186,7 +186,7 @@ fun FloatingBottomBar(
     } else {
         LegadoTheme.colorScheme.primary
     }
-    val isPureWhiteOrNeutral = io.legado.app.ui.theme.isNeutralWhiteGlassTheme(themeSettings.appTheme)
+    val isPureWhiteOrNeutral = io.legado.app.ui.theme.isNeutralWhiteSurfaceMode()
     // 100% 尊重设置中的「底栏透明度」与「底栏模糊透明度」滑块，拖动立刻实时生效
     val opacityFactor = (themeSettings.bottomBarOpacity.coerceIn(0, 100) / 100f)
     val blurAlphaFactor = (themeSettings.bottomBarBlurAlpha.coerceIn(0, 100) / 100f)
@@ -223,10 +223,10 @@ fun FloatingBottomBar(
         )
     }
     val solidBorderColor = if (isInLightTheme) {
-        if (isPureWhiteOrNeutral) Color.Black.copy(alpha = 0.06f)
-        else accentColor.copy(alpha = 0.14f)
+        if (isPureWhiteOrNeutral) Color.Black.copy(alpha = 0.05f)
+        else accentColor.copy(alpha = 0.12f)
     } else {
-        Color.White.copy(alpha = 0.10f)
+        Color.White.copy(alpha = 0.09f)
     }
     val softShadowColor = Color.Black.copy(alpha = if (isInLightTheme) 0.09f else 0.26f)
 
@@ -440,14 +440,14 @@ fun FloatingBottomBar(
                             .border(width = 1.dp, brush = glassSpecularBorder, shape = capsuleShape)
                         else -> Modifier
                             .shadow(
-                                elevation = 8.dp,
+                                elevation = 10.dp,
                                 shape = capsuleShape,
                                 clip = false,
                                 ambientColor = softShadowColor,
                                 spotColor = softShadowColor,
                             )
                             .background(containerColor, capsuleShape)
-                            .border(width = 0.75.dp, color = solidBorderColor, shape = capsuleShape)
+                            .border(width = 0.5.dp, color = solidBorderColor, shape = capsuleShape)
                     },
                 )
                 .then(
