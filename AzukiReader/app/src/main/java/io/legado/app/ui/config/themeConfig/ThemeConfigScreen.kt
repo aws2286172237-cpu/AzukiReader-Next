@@ -344,7 +344,7 @@ fun ThemeConfigScreen(
                         SearchableSetting("theme.is_blur_enable") {
                             SwitchSettingItem(
                                 title = stringResource(R.string.global_glass_blur),
-                                description = stringResource(R.string.global_glass_blur_summary),
+                                description = "开启后全站底栏、菜单与浮层使用通透磨砂玻璃（细节强度可在「性能与动效」微调，关闭仍保留顶栏下滑模糊）",
                                 checked = glassBlurChecked,
                                 enabled = blurSupported,
                                 onCheckedChange = { enabled ->
@@ -352,46 +352,24 @@ fun ThemeConfigScreen(
                                         it.copy(
                                             globalGlassBlurEnabled = enabled,
                                             flatUiEnabled = if (enabled) false else it.flatUiEnabled,
-                                            enableBlur = enabled,
-                                            mochiScrollEdgeBlurEnabled = if (isMochi) enabled else it.mochiScrollEdgeBlurEnabled,
+                                            // 仅关闭玻璃材质浮层，统一保留全站顶栏下滑渐进模糊，不再一并清空 enableBlur
+                                            enableBlur = if (enabled) true else it.enableBlur,
+                                            mochiScrollEdgeBlurEnabled = if (isMochi && enabled) true else it.mochiScrollEdgeBlurEnabled,
                                         )
                                     }
                                 }
                             )
                         }
                     }
-                    AnimatedVisibility(visible = glassBlurChecked) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            SliderSettingItem(
-                                title = stringResource(R.string.wenku8_glass_blur),
-                                value = theme.wenku8GlassBlur,
-                                defaultValue = 8f,
-                                valueRange = 0f..24f,
-                                onValueChange = { value ->
-                                    updateTheme { it.copy(wenku8GlassBlur = value) }
+                    AnimatedVisibility(visible = glassBlurChecked && !isMochi && composeEngine != ComposeEngine.Coui) {
+                        SearchableSetting("theme.is_blur_progressive_enable") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.is_blur_progressive_enable),
+                                checked = theme.enableProgressiveBlur,
+                                onCheckedChange = { value ->
+                                    updateTheme { it.copy(enableProgressiveBlur = value) }
                                 }
                             )
-                            SliderSettingItem(
-                                title = stringResource(R.string.wenku8_glass_opacity),
-                                value = theme.wenku8GlassOpacity * 100f,
-                                defaultValue = 87f,
-                                valueRange = 0f..100f,
-                                valueLabel = { "${it.toInt()}%" },
-                                onValueChange = { value ->
-                                    updateTheme { it.copy(wenku8GlassOpacity = (value / 100f).coerceIn(0f, 1f)) }
-                                }
-                            )
-                            if (!isMochi && composeEngine != ComposeEngine.Coui) {
-                                SearchableSetting("theme.is_blur_progressive_enable") {
-                                    SwitchSettingItem(
-                                        title = stringResource(R.string.is_blur_progressive_enable),
-                                        checked = theme.enableProgressiveBlur,
-                                        onCheckedChange = { value ->
-                                            updateTheme { it.copy(enableProgressiveBlur = value) }
-                                        }
-                                    )
-                                }
-                            }
                         }
                     }
                     if (isMiuixEngine) {
@@ -399,26 +377,19 @@ fun ThemeConfigScreen(
                             SwitchSettingItem(
                                 title = stringResource(R.string.hyper_os4_components),
                                 description = stringResource(R.string.hyper_os4_components_summary),
-                                checked = theme.useHyperOs4Components,
+                                checked = theme.useHyperOs4Components && !theme.flatUiEnabled,
                                 enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                                 onCheckedChange = { enabled ->
                                     updateTheme {
                                         it.copy(
                                             useHyperOs4Components = enabled,
                                             miuixTopBarLiquidGlass = enabled,
+                                            flatUiEnabled = if (enabled) false else it.flatUiEnabled,
                                         )
                                     }
                                 },
                             )
                         }
-                    }
-                    if (theme.appTheme == "wenku8") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.wenku8_reduced_effects),
-                            description = stringResource(R.string.wenku8_reduced_effects_summary),
-                            checked = theme.wenku8ReducedEffects,
-                            onCheckedChange = { value -> updateTheme { it.copy(wenku8ReducedEffects = value) } }
-                        )
                     }
                 }
 
@@ -1125,8 +1096,10 @@ fun ThemeConfigScreen(
     LauncherIconPickerSheet(
         show = state.activeSheet == ThemeConfigSheet.LauncherIcon,
         selectedValue = appShell.launcherIcon,
+        customIconPath = appShell.customLauncherIconPath,
         onDismissRequest = { onIntent(ThemeConfigIntent.DismissSheet) },
-        onValueChange = { onIntent(ThemeConfigIntent.SelectLauncherIcon(it)) }
+        onValueChange = { onIntent(ThemeConfigIntent.SelectLauncherIcon(it)) },
+        onRequestCustomIcon = { onIntent(ThemeConfigIntent.RequestCustomLauncherIcon) },
     )
 
     ColorPickerSheet(

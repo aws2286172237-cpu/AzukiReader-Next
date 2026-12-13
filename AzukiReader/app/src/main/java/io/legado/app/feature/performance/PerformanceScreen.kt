@@ -71,14 +71,6 @@ fun PerformanceScreen(
         ) {
             if (state.saveFailed) item { AppText(stringResource(R.string.wenku8_save_failed)) }
             item {
-                SplicedColumnGroup(title = stringResource(R.string.wenku8_navigation_visibility)) {
-                    SwitchSettingItem(title = stringResource(R.string.wenku8_show_discovery), checked = state.shell.showDiscovery,
-                        onCheckedChange = { onIntent(PerformanceIntent.Discovery(it)) })
-                    SwitchSettingItem(title = stringResource(R.string.wenku8_show_rss), checked = state.shell.showRss,
-                        onCheckedChange = { onIntent(PerformanceIntent.Rss(it)) })
-                }
-            }
-            item {
                 SplicedColumnGroup(title = stringResource(R.string.wenku8_glass_appearance)) {
                     val previewBackdrop = rememberLayerBackdrop()
                     Box(Modifier.fillMaxWidth().height(94.dp).padding(12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {

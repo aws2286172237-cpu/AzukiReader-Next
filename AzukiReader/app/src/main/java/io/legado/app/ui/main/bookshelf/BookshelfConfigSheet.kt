@@ -5,48 +5,60 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.domain.model.settings.BookshelfSettings
-import io.legado.app.ui.config.themeConfig.LabelColorManageSheet
+import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore
+import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStyle
 import io.legado.app.ui.config.themeConfig.TagColorPair
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.widget.components.alert.AppAlertDialog
-import io.legado.app.ui.widget.components.checkBox.CheckboxItem
-import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
-import io.legado.app.ui.widget.components.divider.PillDivider
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
+import io.legado.app.ui.theme.resolveOverlayGlassTileColor
 import io.legado.app.ui.widget.components.divider.PillHeaderDivider
+import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSwitchSettingItem
+import io.legado.app.ui.widget.components.text.AppText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,24 +66,25 @@ fun BookshelfConfigSheet(
     show: Boolean,
     settings: BookshelfSettings,
     onUpdate: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
-    enableCustomTagColors: Boolean,
-    customTagColors: List<TagColorPair>,
-    themeColor: Int,
-    onCustomTagColorsEnabledChange: (Boolean) -> Unit,
-    onCustomTagColorsChange: (List<TagColorPair>) -> Unit,
-    onDismissRequest: () -> Unit
+    @Suppress("UNUSED_PARAMETER") enableCustomTagColors: Boolean,
+    @Suppress("UNUSED_PARAMETER") customTagColors: List<TagColorPair>,
+    @Suppress("UNUSED_PARAMETER") themeColor: Int,
+    @Suppress("UNUSED_PARAMETER") onCustomTagColorsEnabledChange: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onCustomTagColorsChange: (List<TagColorPair>) -> Unit,
+    onDismissRequest: () -> Unit,
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    var showLabelColorManage by remember { mutableStateOf(false) }
-    var showColorPicker by remember { mutableStateOf(false) }
-    var showColorPickerDark by remember { mutableStateOf(false) }
-    var showTagContentDialog by rememberSaveable { mutableStateOf(false) }
+    val itemTileColor = if (isGlobalGlassBlurActive()) {
+        resolveOverlayGlassTileColor()
+    } else {
+        LegadoTheme.colorScheme.surface
+    }
 
     AppModalBottomSheet(
         title = stringResource(R.string.bookshelf_layout),
         show = show,
-        onDismissRequest = onDismissRequest
+        onDismissRequest = onDismissRequest,
     ) {
         Column(
             modifier = Modifier
@@ -80,7 +93,67 @@ fun BookshelfConfigSheet(
                 .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PillHeaderDivider(title = stringResource(R.string.group))
+            // 分组 1：顶部书架展示风格（清晰置顶，不再藏在分组里）
+            PillHeaderDivider(title = "书架展示风格")
+
+            val showcaseStyle by BookshelfShowcaseStore.style.collectAsStateWithLifecycle()
+            val autoMotionEnabled by BookshelfShowcaseStore.autoMotionEnabled.collectAsStateWithLifecycle()
+
+            CompactSwitchSettingItem(
+                title = "书架风格分栏",
+                description = "开启后顶部展示 3D / 动态书架，关闭则仅显示纯书籍列表",
+                checked = settings.wenku8ShowArchiveShelf,
+                color = itemTileColor,
+                onCheckedChange = { value ->
+                    onUpdate { it.copy(wenku8ShowArchiveShelf = value) }
+                },
+            )
+
+            AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BookshelfShowcaseStyleSelector(
+                        selectedStyle = showcaseStyle,
+                        onSelectStyle = { BookshelfShowcaseStore.setStyle(it) },
+                    )
+
+                    CompactSliderSettingItem(
+                        title = "分栏显示书籍数量",
+                        description = "对全部 7 种书架风格生效（按当前排序取前 N 本）",
+                        value = settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100).toFloat(),
+                        valueRange = 1f..100f,
+                        steps = 98,
+                        onValueChange = { value ->
+                            onUpdate { it.copy(wenku8ArchiveShelfBookCount = value.toInt().coerceIn(1, 100)) }
+                        },
+                    )
+
+                    CompactSwitchSettingItem(
+                        title = "书架轮播/位移无限循环",
+                        description = "开启后藏书较少也会首尾相连循环展示",
+                        checked = settings.bookshelfInfiniteLoop,
+                        color = itemTileColor,
+                        onCheckedChange = { value ->
+                            onUpdate { it.copy(bookshelfInfiniteLoop = value) }
+                        },
+                    )
+
+                    CompactSwitchSettingItem(
+                        title = "书架自动动画",
+                        description = "开启后倾斜书环、唱片书墙、双排位移自动运转；关闭后仅响应手动滑动",
+                        checked = autoMotionEnabled,
+                        color = itemTileColor,
+                        onCheckedChange = { enabled ->
+                            BookshelfShowcaseStore.setAutoMotionEnabled(enabled)
+                        },
+                    )
+                }
+            }
+
+            // 分组 2：分组与排序
+            PillHeaderDivider(title = "分组与排序")
 
             CompactDropdownSettingItem(
                 title = stringResource(R.string.group_style),
@@ -89,67 +162,17 @@ fun BookshelfConfigSheet(
                 entryValues = Array(stringArrayResource(R.array.group_style).size) { it.toString() },
                 onValueChange = { value ->
                     onUpdate { it.copy(bookGroupStyle = value.toInt()) }
-                }
+                },
             )
 
             CompactSwitchSettingItem(
                 title = stringResource(R.string.hide_empty_groups),
                 checked = settings.hideEmptyGroups,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemTileColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(hideEmptyGroups = value) }
-                }
+                },
             )
-
-            val useMarqueeShelf by io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore.useMarqueeShelf.collectAsStateWithLifecycle()
-
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.wenku8_show_archive_shelf),
-                checked = settings.wenku8ShowArchiveShelf,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(wenku8ShowArchiveShelf = value) }
-                }
-            )
-
-            // 与「显示立体书架分栏」自然配合：开启时在上方区域替代 3D 书架展示双排反向位移书封，关闭时恢复 3D 书架。
-            AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
-                CompactSwitchSettingItem(
-                    title = "双排位移书封",
-                    description = "开启后以双排反向无缝位移书封替代 3D 书架，关闭恢复 3D 书架",
-                    checked = useMarqueeShelf,
-                    color = LegadoTheme.colorScheme.surface,
-                    onCheckedChange = { value ->
-                        io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore.setUseMarqueeShelf(value)
-                    }
-                )
-            }
-
-            // 数量与无限循环对 3D 书架与双排位移书封同时生效；下方书籍列表始终显示全部书籍。
-            AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
-                CompactSliderSettingItem(
-                    title = "分栏显示书籍数量",
-                    description = "对 3D 书架与双排位移书封同时生效（按当前排序取前 N 本）",
-                    value = settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100).toFloat(),
-                    valueRange = 1f..100f,
-                    steps = 98,
-                    onValueChange = { value -> onUpdate { it.copy(wenku8ArchiveShelfBookCount = value.toInt().coerceIn(1, 100)) } },
-                )
-            }
-
-            AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
-                CompactSwitchSettingItem(
-                    title = "书架轮播/位移无限循环",
-                    description = "对 3D 书架与双排位移书封同时生效；开启后藏书较少也自动循环铺满",
-                    checked = settings.bookshelfInfiniteLoop,
-                    color = LegadoTheme.colorScheme.surface,
-                    onCheckedChange = { value ->
-                        onUpdate { it.copy(bookshelfInfiniteLoop = value) }
-                    }
-                )
-            }
-
-            PillHeaderDivider(title = stringResource(R.string.sort))
 
             CompactDropdownSettingItem(
                 title = stringResource(R.string.sort),
@@ -158,26 +181,25 @@ fun BookshelfConfigSheet(
                 entryValues = Array(stringArrayResource(R.array.bookshelf_px_array).size) { it.toString() },
                 onValueChange = { value ->
                     onUpdate { it.copy(bookshelfSort = value.toInt()) }
-                }
+                },
             )
 
-            // Sort Order
             CompactDropdownSettingItem(
                 title = stringResource(R.string.sort_order),
                 selectedValue = settings.bookshelfSortOrder.toString(),
                 displayEntries = arrayOf(
                     stringResource(R.string.ascending_order),
-                    stringResource(R.string.descending_order)
+                    stringResource(R.string.descending_order),
                 ),
                 entryValues = arrayOf("0", "1"),
                 onValueChange = { value ->
                     onUpdate { it.copy(bookshelfSortOrder = value.toInt()) }
-                }
+                },
             )
 
+            // 分组 3：列表与网格布局（只保留真正实时生效、不与主题风格冲突的精简项）
             PillHeaderDivider(title = stringResource(R.string.bookshelf_section_layout))
 
-            // Layout Mode (non-folder)
             val layoutMode =
                 if (isLandscape) settings.bookshelfLayoutModeLandscape
                 else settings.bookshelfLayoutModePortrait
@@ -185,115 +207,26 @@ fun BookshelfConfigSheet(
                 if (isLandscape) settings.bookshelfFolderLayoutModeLandscape
                 else settings.bookshelfFolderLayoutModePortrait
 
-            // Folder Layout Mode
             AnimatedVisibility(visible = settings.bookGroupStyle == 2) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-
-                    CompactDropdownSettingItem(
-                        title = stringResource(R.string.folder_layout_mode),
-                        description = stringResource(if (isLandscape) R.string.screen_landscape else R.string.screen_portrait),
-                        selectedValue = folderLayoutMode.toString(),
-                        displayEntries = arrayOf(stringResource(R.string.layout_mode_list), stringResource(R.string.layout_mode_grid)),
-                        entryValues = arrayOf("0", "1"),
-                        onValueChange = { value ->
-                            onUpdate {
-                                if (isLandscape) {
-                                    it.copy(bookshelfFolderLayoutModeLandscape = value.toInt())
-                                } else {
-                                    it.copy(bookshelfFolderLayoutModePortrait = value.toInt())
-                                }
+                CompactDropdownSettingItem(
+                    title = stringResource(R.string.folder_layout_mode),
+                    description = stringResource(if (isLandscape) R.string.screen_landscape else R.string.screen_portrait),
+                    selectedValue = folderLayoutMode.toString(),
+                    displayEntries = arrayOf(
+                        stringResource(R.string.layout_mode_list),
+                        stringResource(R.string.layout_mode_grid),
+                    ),
+                    entryValues = arrayOf("0", "1"),
+                    onValueChange = { value ->
+                        onUpdate {
+                            if (isLandscape) {
+                                it.copy(bookshelfFolderLayoutModeLandscape = value.toInt())
+                            } else {
+                                it.copy(bookshelfFolderLayoutModePortrait = value.toInt())
                             }
                         }
-                    )
-
-                    // 分组网格与书籍网格共用「固定列数」开关：关闭时列数由封面宽度推出，此滑杆不生效
-                    AnimatedVisibility(
-                        visible = folderLayoutMode == 1 && settings.bookshelfGridFixedColumns
-                    ) {
-                        val folderGridCount =
-                            if (isLandscape) settings.bookshelfFolderLayoutGridLandscape
-                            else settings.bookshelfFolderLayoutGridPortrait
-                        CompactSliderSettingItem(
-                            title = stringResource(R.string.number_rows_columns),
-                            value = folderGridCount.toFloat(),
-                            valueRange = 1f..15f,
-                            steps = 14,
-                            onValueChange = { value ->
-                                onUpdate {
-                                    if (isLandscape) {
-                                        it.copy(bookshelfFolderLayoutGridLandscape = value.toInt())
-                                    } else {
-                                        it.copy(bookshelfFolderLayoutGridPortrait = value.toInt())
-                                    }
-                                }
-                            }
-                        )
-                    }
-
-                    AnimatedVisibility(visible = folderLayoutMode != 1) {
-                        val folderListCount =
-                            if (isLandscape) settings.bookshelfFolderLayoutListLandscape
-                            else settings.bookshelfFolderLayoutListPortrait
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompactSliderSettingItem(
-                                title = stringResource(R.string.number_rows_columns),
-                                value = folderListCount.toFloat(),
-                                valueRange = 1f..5f,
-                                steps = 4,
-                                onValueChange = { value ->
-                                    onUpdate {
-                                        if (isLandscape) {
-                                            it.copy(bookshelfFolderLayoutListLandscape = value.toInt())
-                                        } else {
-                                            it.copy(bookshelfFolderLayoutListPortrait = value.toInt())
-                                        }
-                                    }
-                                }
-                            )
-
-                            CompactSliderSettingItem(
-                                title = stringResource(R.string.list_cover_width),
-                                value = settings.bookshelfListCoverWidth.toFloat(),
-                                valueRange = 40f..120f,
-                                steps = 80,
-                                onValueChange = { value ->
-                                    onUpdate { it.copy(bookshelfListCoverWidth = value.toInt()) }
-                                }
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = settings.bookGroupStyle == 2 && folderLayoutMode == 0
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CompactDropdownSettingItem(
-                                title = stringResource(R.string.folder_list_style),
-                                selectedValue = settings.bookshelfGroupListStyle.toString(),
-                                displayEntries = arrayOf(stringResource(R.string.group), stringResource(R.string.compact_list), stringResource(R.string.horizontal_cover_count)),
-                                entryValues = arrayOf("0", "1", "2"),
-                                onValueChange = { value ->
-                                    onUpdate { it.copy(bookshelfGroupListStyle = value.toInt()) }
-                                }
-                            )
-                            AnimatedVisibility(visible = settings.bookshelfGroupListStyle == 2) {
-                                CompactSliderSettingItem(
-                                    title = stringResource(R.string.horizontal_cover_count),
-                                    value = settings.bookshelfGroupCoverCount.toFloat(),
-                                    valueRange = 1f..10f,
-                                    steps = 9,
-                                    onValueChange = { value ->
-                                        onUpdate { it.copy(bookshelfGroupCoverCount = value.toInt()) }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    PillDivider()
-                }
+                    },
+                )
             }
 
             CompactDropdownSettingItem(
@@ -302,7 +235,7 @@ fun BookshelfConfigSheet(
                 selectedValue = layoutMode.coerceIn(0, 1).toString(),
                 displayEntries = arrayOf(
                     stringResource(R.string.layout_mode_list),
-                    stringResource(R.string.layout_mode_grid)
+                    stringResource(R.string.layout_mode_grid),
                 ),
                 entryValues = arrayOf("0", "1"),
                 onValueChange = { value ->
@@ -313,15 +246,12 @@ fun BookshelfConfigSheet(
                             it.copy(bookshelfLayoutModePortrait = value.toInt())
                         }
                     }
-                }
+                },
             )
 
-            AnimatedVisibility(
-                visible = layoutMode == 1
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            // 网格视图专属设置
+            AnimatedVisibility(visible = layoutMode == 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactDropdownSettingItem(
                         title = stringResource(R.string.grid_style),
                         selectedValue = settings.bookshelfGridLayout.toString(),
@@ -329,7 +259,7 @@ fun BookshelfConfigSheet(
                         entryValues = Array(stringArrayResource(R.array.bookshelf_grid_layout).size) { it.toString() },
                         onValueChange = { value ->
                             onUpdate { it.copy(bookshelfGridLayout = value.toInt()) }
-                        }
+                        },
                     )
 
                     val gridCount =
@@ -338,26 +268,23 @@ fun BookshelfConfigSheet(
                         title = stringResource(R.string.bookshelf_grid_fixed_columns),
                         description = stringResource(R.string.bookshelf_grid_fixed_columns_summary),
                         checked = settings.bookshelfGridFixedColumns,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemTileColor,
                         onCheckedChange = { checked ->
                             onUpdate { current ->
-                                // 两个开关至少要开一个：都关掉就没有决定尺寸的基准
                                 val next = current.copy(bookshelfGridFixedColumns = checked)
                                 if (!next.bookshelfGridFixedColumns && !next.bookshelfGridFixedCoverWidth) {
                                     next.copy(bookshelfGridFixedCoverWidth = true)
-                                } else {
-                                    next
-                                }
+                                } else next
                             }
-                        }
+                        },
                     )
 
                     AnimatedVisibility(visible = settings.bookshelfGridFixedColumns) {
                         CompactSliderSettingItem(
                             title = stringResource(R.string.number_rows_columns),
                             value = gridCount.toFloat(),
-                            valueRange = 1f..15f,
-                            steps = 14,
+                            valueRange = 1f..8f,
+                            steps = 6,
                             onValueChange = { value ->
                                 onUpdate {
                                     if (isLandscape) {
@@ -366,7 +293,7 @@ fun BookshelfConfigSheet(
                                         it.copy(bookshelfLayoutGridPortrait = value.toInt())
                                     }
                                 }
-                            }
+                            },
                         )
                     }
 
@@ -374,460 +301,469 @@ fun BookshelfConfigSheet(
                         title = stringResource(R.string.bookshelf_grid_fixed_cover_width),
                         description = stringResource(R.string.bookshelf_grid_fixed_cover_width_summary),
                         checked = settings.bookshelfGridFixedCoverWidth,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemTileColor,
                         onCheckedChange = { checked ->
                             onUpdate { current ->
                                 val next = current.copy(bookshelfGridFixedCoverWidth = checked)
                                 if (!next.bookshelfGridFixedColumns && !next.bookshelfGridFixedCoverWidth) {
                                     next.copy(bookshelfGridFixedColumns = true)
-                                } else {
-                                    next
-                                }
+                                } else next
                             }
-                        }
+                        },
                     )
 
                     AnimatedVisibility(visible = settings.bookshelfGridFixedCoverWidth) {
                         CompactSliderSettingItem(
                             title = stringResource(R.string.grid_cover_width),
                             value = settings.bookshelfGridCoverWidth.toFloat(),
-                            valueRange = 40f..150f,
-                            steps = 110,
+                            valueRange = 48f..150f,
+                            steps = 101,
                             onValueChange = { value ->
                                 onUpdate { it.copy(bookshelfGridCoverWidth = value.toInt()) }
-                            }
+                            },
                         )
                     }
 
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.compact_title_font),
                         checked = settings.bookshelfTitleSmallFont,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemTileColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfTitleSmallFont = value) }
-                        }
+                        },
                     )
 
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.center_aligned_title),
                         checked = settings.bookshelfTitleCenter,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemTileColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfTitleCenter = value) }
-                        }
+                        },
                     )
                 }
             }
 
-            AnimatedVisibility(
-                visible = layoutMode != 1
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CompactSwitchSettingItem(
-                        title = stringResource(R.string.show_divider_line),
-                        checked = settings.bookshelfShowDivider,
-                        color = LegadoTheme.colorScheme.surface,
-                        onCheckedChange = { value ->
-                            onUpdate { it.copy(bookshelfShowDivider = value) }
-                        }
-                    )
-
-                    CompactClickableSettingItem(
-                        title = stringResource(R.string.day_card_bg_color),
-                        color = LegadoTheme.colorScheme.surface,
-                        onClick = { showColorPicker = true },
-                        trailingContent = {
-                            if (settings.bookshelfCardColor != 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(settings.bookshelfCardColor))
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant,
-                                            CircleShape
-                                        )
-                                )
-                            }
-                        }
-                    )
-
-                    CompactClickableSettingItem(
-                        title = stringResource(R.string.night_card_bg_color),
-                        color = LegadoTheme.colorScheme.surface,
-                        onClick = { showColorPickerDark = true },
-                        trailingContent = {
-                            if (settings.bookshelfCardColorDark != 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(settings.bookshelfCardColorDark))
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant,
-                                            CircleShape
-                                        )
-                                )
-                            }
-                        }
+            // 列表视图专属设置（全部已实时接入 Wenku8ShelfCatalogueRow）
+            AnimatedVisibility(visible = layoutMode != 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactSliderSettingItem(
+                        title = stringResource(R.string.list_cover_width),
+                        value = settings.bookshelfListCoverWidth.coerceIn(40, 88).toFloat(),
+                        valueRange = 40f..88f,
+                        steps = 47,
+                        onValueChange = { value ->
+                            onUpdate { it.copy(bookshelfListCoverWidth = value.toInt()) }
+                        },
                     )
 
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.compact_details),
                         checked = settings.bookshelfLayoutCompact,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemTileColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(bookshelfLayoutCompact = value) }
-                        }
+                        },
                     )
 
-                    val listColCount =
-                        if (isLandscape) settings.bookshelfLayoutListLandscape else settings.bookshelfLayoutListPortrait
-                    CompactSliderSettingItem(
-                        title = stringResource(R.string.list_cover_width),
-                        value = settings.bookshelfListCoverWidth.toFloat(),
-                        valueRange = 40f..120f,
-                        steps = 80,
-                        onValueChange = { value ->
-                            onUpdate { it.copy(bookshelfListCoverWidth = value.toInt()) }
-                        }
-                    )
-
-                    CompactSliderSettingItem(
-                        title = stringResource(R.string.number_rows_columns),
-                        value = listColCount.toFloat(),
-                        valueRange = 1f..5f,
-                        steps = 4,
-                        onValueChange = { value ->
-                            onUpdate {
-                                if (isLandscape) {
-                                    it.copy(bookshelfLayoutListLandscape = value.toInt())
-                                } else {
-                                    it.copy(bookshelfLayoutListPortrait = value.toInt())
-                                }
-                            }
-                        }
+                    CompactSwitchSettingItem(
+                        title = stringResource(R.string.show_divider_line),
+                        checked = settings.bookshelfShowDivider,
+                        color = itemTileColor,
+                        onCheckedChange = { value ->
+                            onUpdate { it.copy(bookshelfShowDivider = value) }
+                        },
                     )
 
                     CompactSwitchSettingItem(
                         title = stringResource(R.string.show_more_info),
                         checked = settings.showBookIntro,
-                        color = LegadoTheme.colorScheme.surface,
+                        color = itemTileColor,
                         onCheckedChange = { value ->
                             onUpdate { it.copy(showBookIntro = value) }
-                        }
+                        },
                     )
 
                     AnimatedVisibility(visible = settings.showBookIntro) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CompactSwitchSettingItem(
-                                title = stringResource(R.string.center_cover_vertically),
-                                description = stringResource(R.string.center_cover_vertically_description),
-                                checked = settings.bookshelfListCoverCenter,
-                                color = LegadoTheme.colorScheme.surface,
-                                onCheckedChange = { value ->
-                                    onUpdate { it.copy(bookshelfListCoverCenter = value) }
-                                }
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             CompactSwitchSettingItem(
                                 title = stringResource(R.string.show_latest_chapter),
                                 checked = settings.bookshelfShowLatestChapter,
-                                color = LegadoTheme.colorScheme.surface,
+                                color = itemTileColor,
                                 onCheckedChange = { value ->
                                     onUpdate { it.copy(bookshelfShowLatestChapter = value) }
-                                }
+                                },
                             )
 
                             CompactSwitchSettingItem(
                                 title = stringResource(R.string.show_synopsis),
                                 checked = settings.bookshelfShowIntro,
-                                color = LegadoTheme.colorScheme.surface,
+                                color = itemTileColor,
                                 onCheckedChange = { value ->
                                     onUpdate { it.copy(bookshelfShowIntro = value) }
-                                }
+                                },
                             )
-                            AnimatedVisibility(visible = settings.bookshelfShowIntro && layoutMode == 0) {
-                                CompactSwitchSettingItem(
-                                    title = stringResource(R.string.show_synopsis_below_content),
-                                    checked = settings.bookshelfListIntroBelowContent,
-                                    color = LegadoTheme.colorScheme.surface,
-                                    onCheckedChange = { value ->
-                                        onUpdate { it.copy(bookshelfListIntroBelowContent = value) }
-                                    }
-                                )
-                            }
-                            AnimatedVisibility(
-                                visible = settings.bookshelfShowIntro
-                            ) {
+
+                            AnimatedVisibility(visible = settings.bookshelfShowIntro) {
                                 CompactSliderSettingItem(
                                     title = stringResource(R.string.synopsis_lines),
-                                    description = if (settings.bookshelfIntroMaxLines == 0) stringResource(R.string.show_all_synopsis) else stringResource(R.string.show_lines_synopsis, settings.bookshelfIntroMaxLines),
+                                    description = if (settings.bookshelfIntroMaxLines == 0) {
+                                        stringResource(R.string.show_all_synopsis)
+                                    } else {
+                                        stringResource(R.string.show_lines_synopsis, settings.bookshelfIntroMaxLines)
+                                    },
                                     value = settings.bookshelfIntroMaxLines.toFloat(),
-                                    valueRange = 0f..10f,
-                                    steps = 10,
+                                    valueRange = 0f..6f,
+                                    steps = 5,
                                     onValueChange = { value ->
                                         onUpdate { it.copy(bookshelfIntroMaxLines = value.toInt()) }
-                                    }
+                                    },
                                 )
-                            }
-                            CompactSwitchSettingItem(
-                                title = stringResource(R.string.show_tags),
-                                checked = settings.bookshelfShowTag,
-                                color = LegadoTheme.colorScheme.surface,
-                                onCheckedChange = { value ->
-                                    onUpdate { it.copy(bookshelfShowTag = value) }
-                                }
-                            )
-                            AnimatedVisibility(
-                                visible = settings.bookshelfShowTag
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    val selectedTagSources = listOfNotNull(
-                                        stringResource(R.string.bookshelf_tag_custom)
-                                            .takeIf { settings.bookshelfShowCustomTags },
-                                        stringResource(R.string.source_categories)
-                                            .takeIf { settings.bookshelfShowSourceTags },
-                                        stringResource(R.string.bookshelf_tag_word_count)
-                                            .takeIf { settings.bookshelfShowWordCount },
-                                    )
-                                    CompactClickableSettingItem(
-                                        title = stringResource(R.string.bookshelf_tag_content),
-                                        description = selectedTagSources.joinToString(" · ")
-                                            .ifEmpty { stringResource(R.string.bookshelf_tag_none) },
-                                        color = LegadoTheme.colorScheme.surface,
-                                        onClick = { showTagContentDialog = true },
-                                    )
-                                    CompactSwitchSettingItem(
-                                        title = stringResource(R.string.custom_tag_colors),
-                                        checked = enableCustomTagColors,
-                                        color = LegadoTheme.colorScheme.surface,
-                                        onCheckedChange = onCustomTagColorsEnabledChange
-                                    )
-                                    AnimatedVisibility(visible = enableCustomTagColors) {
-                                        CompactClickableSettingItem(
-                                            title = stringResource(R.string.manage_tag_colors),
-                                            color = LegadoTheme.colorScheme.surface,
-                                            onClick = { showLabelColorManage = true }
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
                 }
             }
 
-
-
             CompactSliderSettingItem(
                 title = stringResource(R.string.max_title_lines),
-                value = settings.bookshelfTitleMaxLines.toFloat(),
+                value = settings.bookshelfTitleMaxLines.coerceIn(1, 5).toFloat(),
                 valueRange = 1f..5f,
-                steps = 4,
+                steps = 3,
                 onValueChange = { value ->
                     onUpdate { it.copy(bookshelfTitleMaxLines = value.toInt()) }
-                }
+                },
             )
 
             CompactSwitchSettingItem(
                 title = stringResource(R.string.cover_shadow),
                 checked = settings.bookshelfCoverShadow,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemTileColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(bookshelfCoverShadow = value) }
-                }
+                },
             )
 
-            PillHeaderDivider(title = stringResource(R.string.bookshelf_section_badge))
+            // 分组 4：角标与操作
+            PillHeaderDivider(title = "角标与操作")
 
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_unread),
                 checked = settings.showUnread,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemTileColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showUnread = value) }
-                }
-            )
-
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.show_unread_new),
-                checked = settings.showUnreadNew,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(showUnreadNew = value) }
-                }
-            )
-
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.show_wait_up_count),
-                checked = settings.showWaitUpCount,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(showWaitUpCount = value) }
-                }
+                },
             )
 
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_book_count),
                 checked = settings.showBookCount,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemTileColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showBookCount = value) }
-                }
+                },
             )
-
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.show_last_update_time),
-                checked = settings.showLastUpdateTime,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(showLastUpdateTime = value) }
-                }
-            )
-
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.show_tip),
-                checked = settings.showTip,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(showTip = value) }
-                }
-            )
-
-            PillHeaderDivider(title = stringResource(R.string.other))
 
             CompactSwitchSettingItem(
                 title = stringResource(R.string.search_filter_first),
                 description = stringResource(R.string.bookshelf_search_button_hint),
                 checked = settings.bookshelfSearchActionDirectToSearch,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemTileColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(bookshelfSearchActionDirectToSearch = value) }
-                }
+                },
             )
 
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_bookshelf_fast_scroller),
                 checked = settings.showBookshelfFastScroller,
-                color = LegadoTheme.colorScheme.surface,
+                color = itemTileColor,
                 onCheckedChange = { value ->
                     onUpdate { it.copy(showBookshelfFastScroller = value) }
-                }
-            )
-
-            CompactSwitchSettingItem(
-                title = stringResource(R.string.show_bookshelf_tab_menu),
-                checked = settings.shouldShowExpandButton,
-                color = LegadoTheme.colorScheme.surface,
-                onCheckedChange = { value ->
-                    onUpdate { it.copy(shouldShowExpandButton = value) }
-                }
+                },
             )
 
             CompactSliderSettingItem(
                 title = stringResource(R.string.bookshelf_update_limit),
-                description = if (settings.bookshelfRefreshingLimit <= 0) stringResource(R.string.refresh_limit_unlimited) else stringResource(R.string.refresh_limit_books, settings.bookshelfRefreshingLimit),
+                description = if (settings.bookshelfRefreshingLimit <= 0) {
+                    stringResource(R.string.refresh_limit_unlimited)
+                } else {
+                    stringResource(R.string.refresh_limit_books, settings.bookshelfRefreshingLimit)
+                },
                 value = settings.bookshelfRefreshingLimit.toFloat(),
                 valueRange = 0f..100f,
-                steps = 100,
+                steps = 99,
                 onValueChange = { value ->
                     onUpdate { it.copy(bookshelfRefreshingLimit = value.toInt()) }
-                }
+                },
             )
 
             Spacer(modifier = Modifier.height(32.dp))
-
         }
-
-        if (showTagContentDialog) {
-            BookshelfTagContentDialog(
-                settings = settings,
-                onUpdate = onUpdate,
-                onDismissRequest = { showTagContentDialog = false },
-            )
-        }
-
-        LabelColorManageSheet(
-            show = showLabelColorManage,
-            themeColor = themeColor,
-            colors = customTagColors,
-            onColorsChange = onCustomTagColorsChange,
-            onDismissRequest = { showLabelColorManage = false }
-        )
-
-        ColorPickerSheet(
-            show = showColorPicker,
-            initialColor = if (settings.bookshelfCardColor != 0) settings.bookshelfCardColor else LegadoTheme.colorScheme.surfaceVariant.toArgb(),
-            onDismissRequest = { showColorPicker = false },
-            onColorSelected = { value ->
-                onUpdate { it.copy(bookshelfCardColor = value) }
-            }
-        )
-
-        ColorPickerSheet(
-            show = showColorPickerDark,
-            initialColor = if (settings.bookshelfCardColorDark != 0) settings.bookshelfCardColorDark else LegadoTheme.colorScheme.surfaceVariant.toArgb(),
-            onDismissRequest = { showColorPickerDark = false },
-            onColorSelected = { value ->
-                onUpdate { it.copy(bookshelfCardColorDark = value) }
-            }
-        )
     }
 }
 
 @Composable
-private fun BookshelfTagContentDialog(
-    settings: BookshelfSettings,
-    onUpdate: ((BookshelfSettings) -> BookshelfSettings) -> Unit,
-    onDismissRequest: () -> Unit,
+private fun BookshelfShowcaseStyleSelector(
+    selectedStyle: BookshelfShowcaseStyle,
+    onSelectStyle: (BookshelfShowcaseStyle) -> Unit,
 ) {
-    var showCustomTags by rememberSaveable { mutableStateOf(settings.bookshelfShowCustomTags) }
-    var showSourceTags by rememberSaveable { mutableStateOf(settings.bookshelfShowSourceTags) }
-    var showWordCount by rememberSaveable { mutableStateOf(settings.bookshelfShowWordCount) }
+    val firstRow = remember {
+        listOf(
+            BookshelfShowcaseStyle.Archive3D to "3D 书架",
+            BookshelfShowcaseStyle.MagazineRing to "倾斜书环",
+            BookshelfShowcaseStyle.CoverFlowFlip to "唱片书墙",
+        )
+    }
+    val secondRow = remember {
+        listOf(
+            BookshelfShowcaseStyle.TurbineBookDial to "曲面画廊",
+            BookshelfShowcaseStyle.CurvedSpineArc to "弧形书脊",
+        )
+    }
+    val thirdRow = remember {
+        listOf(
+            BookshelfShowcaseStyle.DualMarquee to "双排位移",
+            BookshelfShowcaseStyle.PolaroidStack to "凌乱叠书",
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppText(
+            text = "选择书架风格",
+            style = LegadoTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = LegadoTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        listOf(firstRow, secondRow, thirdRow).forEach { rowOptions ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowOptions.forEach { (style, label) ->
+                    val selected = style == selectedStyle
+                    val shape = RoundedCornerShape(14.dp)
+                    val bgColor = if (isGlobalGlassBlurActive()) {
+                        resolveOverlayGlassTileColor(selected = selected)
+                    } else if (selected) {
+                        LegadoTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    } else {
+                        LegadoTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                    }
+                    val borderColor = if (selected) {
+                        LegadoTheme.colorScheme.primary.copy(alpha = 0.65f)
+                    } else {
+                        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    }
+                    val textColor = if (selected) {
+                        LegadoTheme.colorScheme.primary
+                    } else {
+                        LegadoTheme.colorScheme.onSurfaceVariant
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(shape)
+                            .background(bgColor)
+                            .border(if (selected) 1.dp else 0.5.dp, borderColor, shape)
+                            .clickable(role = Role.RadioButton) { onSelectStyle(style) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppText(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
-    AppAlertDialog(
-        show = true,
+/**
+ * 书架「添加与书单」分类底部面板（与「书架布局」同款分组质感，完整收录所有添加与书单导入导出功能）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BookshelfAddBookSheet(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    onAddLocal: () -> Unit,
+    onAddUrl: () -> Unit,
+    onAddRemote: () -> Unit,
+    onImportBookshelf: () -> Unit,
+    onExportBookshelf: () -> Unit,
+) {
+    val tileColor = if (isGlobalGlassBlurActive()) {
+        resolveOverlayGlassTileColor()
+    } else {
+        LegadoTheme.colorScheme.onSheetContent
+    }
+    AppModalBottomSheet(
+        title = "添加与书单",
+        show = show,
         onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.bookshelf_tag_content),
-        content = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CheckboxItem(
-                    title = stringResource(R.string.bookshelf_tag_custom),
-                    checked = showCustomTags,
-                    onCheckedChange = { showCustomTags = it },
-                )
-                CheckboxItem(
-                    title = stringResource(R.string.source_categories),
-                    checked = showSourceTags,
-                    onCheckedChange = { showSourceTags = it },
-                )
-                CheckboxItem(
-                    title = stringResource(R.string.bookshelf_tag_word_count),
-                    checked = showWordCount,
-                    onCheckedChange = { showWordCount = it },
-                )
-            }
-        },
-        confirmText = stringResource(R.string.ok),
-        onConfirm = {
-            onUpdate {
-                it.copy(
-                    bookshelfShowCustomTags = showCustomTags,
-                    bookshelfShowSourceTags = showSourceTags,
-                    bookshelfShowWordCount = showWordCount,
-                )
-            }
-            onDismissRequest()
-        },
-        dismissText = stringResource(R.string.cancel),
-        onDismiss = onDismissRequest,
-    )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PillHeaderDivider(title = "添加书籍")
+            CompactClickableSettingItem(
+                title = stringResource(R.string.book_local),
+                description = "从手机本地导入 TXT / EPUB 等书籍文件",
+                imageVector = Icons.Default.Save,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onAddLocal()
+                },
+            )
+            CompactClickableSettingItem(
+                title = stringResource(R.string.add_url),
+                description = "通过书籍详情页网址添加至书架",
+                imageVector = Icons.Default.Link,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onAddUrl()
+                },
+            )
+            CompactClickableSettingItem(
+                title = stringResource(R.string.add_remote_book),
+                description = "连接 WebDAV / 局域网远程书库",
+                imageVector = Icons.Default.Wifi,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onAddRemote()
+                },
+            )
+
+            PillHeaderDivider(title = "书单导入与导出")
+            CompactClickableSettingItem(
+                title = stringResource(R.string.import_bookshelf),
+                description = "从书单文件批量导入书籍",
+                imageVector = Icons.Default.CloudDownload,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onImportBookshelf()
+                },
+            )
+            CompactClickableSettingItem(
+                title = stringResource(R.string.export_bookshelf),
+                description = "导出或上传当前书架书单",
+                imageVector = Icons.Default.UploadFile,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onExportBookshelf()
+                },
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+/**
+ * 书架「更多管理」分类底部面板（与「书架布局」同款分组质感，完整收录分组管理、筛选、批量选择、书架管理与日志）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BookshelfMoreManageSheet(
+    show: Boolean,
+    searchFirst: Boolean,
+    onDismissRequest: () -> Unit,
+    onGroupManage: () -> Unit,
+    onAlternateSearch: () -> Unit,
+    onSelectionMode: () -> Unit,
+    onBookshelfManagement: () -> Unit,
+    onOpenLog: () -> Unit,
+) {
+    val tileColor = if (isGlobalGlassBlurActive()) {
+        resolveOverlayGlassTileColor()
+    } else {
+        LegadoTheme.colorScheme.onSheetContent
+    }
+    AppModalBottomSheet(
+        title = "更多管理",
+        show = show,
+        onDismissRequest = onDismissRequest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PillHeaderDivider(title = "分组与筛选")
+            CompactClickableSettingItem(
+                title = stringResource(R.string.group_manage),
+                description = "新建、排序、隐藏或编辑书架分组",
+                imageVector = Icons.Default.Bookmarks,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onGroupManage()
+                },
+            )
+            CompactClickableSettingItem(
+                title = stringResource(if (searchFirst) R.string.bookshelf_filter else R.string.search),
+                description = if (searchFirst) "按书名或作者快速筛选当前书架" else "进入全网搜书查找新书",
+                imageVector = if (searchFirst) AppIcons.Filter else AppIcons.Search,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onAlternateSearch()
+                },
+            )
+
+            PillHeaderDivider(title = "批量与维护")
+            CompactClickableSettingItem(
+                title = stringResource(R.string.selection_mode),
+                description = "多选书籍批量分组、下载或移除",
+                imageVector = Icons.Default.Edit,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onSelectionMode()
+                },
+            )
+            CompactClickableSettingItem(
+                title = stringResource(R.string.bookshelf_management),
+                description = "进入缓存管理与书架批量整理",
+                imageVector = Icons.Default.GridView,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onBookshelfManagement()
+                },
+            )
+            CompactClickableSettingItem(
+                title = stringResource(R.string.log),
+                description = "查看应用运行日志与调试信息",
+                imageVector = Icons.Default.History,
+                color = tileColor,
+                onClick = {
+                    onDismissRequest()
+                    onOpenLog()
+                },
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
 }

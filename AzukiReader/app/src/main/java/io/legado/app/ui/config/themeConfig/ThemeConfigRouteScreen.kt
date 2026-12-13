@@ -75,6 +75,27 @@ fun ThemeConfigRouteScreen(
             }
         }
     }
+    val customLauncherIconLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val result = LauncherIconHelp.saveAndPinCustomIcon(context, uri)
+                if (result != null) {
+                    val (path, pinned) = result
+                    viewModel.onIntent(ThemeConfigIntent.ApplyCustomLauncherIcon(path))
+                    context.toastOnUi(
+                        if (pinned) "已发送自定义图标到桌面，请在系统提示中确认添加"
+                        else "已保存自定义图标（当前桌面不支持自动固定快捷方式）"
+                    )
+                } else {
+                    context.toastOnUi("无法读取所选图片，请换一张图片重试")
+                }
+            }.onFailure {
+                context.toastOnUi("自定义图标生成失败，请重试")
+            }
+        }
+    }
     val backgroundImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -93,6 +114,8 @@ fun ThemeConfigRouteScreen(
                 ThemeConfigEffect.NotifyMain -> postEvent(EventBus.NOTIFY_MAIN, true)
                 is ThemeConfigEffect.ChangeLauncherIcon ->
                     LauncherIconHelp.changeIcon(effect.value)
+                ThemeConfigEffect.OpenCustomLauncherIcon ->
+                    customLauncherIconLauncher.launch("image/*")
                 ThemeConfigEffect.OpenFontFolder -> fontFolderLauncher.launch(null)
                 is ThemeConfigEffect.OpenNavigationIcon -> {
                     pendingNavigationDestination = effect.destination

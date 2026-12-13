@@ -66,6 +66,9 @@ import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberOpaqueColorScheme
 import io.legado.app.ui.theme.resolveGlobalGlassBorder
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
+import io.legado.app.ui.theme.resolveUserGlassAlpha
+import io.legado.app.ui.theme.resolveUserGlassBlurDp
+import io.legado.app.ui.theme.resolveVideoGlassBorderBrush
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.mochi.AppMochiPopover
 import io.legado.app.ui.widget.components.modalBottomSheet.LocalReaderSheetBackdropColor
@@ -107,12 +110,16 @@ fun RoundDropdownMenu(
     val engine = LegadoTheme.composeEngine
     val flatUi = LocalFlatUiEnabled.current
     val globalGlassActive = isGlobalGlassBlurActive()
+    val userBlurDp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
+    val isDark = LegadoTheme.isDark
+    val menuGlassAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.62f else 0.68f)
+        .coerceIn(if (isDark) 0.34f else 0.42f, 0.96f)
     val readerSheetTint = LocalReaderSheetBackdropColor.current
     val popupContainerColor = when {
         !flatUi && readerSheetTint != null ->
-            readerSheetTint.copy(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
+            readerSheetTint.copy(alpha = if (isDark) 0.88f else 0.90f)
         globalGlassActive ->
-            resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
+            resolveGlobalGlassSurfaceColor(alpha = menuGlassAlpha)
         else ->
             LegadoTheme.colorScheme.surfaceContainer
     }
@@ -123,7 +130,7 @@ fun RoundDropdownMenu(
         (LocalAppUiConfiguration.current.theme.useHyperOs4Components || globalGlassActive)
     ) {
         val key = remember { Any() }
-        val backdrop = LocalMiuixBarBackdrop.current
+        val backdrop = LocalMiuixBarBackdrop.current.takeIf { userBlurDp > 0.5.dp }
         val localContext = currentCompositionLocalContext
         var parentBounds by remember { mutableStateOf(Rect.Zero) }
         if (glassAnchor == null) {
@@ -210,11 +217,13 @@ fun RoundDropdownMenu(
             val colorScheme = rememberOpaqueColorScheme()
             val resolvedContainerColor = when {
                 flatUi -> LegadoTheme.colorScheme.surface
-                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
+                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = menuGlassAlpha)
                 engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }
-            val glassBorder = if (globalGlassActive) resolveGlobalGlassBorder() else null
+            val glassBorder = if (globalGlassActive) {
+                BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark))
+            } else null
 
             DropdownMenu(
                 expanded = expanded,
@@ -267,7 +276,16 @@ fun RoundDropdownMenuLazy(
         (windowHeight - safeInsets.getTop(this) - safeInsets.getBottom(this))
             .coerceAtLeast(0).toDp().minus(48.dp).coerceAtLeast(48.dp)
     }
-    val popupContainerColor = LegadoTheme.colorScheme.surfaceContainer
+    val flatUi = LocalFlatUiEnabled.current
+    val globalGlassActive = isGlobalGlassBlurActive()
+    val isDark = LegadoTheme.isDark
+    val lazyGlassAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.62f else 0.68f)
+        .coerceIn(if (isDark) 0.34f else 0.42f, 0.96f)
+    val popupContainerColor = if (globalGlassActive) {
+        resolveGlobalGlassSurfaceColor(alpha = lazyGlassAlpha)
+    } else {
+        LegadoTheme.colorScheme.surfaceContainer
+    }
 
     when (LegadoTheme.composeEngine) {
         ComposeEngine.Miuix -> {
@@ -303,16 +321,16 @@ fun RoundDropdownMenuLazy(
             }
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
-            val flatUi = LocalFlatUiEnabled.current
-            val globalGlassActive = isGlobalGlassBlurActive()
             val colorScheme = rememberOpaqueColorScheme()
             val resolvedContainerColor = when {
                 flatUi -> LegadoTheme.colorScheme.surface
-                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = if (LegadoTheme.isDark) 0.92f else 0.94f)
+                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = lazyGlassAlpha)
                 LegadoTheme.composeEngine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }
-            val glassBorder = if (globalGlassActive) resolveGlobalGlassBorder() else null
+            val glassBorder = if (globalGlassActive) {
+                BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark))
+            } else null
 
             DropdownMenu(
                 expanded = expanded,

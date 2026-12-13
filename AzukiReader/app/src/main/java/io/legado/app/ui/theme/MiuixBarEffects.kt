@@ -104,10 +104,17 @@ internal fun Modifier.miuixBottomBarBlur(): Modifier {
     val theme = LocalAppUiConfiguration.current.theme
     val globalGlass = isGlobalGlassBlurActive()
     if (!theme.enableBlur && !globalGlass) return this
-    val radius = if (globalGlass) 24.dp else theme.bottomBarBlurRadius.coerceAtLeast(22).dp
+    val userBlurDp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
+    val radius = if (globalGlass) userBlurDp else theme.bottomBarBlurRadius.coerceAtLeast(22).dp
+    val userGlassAlpha = resolveUserGlassAlpha(
+        defaultVideoAlpha = if (LegadoTheme.isDark) 0.38f else 0.34f,
+        applyBottomBarSliders = true,
+    )
     val alpha = (theme.bottomBarBlurAlpha / 100f).coerceIn(0.16f, 0.88f)
-    val tint = if (globalGlass || theme.appTheme != "12") {
-        resolveGlobalGlassSurfaceColor(alpha = if (globalGlass) (alpha * 0.62f).coerceIn(0.18f, 0.82f) else alpha)
+    val tint = if (globalGlass) {
+        resolveGlobalGlassSurfaceColor(alpha = userGlassAlpha)
+    } else if (theme.appTheme != "12") {
+        resolveGlobalGlassSurfaceColor(alpha = alpha)
     } else {
         GlassDefaults.secondaryColorOr { MiuixTheme.colorScheme.surface }.copy(alpha = alpha)
     }
@@ -115,8 +122,10 @@ internal fun Modifier.miuixBottomBarBlur(): Modifier {
         backdrop = backdrop,
         shape = { RectangleShape },
         effects = {
-            if (theme.enableProgressiveBlur && !globalGlass) progressiveBlur(radius.toPx(), gradient = ProgressiveBlur.Bottom)
-            else blur(radius.toPx())
+            if (radius > 0.5.dp) {
+                if (theme.enableProgressiveBlur && !globalGlass) progressiveBlur(radius.toPx(), gradient = ProgressiveBlur.Bottom)
+                else blur(radius.toPx())
+            }
         },
         onDrawSurface = { drawRect(tint) },
     )

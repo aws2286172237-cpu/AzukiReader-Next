@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import splitties.init.appCtx
 
 /**
- * 发现书籍页 5 种可切换排版视图。
+ * 发现书籍页 6 种可切换排版视图。
  */
 enum class ExploreLayoutStyle(
     val id: Int,
@@ -38,6 +38,11 @@ enum class ExploreLayoutStyle(
         id = 4,
         title = "三列纯净海报墙",
         shortTitle = "海报墙",
+    ),
+    PERSPECTIVE_FLOW(
+        id = 5,
+        title = "时光书海透视流",
+        shortTitle = "时光书海",
     );
 
     companion object {

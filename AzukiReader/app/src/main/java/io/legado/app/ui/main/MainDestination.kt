@@ -4,10 +4,11 @@ import androidx.annotation.StringRes
 import io.legado.app.R
 import kotlinx.collections.immutable.persistentListOf
 
-/** Membership changes retain the selected route; hiding it falls back to the bookshelf. */
+/** Membership changes retain the selected route; hiding it falls back to bookshelf, then my. */
 internal fun preservedDestinationIndex(selected: MainDestination?, destinations: List<MainDestination>): Int =
     destinations.indexOf(selected).takeIf { it >= 0 }
-        ?: destinations.indexOf(MainDestination.Bookshelf).coerceAtLeast(0)
+        ?: destinations.indexOf(MainDestination.Bookshelf).takeIf { it >= 0 }
+        ?: destinations.indexOf(MainDestination.My).coerceAtLeast(0)
 
 sealed class MainDestination(
     val route: String,

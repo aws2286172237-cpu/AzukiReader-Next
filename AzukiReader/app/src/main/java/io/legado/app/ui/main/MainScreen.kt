@@ -386,6 +386,13 @@ fun MainScreen(
         destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) }
     }
 
+    // 仅在首屏稳定后再开启相邻页预加载，显著降低刚安装冷启动与首次进书架的卡顿掉帧
+    var pagerBeyondViewportCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(750L)
+        pagerBeyondViewportCount = 1
+    }
+
     val navState = rememberWideNavigationRailState(
         initialValue = if (mainUiState.navExtended)
             WideNavigationRailValue.Expanded
@@ -662,8 +669,8 @@ fun MainScreen(
                                 }
                             ),
                         userScrollEnabled = true,
-                        // 仅预加载左右相邻 1 页，大幅降低冷启动、切主题与滑动时的内存与重组卡顿
-                        beyondViewportPageCount = 1
+                        // 冷启动首帧为 0，稳定后再切至 1 预加载相邻页，兼顾启动丝滑与切 Tab 流畅
+                        beyondViewportPageCount = pagerBeyondViewportCount
                     ) { page ->
                         val destination = destinations.getOrNull(page) ?: return@Wenku8MainPager
                         val pageLifecycleOwner = rememberMainPageLifecycleOwner(

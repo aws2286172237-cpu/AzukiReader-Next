@@ -15,20 +15,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import dev.chrisbanes.haze.blur.HazeBlurStyle
+import io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects
 import io.legado.app.ui.theme.hazeStyle.HazeLegado
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 /**
- * 全局透明玻璃模糊（对齐视频里的 ColorOS 16 高明度亮雾玻璃，统一全 App 底栏、按钮、下拉菜单与底部面板）。
+ * 全局透明玻璃模糊（对齐视频里的 ColorOS 16 高明度亮雾玻璃，统一全 App 底栏、按钮、下拉菜单、弹窗与底部面板）。
  *
- * 颜色策略（彻底消除默认/动态取色在 Miuix 与 Mochi 下泛蓝异常）：
- * - 默认动态取色（"0"）、纯白（"14"）及中性主题（黑白/电子书/透明）：纯净高明度亮白（深色为中性深炭），0% 泛蓝偏色；
- * - 用户手动选择彩色主题色（如抹茶绿/樱花粉/柠檬黄/自定义色）时：柔和同步对应主题表面色，保持通透干净且整站一致。
+ * 与「性能与动效」实时联动：
+ * - 扁平化开启或「低性能模式」关闭了玻璃效果时自动退回干净实色；
+ * - 模糊强度与不透明度 100% 实时读取 `wenku8GlassBlur` 与 `wenku8GlassOpacity`。
  */
 @Composable
 fun isGlobalGlassBlurActive(): Boolean {
-    return !LocalFlatUiEnabled.current && LocalAppUiConfiguration.current.theme.globalGlassBlurEnabled
+    val effects = rememberWenku8Effects()
+    return !LocalFlatUiEnabled.current &&
+        LocalAppUiConfiguration.current.theme.globalGlassBlurEnabled &&
+        effects.optics
 }
 
 internal fun isNeutralWhiteGlassTheme(appTheme: String): Boolean {
@@ -60,6 +64,8 @@ internal fun isNeutralWhiteSurfaceMode(): Boolean {
  */
 @Composable
 fun resolveUserGlassBlurDp(defaultAtSlider8: Float = 22f): Dp {
+    val effects = rememberWenku8Effects()
+    if (!effects.blur) return 0.dp
     val raw = LocalAppUiConfiguration.current.theme.wenku8GlassBlur.coerceIn(0f, 24f)
     if (raw <= 0.1f) return 0.dp
     val mapped = if (raw <= 8f) {
@@ -205,13 +211,66 @@ fun isDialogWindowBlurSupported(): Boolean {
 }
 
 /**
- * 为 Android Dialog 弹窗（底部面板等）启用 Android 12+ 原生硬件高斯玻璃模糊，
- * 复刻视频里的奶油柔焦玻璃效果，彻底消除底层尖锐文字直接透字穿模的问题。
+ * 统一全站底部面板、弹窗与浮层的「悬浮底栏同款液态玻璃」基底色，100% 实时联动「性能与动效 -> 玻璃外观」：
+ * - [hasRealBackdropBlur] 为 true 时：与悬浮底栏完全同源的高通透亮雾玻璃（默认 87% 映射至 ~0.40/0.44，0% 为纯透水晶，100% 为实底）；
+ * - [hasRealBackdropBlur] 为 false 时（如滑块拖到 0 或系统关闭跨窗模糊）：自动兜底到可读半透雾面，同时依然随不透明度滑块平滑变化。
+ */
+@Composable
+fun resolveOverlayGlassSurfaceColor(
+    hasRealBackdropBlur: Boolean,
+    isDark: Boolean = LegadoTheme.isDark,
+): Color {
+    val alpha = if (hasRealBackdropBlur) {
+        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.44f else 0.40f)
+    } else {
+        val raw = LocalAppUiConfiguration.current.theme.wenku8GlassOpacity.coerceIn(0f, 1f)
+        val defaultAlpha = if (isDark) 0.86f else 0.88f
+        if (raw <= 0.87f) {
+            0.56f + (raw / 0.87f) * (defaultAlpha - 0.56f)
+        } else {
+            defaultAlpha + ((raw - 0.87f) / 0.13f) * (0.98f - defaultAlpha)
+        }
+    }
+    return resolveGlobalGlassSurfaceColor(alpha = alpha)
+}
+
+/** 玻璃底部面板 / 弹窗上方的轻透空气感遮罩，避免黑灰压暗玻璃质感。 */
+@Composable
+fun resolveOverlayGlassScrimColor(isDark: Boolean = LegadoTheme.isDark): Color {
+    return Color.Black.copy(alpha = if (isDark) 0.30f else 0.14f)
+}
+
+/** 玻璃面板内部卡片/磁贴底色：全局玻璃开启时使用与底栏一致的通透玻璃气泡，避免生硬纯白实心块。 */
+@Composable
+fun resolveOverlayGlassTileColor(
+    selected: Boolean = false,
+    isDark: Boolean = LegadoTheme.isDark,
+): Color {
+    if (!isGlobalGlassBlurActive()) {
+        return if (selected) {
+            LegadoTheme.colorScheme.secondaryContainer
+        } else {
+            LegadoTheme.colorScheme.surfaceContainer
+        }
+    }
+    val userAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.34f else 0.40f)
+    return if (selected) {
+        LegadoTheme.colorScheme.primary.copy(alpha = (0.14f + userAlpha * 0.18f).coerceIn(0.12f, 0.32f))
+    } else if (isDark) {
+        Color.White.copy(alpha = (0.08f + userAlpha * 0.14f).coerceIn(0.06f, 0.24f))
+    } else {
+        Color.White.copy(alpha = (0.36f + userAlpha * 0.42f).coerceIn(0.24f, 0.78f))
+    }
+}
+
+/**
+ * 为 Android Dialog 弹窗（底部面板、对话框等）启用 Android 12+ 原生硬件高斯玻璃模糊，
+ * 模糊半径直接联动「性能与动效 -> 模糊强度」，与悬浮底栏保持统一液态玻璃观感。
  */
 @Composable
 fun ApplyDialogWindowGlassBlur(
     enabled: Boolean,
-    blurRadiusDp: Dp = 26.dp,
+    blurRadiusDp: Dp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f),
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current
@@ -225,10 +284,13 @@ fun ApplyDialogWindowGlassBlur(
                     window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     window.setBackgroundBlurRadius(blurPx)
                     window.attributes = window.attributes.apply {
-                        blurBehindRadius = (blurPx * 0.65f).roundToInt().coerceAtLeast(12)
+                        blurBehindRadius = (blurPx * 0.85f).roundToInt().coerceIn(1, 100)
                     }
                 } else {
                     window.setBackgroundBlurRadius(0)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = 0
+                    }
                     window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 }
             }
@@ -237,6 +299,9 @@ fun ApplyDialogWindowGlassBlur(
             if (window != null && enabled) {
                 runCatching {
                     window.setBackgroundBlurRadius(0)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = 0
+                    }
                     window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 }
             }

@@ -47,12 +47,14 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.R
+import io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHazeState
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
+import io.legado.app.ui.theme.resolveUserGlassBlurDp
 import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.text.AppText
@@ -131,11 +133,20 @@ fun ColorOsProgressiveTopBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val clamped = scrollProgress.coerceIn(0f, 1f)
+    val effects = rememberWenku8Effects()
+    // 全站统一的顶栏下滑渐进模糊：不受「全局玻璃模糊」关闭影响，但实时响应「性能与动效 -> 模糊强度」与边缘模糊开关
+    val userEdgeBlurDp = if (effects.edgeBlur) {
+        resolveUserGlassBlurDp(defaultAtSlider8 = 16f)
+    } else {
+        0.dp
+    }
 
-    val progressiveStyle = remember {
+    // 静止在页顶（clamped == 0）时把模糊半径降为 0.dp，跳过不可见的离屏模糊 GPU 开销，
+    // 同时保持 hazeBlur 节点常驻组合树不增删，杜绝 Haze isAttached 异常并显著提升帧率
+    val effectiveBlurDp = if (clamped > 0.005f) userEdgeBlurDp else 0.dp
+    val progressiveStyle = remember(effectiveBlurDp) {
         HazeBlurStyle {
-            // 14.dp 轻量渐进模糊兼顾丝滑柔焦与高刷 120Hz GPU 帧时间（大幅降低填充率开销）
-            blurRadius(14.dp)
+            blurRadius(effectiveBlurDp)
             backgroundColor(Color.Transparent)
             progressive(
                 HazeProgressive.verticalGradient(
@@ -160,7 +171,7 @@ fun ColorOsProgressiveTopBackdrop(
         modifier = modifier
             .graphicsLayer { alpha = clamped }
             .then(
-                if (hazeState != null) {
+                if (hazeState != null && userEdgeBlurDp > 0.5.dp) {
                     Modifier.hazeBlur(
                         input = HazeInput.Sources(hazeState),
                         style = progressiveStyle,

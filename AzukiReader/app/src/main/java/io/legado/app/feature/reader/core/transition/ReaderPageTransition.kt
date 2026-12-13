@@ -12,7 +12,8 @@ enum class ReaderTransitionMode {
     FADE,
     NONE,
     GOOGLE_CURL,
-    PARALLAX;
+    PARALLAX,
+    PARAGRAPH_CONTINUATION;
 
     companion object {
         fun fromPageAnim(value: Int): ReaderTransitionMode = when (value) {
@@ -24,6 +25,7 @@ enum class ReaderTransitionMode {
             6 -> IOS_CURL
             7 -> GOOGLE_CURL
             8 -> PARALLAX
+            9 -> PARAGRAPH_CONTINUATION
             else -> NONE
         }
     }
@@ -158,10 +160,16 @@ object ReaderPageTransitionPolicy {
         if (pageExtentPx <= 0f || baseDurationMillis <= 0 || currentOffsetPx == targetOffsetPx) return 0
         // FadePageDelegate animates its normalized alpha for the full configured duration.
         // Horizontal/curl delegates scale duration by their remaining scroll distance.
-        return if (mode == ReaderTransitionMode.FADE) {
-            baseDurationMillis
-        } else {
-            settleDurationMillis(currentOffsetPx, targetOffsetPx, pageExtentPx, baseDurationMillis)
+        return when (mode) {
+            ReaderTransitionMode.FADE -> baseDurationMillis
+            ReaderTransitionMode.PARAGRAPH_CONTINUATION ->
+                ParagraphContinuationPageDelegate.settleDurationMillis(
+                    currentOffsetPx,
+                    targetOffsetPx,
+                    pageExtentPx,
+                    baseDurationMillis,
+                )
+            else -> settleDurationMillis(currentOffsetPx, targetOffsetPx, pageExtentPx, baseDurationMillis)
         }
     }
 
@@ -238,7 +246,13 @@ data class ReaderTransitionTransforms(
     val currentOnTop: Boolean = false,
 )
 
-fun ReaderPageTransition.transforms(mode: ReaderTransitionMode): ReaderTransitionTransforms {
+fun ReaderPageTransition.transforms(
+    mode: ReaderTransitionMode,
+    density: Float = 1f,
+): ReaderTransitionTransforms {
+    if (mode == ReaderTransitionMode.PARAGRAPH_CONTINUATION) {
+        return ParagraphContinuationPageDelegate.transforms(this, density)
+    }
     val width = pageExtentPx
     return when (direction) {
         ReaderTurnDirection.PREVIOUS -> when (mode) {

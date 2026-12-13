@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.DraggableState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -36,50 +41,121 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import io.legado.app.ui.theme.appPressScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.appPressScale
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolvePageSurfaceBackgroundColor
 import io.legado.app.ui.widget.components.text.AppText
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import splitties.init.appCtx
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.exp
 
 /**
- * 书架分栏展示样式持久化开关（仅在「书架布局」弹窗中配置）：
- * - false：显示 3D 立体书架
- * - true：在书架上方区域替代 3D 书架展示「双排反向无缝位移书封」
- *
- * 「分栏显示书籍数量」与「书架轮播/位移无限循环」直接共用 BookshelfSettings 中的配置，对两者同时生效。
+ * 书架顶部展示风格：
+ * - [Archive3D]：3D 立体书架
+ * - [CurvedSpineArc]：弧形 3D 书脊书架（两侧弧面纵深退远，正中旋正 90° 展露封面）
+ * - [TurbineBookDial]：3D 曲面圆柱画廊（模式 C，仿 Experiments Hub）
+ * - [CoverFlowFlip]：3D CoverFlow 唱片墙 + 点击 180° 翻转（模式 B，仿 SPINDLE）
+ * - [DualMarquee]：双排反向无缝位移书封
+ * - [PolaroidStack]：凌乱实体叠书（左右滑动循环切书，后方书原地不动）
+ * - [MagazineRing]：3D 倾斜轨道环形轮播（模式 A，仿 OPEN FOLIO）
+ */
+enum class BookshelfShowcaseStyle(val key: String) {
+    Archive3D("3d"),
+    CurvedSpineArc("curved_arc"),
+    TurbineBookDial("turbine_dial"),
+    CoverFlowFlip("cover_flow"),
+    DualMarquee("marquee"),
+    PolaroidStack("polaroid"),
+    MagazineRing("ring");
+
+    companion object {
+        fun fromKey(key: String?): BookshelfShowcaseStyle =
+            entries.firstOrNull { it.key == key } ?: Archive3D
+    }
+}
+
+/**
+ * 书架分栏展示风格持久化（仅在「书架布局」弹窗中配置）：
+ * 「分栏显示书籍数量」与「书架轮播/位移无限循环」直接共用 BookshelfSettings 中的配置。
  */
 object BookshelfShowcaseStore {
     private const val PREF_NAME = "bookshelf_showcase_prefs"
     private const val KEY_USE_MARQUEE = "use_marquee_shelf"
+    private const val KEY_SHELF_STYLE = "shelf_showcase_style"
+    private const val KEY_AUTO_MOTION = "shelf_auto_motion_enabled"
 
     private val prefs by lazy {
         appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     }
 
-    private val _useMarqueeShelf = MutableStateFlow(
-        runCatching { prefs.getBoolean(KEY_USE_MARQUEE, false) }.getOrDefault(false)
-    )
+    private fun readInitialStyle(): BookshelfShowcaseStyle = runCatching {
+        val savedKey = prefs.getString(KEY_SHELF_STYLE, null)
+        if (savedKey != null) {
+            BookshelfShowcaseStyle.fromKey(savedKey)
+        } else if (prefs.getBoolean(KEY_USE_MARQUEE, false)) {
+            BookshelfShowcaseStyle.DualMarquee
+        } else {
+            BookshelfShowcaseStyle.Archive3D
+        }
+    }.getOrDefault(BookshelfShowcaseStyle.Archive3D)
+
+    private fun readInitialAutoMotion(): Boolean = runCatching {
+        prefs.getBoolean(KEY_AUTO_MOTION, true)
+    }.getOrDefault(true)
+
+    private val _style = MutableStateFlow(readInitialStyle())
+    val style: StateFlow<BookshelfShowcaseStyle> = _style.asStateFlow()
+
+    private val _autoMotionEnabled = MutableStateFlow(readInitialAutoMotion())
+    val autoMotionEnabled: StateFlow<Boolean> = _autoMotionEnabled.asStateFlow()
+
+    private val _useMarqueeShelf = MutableStateFlow(_style.value == BookshelfShowcaseStyle.DualMarquee)
     val useMarqueeShelf: StateFlow<Boolean> = _useMarqueeShelf.asStateFlow()
 
+    private val _useRingShelf = MutableStateFlow(_style.value == BookshelfShowcaseStyle.MagazineRing)
+    val useRingShelf: StateFlow<Boolean> = _useRingShelf.asStateFlow()
+
+    fun setStyle(newStyle: BookshelfShowcaseStyle) {
+        if (_style.value == newStyle) return
+        _style.value = newStyle
+        _useMarqueeShelf.value = (newStyle == BookshelfShowcaseStyle.DualMarquee)
+        _useRingShelf.value = (newStyle == BookshelfShowcaseStyle.MagazineRing)
+        runCatching {
+            prefs.edit()
+                .putString(KEY_SHELF_STYLE, newStyle.key)
+                .putBoolean(KEY_USE_MARQUEE, newStyle == BookshelfShowcaseStyle.DualMarquee)
+                .apply()
+        }
+    }
+
+    fun setAutoMotionEnabled(enabled: Boolean) {
+        if (_autoMotionEnabled.value == enabled) return
+        _autoMotionEnabled.value = enabled
+        runCatching {
+            prefs.edit().putBoolean(KEY_AUTO_MOTION, enabled).apply()
+        }
+    }
+
     fun setUseMarqueeShelf(enabled: Boolean) {
-        if (_useMarqueeShelf.value == enabled) return
-        _useMarqueeShelf.value = enabled
-        runCatching { prefs.edit().putBoolean(KEY_USE_MARQUEE, enabled).apply() }
+        setStyle(if (enabled) BookshelfShowcaseStyle.DualMarquee else BookshelfShowcaseStyle.Archive3D)
     }
 }
 
@@ -101,6 +177,7 @@ fun DualMarqueeBookshelfCard(
     onOpen: (Int) -> Unit,
     onLongOpen: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    autoAnimate: Boolean = true,
     collapseProgress: Float = 0f,
     @Suppress("UNUSED_PARAMETER") fullBleedHorizontalPadding: Dp = 0.dp,
     cover: @Composable (Int, Modifier) -> Unit,
@@ -111,22 +188,12 @@ fun DualMarqueeBookshelfCard(
     val density = LocalDensity.current
     val windowSize = LocalWindowInfo.current.containerSize
     val windowWidthPx = windowSize.width
-    val windowHeightDp = with(density) { windowSize.height.toDp() }
     val pageFadeColor = if (flatUi) resolveFlatBarSurfaceColor() else resolvePageSurfaceBackgroundColor()
     val p = collapseProgress.coerceIn(0f, 1f)
-    // 静止态（图 2）：在 LazyColumn 无限高约束下两排保持等高完整竖版（绝不被压扁），
-    // 动态底部留白把「书籍列表」推到屏外下方，保证底栏背后纯净空白；
-    // 第 1 段上滑收缩（图 3）：收紧为 3 本紧凑双排，拉起「书籍列表」；
-    // 第 2 段继续上滑（图 4）：整个双排随列表平滑滚出顶部，铺满完整书籍列表。
-    val topBreathPad = lerp(34.dp, 6.dp, p)
-    val idleBottomBreathPad = if (windowHeightDp > 0.dp) {
-        (windowHeightDp - 610.dp).coerceIn(180.dp, 310.dp)
-    } else {
-        220.dp
-    }
-    val bottomBreathPad = lerp(idleBottomBreathPad, 12.dp, p)
+    val topBreathPad = lerp(18.dp, 6.dp, p)
+    val bottomBreathPad = lerp(22.dp, 10.dp, p)
 
-    // 自动精确拓展至物理屏宽（0dp 贴边），彻底消除网格/列表外层 contentPadding 带来的左右硬切白边
+    // 自动精确拓展至物理屏宽（0dp 贴边），彻底消除外层 contentPadding 带来的左右硬切白边
     val physicalFullWidthModifier = Modifier.layout { measurable, constraints ->
         val targetWidth = if (windowWidthPx > 0 && constraints.hasBoundedWidth && windowWidthPx > constraints.maxWidth) {
             windowWidthPx
@@ -149,18 +216,25 @@ fun DualMarqueeBookshelfCard(
             .padding(top = topBreathPad, bottom = bottomBreathPad),
     ) {
         if (count == 1) {
-            // 仅 1 本书：大气居中单本展示
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp, horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(vertical = 8.dp, horizontal = 20.dp),
+                horizontalAlignment = Alignment.Start,
             ) {
-                val shape = RoundedCornerShape(15.dp)
+                AppText(
+                    text = "In Progress",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    color = LegadoTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                val shape = RoundedCornerShape(14.dp)
                 Box(
                     modifier = Modifier
-                        .width(148.dp)
-                        .height(204.dp)
+                        .width(136.dp)
+                        .height(194.dp)
                         .then(
                             if (!flatUi) {
                                 Modifier.shadow(
@@ -180,7 +254,7 @@ fun DualMarqueeBookshelfCard(
                 ) {
                     cover(0, Modifier.fillMaxSize())
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 AppText(
                     text = title(0),
                     style = LegadoTheme.typography.titleMedium,
@@ -218,105 +292,67 @@ fun DualMarqueeBookshelfCard(
                 }
             }
 
-            // 仅在当前书架 Tab 处于 RESUMED 前台可见状态时推进帧时钟，切换去其他 Tab 自动休眠 0 功耗；
-            // 且通过 lambda 延迟到 graphicsLayer 绘制阶段读取，实现真正的 120Hz 零重组丝滑滚动。
-            val lifecycleOwner = LocalLifecycleOwner.current
-            val elapsedSecondsState = remember(count, infiniteLoop) { mutableFloatStateOf(0f) }
-            LaunchedEffect(lifecycleOwner, count, infiniteLoop) {
-                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    var lastNanos = 0L
-                    while (true) {
-                        withFrameNanos { frameNanos ->
-                            if (lastNanos != 0L) {
-                                val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                                elapsedSecondsState.floatValue += dt
-                            }
-                            lastNanos = frameNanos
-                        }
-                    }
-                }
-            }
-            val elapsedSecondsProvider: () -> Float = remember(elapsedSecondsState) {
-                { elapsedSecondsState.floatValue }
-            }
+            // 对齐图 6 杂志编辑质感：上排「In Progress」（可手动左滑/右滑 + 自动左移），下排「Next Up」（可手动右滑/左滑 + 自动右移）
+            val itemWidth = lerp(132.dp, 102.dp, p)
+            val itemHeight = lerp(188.dp, 144.dp, p)
+            val itemGap = lerp(14.dp, 10.dp, p)
+            val cornerRadius = lerp(12.dp, 10.dp, p)
+            val headingTopSp = androidx.compose.ui.unit.lerp(24.sp, 18.sp, p)
+            val headingNextSp = androidx.compose.ui.unit.lerp(19.sp, 15.sp, p)
 
-            // 静止首屏态：170dp × 234dp 大气居中；
-            // 上滑收缩到上一版位置后锁定吸顶（110dp × 152dp），下方书籍列表在其正下方自由滚动。
-            val itemWidth = lerp(170.dp, 110.dp, p)
-            val itemHeight = lerp(234.dp, 152.dp, p)
-            val itemGap = lerp(15.dp, 11.dp, p)
-            val rowGap = lerp(15.dp, 10.dp, p)
-            val cornerRadius = lerp(16.dp, 12.dp, p)
-            val staggerOffsetDp = (itemWidth.value + itemGap.value) / 2f
-            val totalStageHeight = itemHeight * 2 + rowGap + 24.dp
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds(),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(rowGap),
-                ) {
-                    MarqueeCoverRow(
-                        indices = topIndices,
-                        itemWidth = itemWidth,
-                        itemHeight = itemHeight,
-                        gap = itemGap,
-                        cornerRadius = cornerRadius,
-                        infiniteLoop = infiniteLoop,
-                        moveLeft = true,
-                        speedDpPerSec = 28f,
-                        initialPhaseDp = 0f,
-                        elapsedSecondsProvider = elapsedSecondsProvider,
-                        flatUi = flatUi,
-                        onOpen = onOpen,
-                        onLongOpen = onLongOpen,
-                        cover = cover,
-                    )
-                    MarqueeCoverRow(
-                        indices = bottomIndices,
-                        itemWidth = itemWidth,
-                        itemHeight = itemHeight,
-                        gap = itemGap,
-                        cornerRadius = cornerRadius,
-                        infiniteLoop = infiniteLoop,
-                        moveLeft = false,
-                        speedDpPerSec = 26f,
-                        initialPhaseDp = staggerOffsetDp,
-                        elapsedSecondsProvider = elapsedSecondsProvider,
-                        flatUi = flatUi,
-                        onOpen = onOpen,
-                        onLongOpen = onLongOpen,
-                        cover = cover,
-                    )
-                }
-
-                // 物理屏幕最左右边缘 18dp 柔和背景色渐变羽化
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .width(18.dp)
-                        .height(totalStageHeight)
-                        .background(
-                            Brush.horizontalGradient(
-                                0f to pageFadeColor.copy(alpha = 0.88f),
-                                1f to pageFadeColor.copy(alpha = 0f),
-                            )
-                        )
+                AppText(
+                    text = "In Progress",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = headingTopSp,
+                    color = LegadoTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = lerp(10.dp, 6.dp, p)),
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(18.dp)
-                        .height(totalStageHeight)
-                        .background(
-                            Brush.horizontalGradient(
-                                0f to pageFadeColor.copy(alpha = 0f),
-                                1f to pageFadeColor.copy(alpha = 0.88f),
-                            )
-                        )
+                InteractiveMarqueeCoverRow(
+                    indices = topIndices,
+                    itemWidth = itemWidth,
+                    itemHeight = itemHeight,
+                    gap = itemGap,
+                    cornerRadius = cornerRadius,
+                    infiniteLoop = infiniteLoop,
+                    autoAnimate = autoAnimate,
+                    defaultMoveLeft = true,
+                    speedDpPerSec = 22f,
+                    pageFadeColor = pageFadeColor,
+                    flatUi = flatUi,
+                    onOpen = onOpen,
+                    onLongOpen = onLongOpen,
+                    cover = cover,
+                )
+
+                Spacer(modifier = Modifier.height(lerp(18.dp, 10.dp, p)))
+
+                AppText(
+                    text = "Next Up",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = headingNextSp,
+                    color = LegadoTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = lerp(10.dp, 6.dp, p)),
+                )
+                InteractiveMarqueeCoverRow(
+                    indices = bottomIndices,
+                    itemWidth = itemWidth,
+                    itemHeight = itemHeight,
+                    gap = itemGap,
+                    cornerRadius = cornerRadius,
+                    infiniteLoop = infiniteLoop,
+                    autoAnimate = autoAnimate,
+                    defaultMoveLeft = false,
+                    speedDpPerSec = 20f,
+                    pageFadeColor = pageFadeColor,
+                    flatUi = flatUi,
+                    onOpen = onOpen,
+                    onLongOpen = onLongOpen,
+                    cover = cover,
                 )
             }
         }
@@ -325,17 +361,17 @@ fun DualMarqueeBookshelfCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MarqueeCoverRow(
+private fun InteractiveMarqueeCoverRow(
     indices: List<Int>,
     itemWidth: Dp,
     itemHeight: Dp,
     gap: Dp,
     cornerRadius: Dp,
     infiniteLoop: Boolean,
-    moveLeft: Boolean,
+    autoAnimate: Boolean,
+    defaultMoveLeft: Boolean,
     speedDpPerSec: Float,
-    initialPhaseDp: Float,
-    elapsedSecondsProvider: () -> Float,
+    pageFadeColor: Color,
     flatUi: Boolean,
     onOpen: (Int) -> Unit,
     onLongOpen: (Int) -> Unit,
@@ -344,37 +380,141 @@ private fun MarqueeCoverRow(
     if (indices.isEmpty()) return
 
     val density = LocalDensity.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val startPaddingPx = with(density) { 20.dp.toPx() }
     val stepDp = itemWidth + gap
     val stepPx = with(density) { stepDp.toPx() }.coerceAtLeast(1f)
     val speedPx = with(density) { speedDpPerSec.dp.toPx() }
-    val initialPhasePx = with(density) { initialPhaseDp.dp.toPx() }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(itemHeight + 8.dp)
+            .height(itemHeight + 12.dp)
             .clipToBounds(),
         contentAlignment = Alignment.CenterStart,
     ) {
         val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
 
-        if (infiniteLoop) {
-            // 开启无限循环：重复拼接铺满整屏 + 双周期无缝模运算，纯 graphicsLayer 阶段驱动零重组
-            val minUnitsInCycle = (ceil((viewportWidthPx / stepPx).toDouble()).toInt() + 2)
-                .coerceAtLeast(indices.size)
-            val repeatsPerCycle = ceil(minUnitsInCycle.toDouble() / indices.size).toInt().coerceAtLeast(1)
-            val singleCycle = remember(indices, repeatsPerCycle) {
-                List(indices.size * repeatsPerCycle) { i -> indices[i % indices.size] }
-            }
-            val cycleWidthPx = (singleCycle.size * stepPx).coerceAtLeast(1f)
-            val totalItems = remember(singleCycle) { singleCycle + singleCycle }
+        val minUnitsInCycle = (ceil((viewportWidthPx / stepPx).toDouble()).toInt() + 2)
+            .coerceAtLeast(indices.size)
+        val repeatsPerCycle = if (infiniteLoop) {
+            ceil(minUnitsInCycle.toDouble() / indices.size).toInt().coerceAtLeast(1)
+        } else 1
+        val singleCycle = remember(indices, repeatsPerCycle) {
+            List(indices.size * repeatsPerCycle) { i -> indices[i % indices.size] }
+        }
+        val cycleWidthPx = (singleCycle.size * stepPx).coerceAtLeast(1f)
+        val totalItems = remember(singleCycle, infiniteLoop) {
+            if (infiniteLoop) singleCycle + singleCycle else singleCycle
+        }
+        val contentWidthPx = (singleCycle.size * stepPx - with(density) { gap.toPx() }).coerceAtLeast(1f)
 
+        // 手动拖拽 + 惯性衰减 + 自动位移共用同一个 px 偏移状态（仅在 graphicsLayer 读取，零重组）：
+        // - 第 1 排（defaultMoveLeft = true）：自然左齐排布，可自由往左滑看后续书，开启自动动画时平滑向左流动；
+        // - 第 2 排（defaultMoveLeft = false）：自然左齐/右展排布，可自由往右滑看更多书，开启自动动画时平滑向右流动。
+        val minBoundPx = if (infiniteLoop) -Float.MAX_VALUE else {
+            (viewportWidthPx - startPaddingPx - contentWidthPx).coerceAtMost(startPaddingPx)
+        }
+        val maxBoundPx = if (infiniteLoop) Float.MAX_VALUE else startPaddingPx
+
+        val scrollOffsetState = remember(indices.size, infiniteLoop, defaultMoveLeft) {
+            mutableFloatStateOf(
+                if (infiniteLoop) {
+                    if (defaultMoveLeft) startPaddingPx else -cycleWidthPx + startPaddingPx
+                } else {
+                    // 非循环态：上排默认靠左起步可往左滑；下排若有超出内容则略微偏左方便直接往右滑出
+                    if (defaultMoveLeft) startPaddingPx else minBoundPx
+                }
+            )
+        }
+        var isDragging by remember { mutableStateOf(false) }
+        val flingJob = remember { arrayOfNulls<Job>(1) }
+
+        fun wrapOrClamp(raw: Float): Float {
+            if (infiniteLoop) {
+                var v = raw % cycleWidthPx
+                if (v > 0f) v -= cycleWidthPx
+                return v
+            }
+            return raw.coerceIn(minBoundPx, maxBoundPx)
+        }
+
+        // 仅当开启自动动画且页面处于 RESUMED 前台时推进帧时钟，关闭开关或切 Tab 彻底零帧耗时
+        LaunchedEffect(lifecycleOwner, autoAnimate, infiniteLoop, defaultMoveLeft, cycleWidthPx) {
+            if (!autoAnimate) return@LaunchedEffect
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var lastNanos = 0L
+                while (true) {
+                    withFrameNanos { frameNanos ->
+                        if (lastNanos != 0L && !isDragging && flingJob[0]?.isActive != true) {
+                            val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                            val dir = if (defaultMoveLeft) -1f else 1f
+                            if (infiniteLoop) {
+                                scrollOffsetState.floatValue = wrapOrClamp(scrollOffsetState.floatValue + dir * speedPx * dt)
+                            } else {
+                                val next = scrollOffsetState.floatValue + dir * speedPx * dt
+                                scrollOffsetState.floatValue = when {
+                                    defaultMoveLeft && next < minBoundPx -> maxBoundPx
+                                    !defaultMoveLeft && next > maxBoundPx -> minBoundPx
+                                    else -> next
+                                }
+                            }
+                        }
+                        lastNanos = frameNanos
+                    }
+                }
+            }
+        }
+
+        val draggableState = remember(cycleWidthPx, infiniteLoop, minBoundPx, maxBoundPx) {
+            DraggableState { deltaPx ->
+                flingJob[0]?.cancel()
+                scrollOffsetState.floatValue = wrapOrClamp(scrollOffsetState.floatValue + deltaPx)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .draggable(
+                    state = draggableState,
+                    orientation = Orientation.Horizontal,
+                    onDragStarted = {
+                        flingJob[0]?.cancel()
+                        isDragging = true
+                    },
+                    onDragStopped = { velocityPx ->
+                        isDragging = false
+                        if (abs(velocityPx) > 80f) {
+                            flingJob[0]?.cancel()
+                            flingJob[0] = scope.launch {
+                                var v = velocityPx.coerceIn(-4200f, 4200f)
+                                var prev = 0L
+                                while (abs(v) > 25f) {
+                                    val now = withFrameNanos { it }
+                                    if (prev != 0L) {
+                                        val dt = ((now - prev) / 1_000_000_000f).coerceIn(0.002f, 0.032f)
+                                        val next = wrapOrClamp(scrollOffsetState.floatValue + v * dt)
+                                        scrollOffsetState.floatValue = next
+                                        if (!infiniteLoop && (next <= minBoundPx + 0.5f || next >= maxBoundPx - 0.5f)) {
+                                            break
+                                        }
+                                        v *= exp(-4.8f * dt)
+                                    }
+                                    prev = now
+                                }
+                            }
+                        }
+                    },
+                ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             Row(
                 modifier = Modifier
                     .wrapContentWidth(align = Alignment.Start, unbounded = true)
                     .graphicsLayer {
-                        val rawOffset = ((elapsedSecondsProvider() * speedPx) + initialPhasePx) % cycleWidthPx
-                        translationX = if (moveLeft) -rawOffset else rawOffset - cycleWidthPx
+                        translationX = scrollOffsetState.floatValue
                     },
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -392,43 +532,32 @@ private fun MarqueeCoverRow(
                     )
                 }
             }
-        } else {
-            // 关闭无限循环：绝不重复拷贝封面，纯 graphicsLayer 单向穿梭零重组
-            val contentWidthPx = (indices.size * stepPx - with(density) { gap.toPx() }).coerceAtLeast(1f)
-            val travelSpanPx = (viewportWidthPx + contentWidthPx).coerceAtLeast(1f)
-            val startPhasePx = if (moveLeft) {
-                ((viewportWidthPx + contentWidthPx) * 0.48f)
-            } else {
-                ((viewportWidthPx + contentWidthPx) * 0.52f)
-            }
 
-            Row(
+            // 物理屏幕最左右边缘 14dp 柔和背景色渐变羽化
+            Box(
                 modifier = Modifier
-                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                    .graphicsLayer {
-                        val progress = ((elapsedSecondsProvider() * speedPx) + startPhasePx) % travelSpanPx
-                        translationX = if (moveLeft) {
-                            viewportWidthPx - progress
-                        } else {
-                            -contentWidthPx + progress
-                        }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                indices.forEach { bookIdx ->
-                    MarqueeBookCoverTile(
-                        bookIdx = bookIdx,
-                        width = itemWidth,
-                        height = itemHeight,
-                        cornerRadius = cornerRadius,
-                        flatUi = flatUi,
-                        onOpen = onOpen,
-                        onLongOpen = onLongOpen,
-                        cover = cover,
+                    .align(Alignment.CenterStart)
+                    .width(14.dp)
+                    .height(itemHeight + 8.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to pageFadeColor.copy(alpha = 0.85f),
+                            1f to pageFadeColor.copy(alpha = 0f),
+                        )
                     )
-                }
-            }
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(14.dp)
+                    .height(itemHeight + 8.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to pageFadeColor.copy(alpha = 0f),
+                            1f to pageFadeColor.copy(alpha = 0.85f),
+                        )
+                    )
+            )
         }
     }
 }

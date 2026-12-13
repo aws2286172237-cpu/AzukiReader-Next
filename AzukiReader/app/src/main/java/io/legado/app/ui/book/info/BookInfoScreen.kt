@@ -83,6 +83,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -319,14 +320,11 @@ private fun BookInfoScreenContent(
     onNetworkCoverLoadError: (String?) -> Unit,
     onOpenExplore: (title: String, url: String) -> Unit,
 ) {
-    val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
-    val scrollBehavior = if (isMiuix) {
-        MiuixGlassScrollBehavior(MiuixScrollBehavior())
-    } else {
-        M3GlassScrollBehavior(if (LegadoTheme.isWenku8) TopAppBarDefaults.pinnedScrollBehavior() else TopAppBarDefaults.exitUntilCollapsedScrollBehavior())
-    }
     val listState = rememberLazyListState()
     val listScrollProgress = rememberLazyListScrollProgress(listState, rangeDp = 56.dp)
+    val canPullRefresh by remember(listState) {
+        derivedStateOf { !listState.canScrollBackward }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -348,16 +346,13 @@ private fun BookInfoScreenContent(
     }
 
     AppScaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         topBar = {
             BookInfoTransparentTopAppBar(
                 state = state,
                 scrollProgress = listScrollProgress,
                 onMenuAction = { onIntent(BookInfoIntent.MenuAction(it)) },
                 onBackPressed = onBack,
-                scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -417,8 +412,9 @@ private fun BookInfoScreenContent(
                             modifier = Modifier.fillMaxSize(),
                             isRefreshing = state.isTocLoading,
                             onRefresh = { onIntent(BookInfoIntent.MenuAction(BookInfoMenuAction.Refresh)) },
+                            enabled = canPullRefresh || state.isTocLoading,
                             topPadding = paddingValues.calculateTopPadding(),
-                            scrollBehavior = scrollBehavior
+                            scrollBehavior = null
                         ) {
                             LazyColumn(
                                 state = listState,
@@ -776,7 +772,6 @@ private fun BookInfoTransparentTopAppBar(
     scrollProgress: Float,
     onMenuAction: (BookInfoMenuAction) -> Unit,
     onBackPressed: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") scrollBehavior: GlassTopAppBarScrollBehavior,
 ) {
     if (LegadoTheme.isWenku8) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(
@@ -1940,9 +1935,10 @@ private fun createBookInfoWebIntroWebView(context: Context, bookSource: BookSour
             displayZoomControls = false
             textZoom = 100
         }
-        // useweb 简介可能是整页 HTML：禁用 overscroll 与滚动条，滚动交给外层 LazyColumn
+        // useweb 简介可能是整页 HTML：禁用 overscroll、嵌套拦截与滚动条，滚动完全交给外层 LazyColumn
         overScrollMode = View.OVER_SCROLL_NEVER
         isVerticalScrollBarEnabled = false
+        isNestedScrollingEnabled = false
         webChromeClient = buildBookInfoWebChromeClient()
         addJavascriptInterface(WebCacheManager, WebJsExtensions.nameCache)
         bookSource?.let { source ->
@@ -2109,7 +2105,7 @@ private val bookInfoWebIntroHeightJs = """
         doc ? doc.scrollHeight || 0 : 0,
         doc ? doc.offsetHeight || 0 : 0
       );
-      return bottom > 1 ? bottom : documentHeight;
+      return Math.max(bottom, documentHeight);
     })();
 """.trimIndent()
 

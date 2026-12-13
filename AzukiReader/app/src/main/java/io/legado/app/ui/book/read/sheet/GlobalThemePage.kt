@@ -359,6 +359,7 @@ fun GlobalThemePage(
             R.string.page_anim_parallax to PageAnim.parallaxPageAnim,
             R.string.page_anim_scroll to PageAnim.scrollPageAnim,
             R.string.page_anim_fade to PageAnim.fadePageAnim,
+            R.string.page_anim_paragraph_continuation to PageAnim.paragraphContinuationPageAnim,
             R.string.page_anim_none to PageAnim.noAnim,
         )
         var showPageAnimMenu by remember { mutableStateOf(false) }

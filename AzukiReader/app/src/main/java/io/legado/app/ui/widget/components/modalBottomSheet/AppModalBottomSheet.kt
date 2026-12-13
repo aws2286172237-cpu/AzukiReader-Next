@@ -68,6 +68,10 @@ import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
+import io.legado.app.ui.theme.resolveOverlayGlassScrimColor
+import io.legado.app.ui.theme.resolveOverlayGlassSurfaceColor
+import io.legado.app.ui.theme.resolveUserGlassAlpha
+import io.legado.app.ui.theme.resolveUserGlassBlurDp
 import io.legado.app.ui.theme.resolveVideoGlassBorderBrush
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
 import io.legado.app.ui.widget.components.mochi.MochiOverlayAccessibility
@@ -155,21 +159,22 @@ fun AppModalBottomSheet(
             runCatching { activity?.window?.windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
     }
     val wantGlassSheet = !flatUi && (globalGlassActive || readerSheetTint != null)
-    // 视频同款亮白/主题融色玻璃面板：
-    // 有真实高斯模糊时使用高通透亮雾白（alpha ≈ 0.74）；无法模糊时回退至高遮盖亮白（0.96）杜绝底层尖锐文字穿模。
+    val userBlurDp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
+    val hasHardwareBlurNow = canHardwareWindowBlur && userBlurDp > 0.5.dp
+    // 与悬浮底栏统一液态玻璃质感，100% 实时联动「性能与动效 -> 玻璃外观」（模糊强度 & 不透明度）
     val sheetContainerColor = when {
-        !flatUi && readerSheetTint != null ->
-            readerSheetTint.copy(alpha = if (isDark) 0.86f else 0.88f)
+        !flatUi && readerSheetTint != null -> {
+            val readerAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.68f else 0.72f)
+                .coerceAtLeast(if (hasHardwareBlurNow) 0.42f else 0.82f)
+            readerSheetTint.copy(alpha = readerAlpha)
+        }
         globalGlassActive ->
-            resolveGlobalGlassSurfaceColor(
-                alpha = if (canHardwareWindowBlur) (if (isDark) 0.74f else 0.74f) else 0.96f
-            )
+            resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasHardwareBlurNow, isDark = isDark)
         else ->
             LegadoTheme.colorScheme.surfaceContainer
     }
-    val mochiGlassTint = resolveGlobalGlassSurfaceColor(alpha = if (isDark) 0.60f else 0.62f)
-    val mochiSolidFallback = resolveGlobalGlassSurfaceColor(alpha = 0.96f)
     val videoGlassBorder = resolveVideoGlassBorderBrush(isDark)
+    val glassScrimColor = resolveOverlayGlassScrimColor(isDark)
     val sheetContentColor = LegadoTheme.colorScheme.onSurface
     val sheetDragHandleColor = LegadoTheme.colorScheme.onSurfaceVariant
     val composeEngine = LegadoTheme.composeEngine
@@ -193,10 +198,11 @@ fun AppModalBottomSheet(
         LaunchedEffect(state, show) {
             if (show) state.show() else state.hide()
         }
-        val mochiUseRealGlass = globalGlassActive && backdrop != null
+        val mochiUseRealGlass = globalGlassActive && backdrop != null && userBlurDp > 0.5.dp
+        val mochiGlassTint = resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = mochiUseRealGlass, isDark = isDark)
         val mochiEffectiveColor = when {
             mochiUseRealGlass -> Color.Transparent
-            globalGlassActive -> mochiSolidFallback
+            globalGlassActive -> mochiGlassTint
             else -> sheetContainerColor
         }
         CompositionLocalProvider(LocalMochiBackdrop provides backdrop) {
@@ -323,18 +329,24 @@ fun AppModalBottomSheet(
                 }
             }
             if (useGlassContainer) {
+                val miuixGlassHasRealBlur = backdrop != null && userBlurDp > 0.5.dp
+                val miuixSheetColor = if (globalGlassActive) {
+                    resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = miuixGlassHasRealBlur, isDark = isDark)
+                } else {
+                    sheetContainerColor
+                }
                 // A glass sheet registers in the Scaffold's root popup host. Its content and
                 // nested dropdowns then share one coordinate root and one z-order.
                 GlassBottomSheet(
                     onDismissRequest = onDismissRequest,
                     show = show,
-                    backdrop = backdrop,
+                    backdrop = backdrop.takeIf { userBlurDp > 0.5.dp },
                     modifier = modifier,
                     title = title,
                     startAction = wrappedStartAction,
                     endAction = wrappedEndAction,
                     insideMargin = insideMargin,
-                    containerColor = sheetContainerColor,
+                    containerColor = miuixSheetColor,
                     dragHandleColor = sheetDragHandleColor,
                     enableWindowDim = true,
                     content = sheetBody,
@@ -352,7 +364,10 @@ fun AppModalBottomSheet(
                     onDismissRequest = onDismissRequest,
                     enableWindowDim = true,
                     content = {
-                        ApplyDialogWindowGlassBlur(enabled = wantGlassSheet, blurRadiusDp = 28.dp)
+                        ApplyDialogWindowGlassBlur(
+                            enabled = wantGlassSheet && userBlurDp > 0.5.dp,
+                            blurRadiusDp = userBlurDp,
+                        )
                         sheetBody()
                     },
                 )
@@ -376,13 +391,26 @@ fun AppModalBottomSheet(
                     motionScheme = if (LegadoTheme.isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
                     shapes = androidx.compose.material3.MaterialTheme.shapes
                 ) {
+                    val sheetShape = if (LegadoTheme.isWenku8) {
+                        androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+                    } else if (isMochi) {
+                        MochiModalTopShape
+                    } else {
+                        BottomSheetDefaults.ExpandedShape
+                    }
                     ModalBottomSheet(
                         onDismissRequest = onDismissRequest,
+                        modifier = if (wantGlassSheet) {
+                            Modifier.border(width = 1.dp, brush = videoGlassBorder, shape = sheetShape)
+                        } else {
+                            Modifier
+                        },
                         sheetState = sheetState,
-                        shape = if (LegadoTheme.isWenku8) androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp) else if (isMochi) MochiModalTopShape else BottomSheetDefaults.ExpandedShape,
+                        shape = sheetShape,
                         containerColor = sheetContainerColor,
                         contentColor = sheetContentColor,
-                        tonalElevation = if (flatUi || globalGlassActive) 0.dp else BottomSheetDefaults.Elevation,
+                        tonalElevation = if (flatUi || wantGlassSheet) 0.dp else BottomSheetDefaults.Elevation,
+                        scrimColor = if (wantGlassSheet) glassScrimColor else BottomSheetDefaults.ScrimColor,
                         dragHandle = {
                             if (isMochi) {
                                 Box(
@@ -398,7 +426,10 @@ fun AppModalBottomSheet(
                         contentWindowInsets = contentWindowInsets,
                         sheetGesturesEnabled = sheetGesturesEnabled,
                     ) {
-                        ApplyDialogWindowGlassBlur(enabled = wantGlassSheet, blurRadiusDp = 28.dp)
+                        ApplyDialogWindowGlassBlur(
+                            enabled = wantGlassSheet && userBlurDp > 0.5.dp,
+                            blurRadiusDp = userBlurDp,
+                        )
                         ProvideAppDensity {
                             Column(
                                 modifier = Modifier

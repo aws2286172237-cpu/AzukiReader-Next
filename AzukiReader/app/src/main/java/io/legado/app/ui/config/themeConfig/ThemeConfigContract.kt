@@ -82,6 +82,8 @@ sealed interface ThemeConfigIntent {
     data class SetMainNavigationOrder(val routes: String) : ThemeConfigIntent
     data class SetDefaultHomePage(val route: String) : ThemeConfigIntent
     data class SelectLauncherIcon(val value: String) : ThemeConfigIntent
+    data object RequestCustomLauncherIcon : ThemeConfigIntent
+    data class ApplyCustomLauncherIcon(val path: String) : ThemeConfigIntent
     data class SelectNavigationIcon(val destination: String, val path: String) : ThemeConfigIntent
     data class RequestNavigationIcon(val destination: String) : ThemeConfigIntent
     data class RequestBackgroundImage(val dark: Boolean) : ThemeConfigIntent
@@ -109,6 +111,7 @@ sealed interface ThemeConfigEffect {
     data object ApplyDayNight : ThemeConfigEffect
     data object NotifyMain : ThemeConfigEffect
     data class ChangeLauncherIcon(val value: String) : ThemeConfigEffect
+    data object OpenCustomLauncherIcon : ThemeConfigEffect
     data object OpenFontFolder : ThemeConfigEffect
     data class OpenNavigationIcon(val destination: String) : ThemeConfigEffect
     data class OpenBackgroundImage(val dark: Boolean) : ThemeConfigEffect

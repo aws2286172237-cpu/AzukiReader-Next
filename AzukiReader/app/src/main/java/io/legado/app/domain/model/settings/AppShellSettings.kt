@@ -5,6 +5,8 @@ data class AppShellSettings(
     val fontScale: Int = 10,
     val composeEngine: String = "material",
     val showHome: Boolean = true,
+    val showBookshelf: Boolean = true,
+    val showBookmarks: Boolean = true,
     val showDiscovery: Boolean = false,
     val showRss: Boolean = false,
     val showStatusBar: Boolean = true,
@@ -33,6 +35,7 @@ data class AppShellSettings(
     val navIconRssSelected: String = "",
     val navIconMySelected: String = "",
     val launcherIcon: String = "ic_launcher",
+    val customLauncherIconPath: String = "",
     val navigationAnimationStyle: NavigationAnimationStyle = NavigationAnimationStyle.Default,
     val textAnimationLevel: TextAnimationLevel = TextAnimationLevel.Slide,
 )

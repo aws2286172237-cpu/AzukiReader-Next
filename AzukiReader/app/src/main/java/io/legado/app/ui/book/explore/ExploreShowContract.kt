@@ -75,6 +75,8 @@ sealed interface ExploreShowIntent {
         val existingBookUrl: String,
         val options: ChangeSourceMigrationOptions,
     ) : ExploreShowIntent
+
+    data object DeleteCurrentSource : ExploreShowIntent
 }
 
 sealed interface ExploreShowEffect {
@@ -88,4 +90,5 @@ sealed interface ExploreShowEffect {
     ) : ExploreShowEffect
 
     data class ShowMessage(val message: String) : ExploreShowEffect
+    data object SourceDeleted : ExploreShowEffect
 }

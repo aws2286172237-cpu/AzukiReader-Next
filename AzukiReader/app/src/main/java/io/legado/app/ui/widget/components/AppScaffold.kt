@@ -114,15 +114,15 @@ fun AppScaffold(
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
     val composeEngine = LegadoTheme.composeEngine
     val hasBars = topBar != null || bottomBar != null
-    val globalGlassBlur = !flatUi && themeSettings.globalGlassBlurEnabled
+    val effectsPolicy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
+    val globalGlassBlur = !flatUi && themeSettings.globalGlassBlurEnabled && effectsPolicy.optics
     val hazeState = if (
         !flatUi &&
         !disableContentSampling &&
-        (alwaysDrawBehindBars || globalGlassBlur || themeSettings.enableBlur)
+        (hasBars || alwaysDrawBehindBars || globalGlassBlur || themeSettings.enableBlur)
     ) {
         remember { HazeState() }
     } else null
-    val effectsPolicy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
     val nativeSamplingSupported = !flatUi && !disableContentSampling && (effectsPolicy.optics || effectsPolicy.blur || effectsPolicy.edgeBlur || globalGlassBlur) &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val liquidGlassEnabled = !flatUi && composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"

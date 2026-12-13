@@ -294,7 +294,7 @@ object GlassTopAppBarDefaults {
             val miuixBehavior = MiuixScrollBehavior()
             remember(miuixBehavior) { MiuixGlassScrollBehavior(miuixBehavior) }
         } else if (composeEngine == ComposeEngine.Coui && configuration.theme.useFlexibleTopAppBar &&
-            !flatUi && configuration.theme.enableBlur
+            !flatUi
         ) {
             val behavior = CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior()
             remember(behavior) { CouiGlassScrollBehavior(behavior) }
@@ -321,7 +321,7 @@ object GlassTopAppBarDefaults {
         val scrolledBaseColor = GlassDefaults.secondaryColorOr {
             MaterialTheme.colorScheme.surfaceContainer
         }
-        val scrolledContainerColor = if (LocalAppUiConfiguration.current.theme.enableBlur) {
+        val scrolledContainerColor = if (!LocalFlatUiEnabled.current) {
             scrolledBaseColor.copy(alpha = GlassDefaults.TransparentAlpha)
         } else {
             scrolledBaseColor

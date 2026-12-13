@@ -288,6 +288,8 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     fontScale = compatDsInt(PreferKey.fontScale) ?: 10,
     composeEngine = compatDsString(PreferKey.composeEngine) ?: "material",
     showHome = compatDsBoolean(PreferKey.showHome) ?: true,
+    showBookshelf = compatDsBoolean(PreferKey.showBookshelf) ?: true,
+    showBookmarks = compatDsBoolean(PreferKey.showBookmarks) ?: true,
     showDiscovery = compatDsBoolean(PreferKey.showDiscovery) ?: false,
     showRss = compatDsBoolean(PreferKey.showRss) ?: false,
     showStatusBar = compatDsBoolean(PreferKey.showStatusBar) ?: true,
@@ -322,6 +324,7 @@ internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettin
     navIconRssSelected = compatDsString(PreferKey.navIconRssSelected) ?: "",
     navIconMySelected = compatDsString(PreferKey.navIconMySelected) ?: "",
     launcherIcon = compatDsString(PreferKey.launcherIcon) ?: "ic_launcher",
+    customLauncherIconPath = compatDsString(PreferKey.customLauncherIconPath) ?: "",
 )
 
 internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -329,6 +332,8 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.fontScale to fontScale,
     PreferKey.composeEngine to composeEngine,
     PreferKey.showHome to showHome,
+    PreferKey.showBookshelf to showBookshelf,
+    PreferKey.showBookmarks to showBookmarks,
     PreferKey.showDiscovery to showDiscovery,
     PreferKey.showRss to showRss,
     PreferKey.showStatusBar to showStatusBar,
@@ -359,6 +364,7 @@ internal fun AppShellSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.navIconRssSelected to navIconRssSelected,
     PreferKey.navIconMySelected to navIconMySelected,
     PreferKey.launcherIcon to launcherIcon,
+    PreferKey.customLauncherIconPath to customLauncherIconPath,
 )
 
 internal fun Preferences.toThemeSettings(): ThemeSettings = ThemeSettings(

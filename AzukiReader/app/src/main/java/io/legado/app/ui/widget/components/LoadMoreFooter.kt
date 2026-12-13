@@ -5,18 +5,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +52,7 @@ fun LoadMoreFooter(
     onRetry: () -> Unit,
     onLoadMore: (() -> Unit)? = null,
     autoLoad: Boolean = true,
+    onDeleteSource: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showFullError by remember { mutableStateOf<String?>(null) }
@@ -141,31 +147,67 @@ fun LoadMoreFooter(
                                 color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                             )
 
-                            // 操作区域
-                            Box(
+                            // 操作区域：重新加载 + （可选）直接删除当前书源
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(onClick = onRetry)
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
+                                    .height(IntrinsicSize.Min),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(onClick = onRetry)
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AppIcon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            tint = LegadoTheme.colorScheme.error
+                                        )
+                                        AppText(
+                                            text = stringResource(R.string.reload),
+                                            color = LegadoTheme.colorScheme.error,
+                                            style = LegadoTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
 
-                                    AppIcon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        tint = LegadoTheme.colorScheme.error
+                                if (onDeleteSource != null) {
+                                    VerticalDivider(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .padding(vertical = 8.dp),
+                                        color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                                     )
-
-                                    AppText(
-                                        text = stringResource(R.string.reload),
-                                        color = LegadoTheme.colorScheme.error,
-                                        style = LegadoTheme.typography.labelMedium
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable(onClick = onDeleteSource)
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AppIcon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = LegadoTheme.colorScheme.error
+                                            )
+                                            AppText(
+                                                text = "删除书源",
+                                                color = LegadoTheme.colorScheme.error,
+                                                style = LegadoTheme.typography.labelMedium
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -221,27 +263,66 @@ fun LoadMoreFooter(
                                     color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                                 )
 
-                                Box(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(onClick = onLoadMore)
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
+                                        .height(IntrinsicSize.Min),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable(onClick = onLoadMore)
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        AppIcon(
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = null,
-                                            tint = LegadoTheme.colorScheme.primary
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AppIcon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = null,
+                                                tint = LegadoTheme.colorScheme.primary
+                                            )
+                                            AppText(
+                                                text = stringResource(R.string.reload),
+                                                color = LegadoTheme.colorScheme.primary,
+                                                style = LegadoTheme.typography.labelMedium
+                                            )
+                                        }
+                                    }
+
+                                    if (onDeleteSource != null) {
+                                        VerticalDivider(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .padding(vertical = 8.dp),
+                                            color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                                         )
-                                        AppText(
-                                            text = stringResource(R.string.load_next_page),
-                                            color = LegadoTheme.colorScheme.primary,
-                                            style = LegadoTheme.typography.labelMedium
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable(onClick = onDeleteSource)
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                AppIcon(
+                                                    imageVector = Icons.Default.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = LegadoTheme.colorScheme.error
+                                                )
+                                                AppText(
+                                                    text = "删除书源",
+                                                    color = LegadoTheme.colorScheme.error,
+                                                    style = LegadoTheme.typography.labelMedium
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -272,6 +353,70 @@ fun LoadMoreFooter(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                                if (onDeleteSource != null) {
+                                    HorizontalDivider(
+                                        color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Min),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable(onClick = onRetry)
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                AppIcon(
+                                                    imageVector = Icons.Default.Refresh,
+                                                    contentDescription = null,
+                                                    tint = LegadoTheme.colorScheme.primary
+                                                )
+                                                AppText(
+                                                    text = stringResource(R.string.reload),
+                                                    color = LegadoTheme.colorScheme.primary,
+                                                    style = LegadoTheme.typography.labelMedium
+                                                )
+                                            }
+                                        }
+                                        VerticalDivider(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .padding(vertical = 8.dp),
+                                            color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable(onClick = onDeleteSource)
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                AppIcon(
+                                                    imageVector = Icons.Default.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = LegadoTheme.colorScheme.error
+                                                )
+                                                AppText(
+                                                    text = "删除书源",
+                                                    color = LegadoTheme.colorScheme.error,
+                                                    style = LegadoTheme.typography.labelMedium
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

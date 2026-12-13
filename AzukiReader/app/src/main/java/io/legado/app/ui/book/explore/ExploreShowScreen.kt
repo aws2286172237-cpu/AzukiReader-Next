@@ -123,6 +123,7 @@ fun ExploreShowRouteScreen(
                 )
 
                 is ExploreShowEffect.ShowMessage -> appCtx.toastOnUi(effect.message)
+                ExploreShowEffect.SourceDeleted -> if (!embeddedInMain) onBack()
             }
         }
     }
@@ -261,6 +262,9 @@ fun ExploreShowScreen(
                 state = state,
                 onRetry = { onIntent(ExploreShowIntent.LoadMore) },
                 onLoadMore = { onIntent(ExploreShowIntent.ForceLoadNext) },
+                onDeleteSource = if (!state.sourceUrl.isNullOrBlank()) {
+                    { onIntent(ExploreShowIntent.DeleteCurrentSource) }
+                } else null,
             )
         }
 
@@ -349,6 +353,22 @@ fun ExploreShowScreen(
                     )
 
                     ExploreLayoutStyle.POSTER_GRID -> ExplorePosterGridView(
+                        books = books,
+                        topPadding = topPad,
+                        bottomPadding = bottomPad,
+                        canLoadMore = canLoadMore,
+                        showLoadMoreFooter = showLoadMoreFooter,
+                        isInteractive = isInteractive,
+                        onLoadMore = loadMoreCallback,
+                        onBookClick = openBook,
+                        onBookLongClick = openPreview,
+                        loadMoreFooter = footerSlot,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        onScrollProgressChanged = onScrollProgressChanged,
+                    )
+
+                    ExploreLayoutStyle.PERSPECTIVE_FLOW -> ExplorePerspectiveFlowView(
                         books = books,
                         topPadding = topPad,
                         bottomPadding = bottomPad,
@@ -460,6 +480,7 @@ private fun ExploreShowLoadMoreFooter(
     state: ExploreShowUiState,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
+    onDeleteSource: (() -> Unit)? = null,
 ) {
     LoadMoreFooter(
         isLoading = state.isLoading,
@@ -468,6 +489,7 @@ private fun ExploreShowLoadMoreFooter(
         onRetry = onRetry,
         onLoadMore = onLoadMore,
         autoLoad = false,
+        onDeleteSource = onDeleteSource,
     )
 }
 

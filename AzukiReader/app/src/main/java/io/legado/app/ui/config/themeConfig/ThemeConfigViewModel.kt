@@ -157,7 +157,18 @@ class ThemeConfigViewModel(
             }
             is ThemeConfigIntent.SetMiuixMonet -> setMiuixMonet(intent.enabled)
             is ThemeConfigIntent.SetFlatUi -> updateTheme {
-                it.copy(flatUiEnabled = intent.enabled)
+                // 扁平化界面与玻璃模糊/液态玻璃互斥，开启扁平化时自动关闭模糊避免各主题引擎样式冲突
+                if (intent.enabled) {
+                    it.copy(
+                        flatUiEnabled = true,
+                        globalGlassBlurEnabled = false,
+                        enableBlur = false,
+                        enableProgressiveBlur = false,
+                        miuixTopBarLiquidGlass = false,
+                    )
+                } else {
+                    it.copy(flatUiEnabled = false)
+                }
             }
             is ThemeConfigIntent.SetDynamicColors -> setDynamicColors(intent.enabled)
             is ThemeConfigIntent.SetBlurEnabled -> setBlurEnabled(intent.enabled)
@@ -169,6 +180,15 @@ class ThemeConfigViewModel(
                 it.copy(defaultHomePage = intent.route)
             }
             is ThemeConfigIntent.SelectLauncherIcon -> selectLauncherIcon(intent.value)
+            ThemeConfigIntent.RequestCustomLauncherIcon -> _effects.tryEmit(
+                ThemeConfigEffect.OpenCustomLauncherIcon
+            )
+            is ThemeConfigIntent.ApplyCustomLauncherIcon -> updateAppShell {
+                it.copy(
+                    launcherIcon = io.legado.app.help.LauncherIconHelp.CUSTOM_ICON_VALUE,
+                    customLauncherIconPath = intent.path,
+                )
+            }
             is ThemeConfigIntent.SelectNavigationIcon -> selectNavigationIcon(intent)
             is ThemeConfigIntent.RequestNavigationIcon -> _effects.tryEmit(
                 ThemeConfigEffect.OpenNavigationIcon(intent.destination)
@@ -315,36 +335,39 @@ class ThemeConfigViewModel(
     }
 
     private fun setMainDestinationVisible(intent: ThemeConfigIntent.SetMainDestinationVisible) {
-        val transform: (AppShellSettings) -> AppShellSettings = when (intent.route) {
-            MainDestination.Home.route -> { current ->
-                current.copy(
-                    showHome = intent.visible,
-                    defaultHomePage = current.fallbackHomePage(intent),
-                )
+        if (intent.route == MainDestination.My.route) return
+        val transform: (AppShellSettings) -> AppShellSettings = { current ->
+            val updated = when (intent.route) {
+                MainDestination.Home.route -> current.copy(showHome = intent.visible)
+                MainDestination.Bookshelf.route -> current.copy(showBookshelf = intent.visible)
+                MainDestination.Bookmarks.route -> current.copy(showBookmarks = intent.visible)
+                MainDestination.Explore.route -> current.copy(showDiscovery = intent.visible)
+                MainDestination.Rss.route -> current.copy(showRss = intent.visible)
+                else -> current
             }
-            MainDestination.Explore.route -> { current ->
-                current.copy(
-                    showDiscovery = intent.visible,
-                    defaultHomePage = current.fallbackHomePage(intent),
-                )
-            }
-            MainDestination.Rss.route -> { current ->
-                current.copy(
-                    showRss = intent.visible,
-                    defaultHomePage = current.fallbackHomePage(intent),
-                )
-            }
-            else -> return
+            updated.copy(defaultHomePage = updated.fallbackHomePage(intent))
         }
         updateAppShell(transform = transform)
     }
 
     private fun AppShellSettings.fallbackHomePage(
         intent: ThemeConfigIntent.SetMainDestinationVisible,
-    ): String = if (!intent.visible && defaultHomePage == intent.route) {
-        MainDestination.Bookshelf.route
-    } else {
-        defaultHomePage
+    ): String {
+        if (!intent.visible && defaultHomePage == intent.route) {
+            val ordered = MainDestination.ordered(mainNavigationOrder)
+            val firstVisible = ordered.firstOrNull { dest ->
+                when (dest) {
+                    MainDestination.Home -> showHome
+                    MainDestination.Bookshelf -> showBookshelf
+                    MainDestination.Bookmarks -> showBookmarks
+                    MainDestination.Explore -> showDiscovery
+                    MainDestination.Rss -> showRss
+                    MainDestination.My -> true
+                }
+            }
+            return firstVisible?.route ?: MainDestination.My.route
+        }
+        return defaultHomePage
     }
 
     private fun selectLauncherIcon(value: String) {

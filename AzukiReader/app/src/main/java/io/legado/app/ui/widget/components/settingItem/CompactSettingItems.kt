@@ -34,6 +34,7 @@ import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.widget.components.TinySwitch
 import io.legado.app.ui.widget.components.ValueStepper
 import io.legado.app.ui.widget.components.card.TextCard
@@ -75,7 +76,7 @@ fun CompactDropdownSettingItem(
             }
             val hasPopupHost = LocalHasMiuixPopupHost.current
             val useGlass = hasPopupHost && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                LocalAppUiConfiguration.current.theme.useHyperOs4Components
+                (LocalAppUiConfiguration.current.theme.useHyperOs4Components || isGlobalGlassBlurActive())
             when {
                 useGlass -> GlassDropdownPreference(
                     title = title,

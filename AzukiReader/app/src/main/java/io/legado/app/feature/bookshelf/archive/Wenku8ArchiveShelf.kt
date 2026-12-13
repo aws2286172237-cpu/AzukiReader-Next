@@ -259,12 +259,18 @@ fun Wenku8ArchiveShelf(
                     key(lane, key(index)) {
                         val focused = lane == activeLane
                         val label = title(index)
+                        // 对齐图二：当前抽出的正中书籍平滑向正面微转展宽（0.66 -> 0.88，斜率 -0.30 -> -0.10），让选中封面更完整大气
+                        val focusTurn = ArchiveShelfGeometry.weight(lane - focus)
+                        val bookDepthX = ArchiveShelfGeometry.depthX + (0.88f - ArchiveShelfGeometry.depthX) * focusTurn
+                        val bookDepthY = ArchiveShelfGeometry.depthY + (-0.10f - ArchiveShelfGeometry.depthY) * focusTurn
+                        val bookSpineW = spine * (1f - 0.26f * focusTurn)
+                        val bookFootprint = bookSpineW + cover * bookDepthX
                         Box(Modifier.graphicsLayer {
                             val position = currentPosition(lane)
-                            translationX = position.x * density
-                            translationY = (position.y + if (effects.shelf3d) cover * -.30f else 0f) * density
+                            translationX = (position.x - (bookFootprint - footprint) * 0.35f) * density
+                            translationY = (position.y + if (effects.shelf3d) cover * bookDepthY else 0f) * density
                         }
-                            .size((if (effects.shelf3d) footprint else cover).dp, (height + if (effects.shelf3d) cover * .30f + spine * .1f else 0f).dp)
+                            .size((if (effects.shelf3d) bookFootprint else cover).dp, (height + if (effects.shelf3d) cover * -bookDepthY + bookSpineW * .1f else 0f).dp)
                             .semantics(mergeDescendants = true) {
                                 contentDescription = label
                                 selected = focused
@@ -274,14 +280,14 @@ fun Wenku8ArchiveShelf(
                             }
 
                             ) {
-                            // Cover and spine share vertices; no perspective rotation approximation.
+                            // Cover and spine share vertices; center selected book turns smoothly toward front.
                             Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).requiredSize(cover.dp, height.dp).drawWithContent {
                                 if (effects.shelf3d) {
                                     val projection = Matrix().apply {
-                                        this[0, 0] = .66f
-                                        this[0, 1] = -.30f
-                                        this[3, 0] = spine * density
-                                        this[3, 1] = (cover * .30f + spine * .10f) * density
+                                        this[0, 0] = bookDepthX
+                                        this[0, 1] = bookDepthY
+                                        this[3, 0] = bookSpineW * density
+                                        this[3, 1] = (cover * -bookDepthY + bookSpineW * .10f) * density
                                     }
                                     withTransform({ transform(projection) }) { this@drawWithContent.drawContent() }
                                 } else drawContent()
@@ -301,9 +307,9 @@ fun Wenku8ArchiveShelf(
                             }
                             if (effects.shelf3d) {
                                 Canvas(Modifier.fillMaxSize()) {
-                                    val s = spine * density
-                                    val dx = cover * .66f * density
-                                    val dy = cover * .30f * density
+                                    val s = bookSpineW * density
+                                    val dx = cover * bookDepthX * density
+                                    val dy = cover * -bookDepthY * density
                                     val h = height * density
                                     // 封面投影面外边框（独立绘制，不受 flatUiEnabled 影响），确保最后一本书右缘外框完整清晰
                                     val coverOutline = Path().apply {
@@ -332,7 +338,7 @@ fun Wenku8ArchiveShelf(
                                     drawPath(face, ink.copy(alpha = .18f), style = androidx.compose.ui.graphics.drawscope.Stroke(.4f * density))
                                     drawLine(ink.copy(alpha = .22f), Offset(3 * density, dy + 15 * density), Offset(s - 3 * density, dy + 15 * density), density)
                                 }
-                                Column(Modifier.offset(y = (cover * .30f).dp).requiredSize(spine.dp, height.dp)
+                                Column(Modifier.offset(y = (cover * -bookDepthY).dp).requiredSize(bookSpineW.dp, height.dp)
                                     .drawWithContent {
                                         val shear = Matrix().apply { this[0, 1] = .10f }
                                         withTransform({ transform(shear) }) { this@drawWithContent.drawContent() }

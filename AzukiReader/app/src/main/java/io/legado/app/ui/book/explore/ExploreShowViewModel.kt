@@ -202,6 +202,23 @@ class ExploreShowViewModel(
                 intent.existingBookUrl,
                 intent.options,
             )
+
+            ExploreShowIntent.DeleteCurrentSource -> deleteCurrentSource()
+        }
+    }
+
+    private fun deleteCurrentSource() {
+        val url = sourceUrl?.takeIf { it.isNotBlank() } ?: return
+        loadJob?.cancel()
+        viewModelScope.launch {
+            runCatching {
+                bookSourceRepository.deleteSource(url)
+            }.onSuccess {
+                emitEffect(ExploreShowEffect.ShowMessage("已删除书源"))
+                emitEffect(ExploreShowEffect.SourceDeleted)
+            }.onFailure { err ->
+                emitEffect(ExploreShowEffect.ShowMessage("删除书源失败：${err.localizedMessage.orEmpty()}"))
+            }
         }
     }
 

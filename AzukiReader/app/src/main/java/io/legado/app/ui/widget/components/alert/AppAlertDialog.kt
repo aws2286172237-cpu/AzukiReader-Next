@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.components.alert
 
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.theme.ApplyDialogWindowGlassBlur
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
@@ -31,7 +33,11 @@ import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppDensity
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
+import io.legado.app.ui.theme.resolveOverlayGlassSurfaceColor
+import io.legado.app.ui.theme.resolveUserGlassBlurDp
+import io.legado.app.ui.theme.resolveVideoGlassBorderBrush
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
@@ -64,10 +70,20 @@ fun AppAlertDialog(
     onDismiss: (() -> Unit)? = null,
 ) {
     val flatUi = LocalFlatUiEnabled.current
+    val globalGlassActive = isGlobalGlassBlurActive()
+    val userBlurDp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
+    val isDark = LegadoTheme.isDark
+    val videoGlassBorder = resolveVideoGlassBorderBrush(isDark)
+    val activity = LocalActivity.current
+    val canHardwareWindowBlur = remember(activity) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { activity?.window?.windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
+    }
     when (composeEngine) {
         ComposeEngine.Miuix -> {
             val themeSettings = LocalAppUiConfiguration.current.theme
-            val useGlassContainer = !flatUi && themeSettings.useHyperOs4Components &&
+            val useGlassContainer = !flatUi &&
+                (themeSettings.useHyperOs4Components || globalGlassActive) &&
                 LocalHasMiuixPopupHost.current &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             val backdrop = LocalMiuixBarBackdrop.current
@@ -142,7 +158,7 @@ fun AppAlertDialog(
                 GlassDialog(
                     onDismissRequest = onDismissRequest,
                     show = show,
-                    backdrop = backdrop,
+                    backdrop = backdrop.takeIf { userBlurDp > 0.5.dp },
                     modifier = modifier,
                     title = title,
                     summary = text,
@@ -155,7 +171,13 @@ fun AppAlertDialog(
                     title = title,
                     summary = text,
                     onDismissRequest = onDismissRequest,
-                    content = dialogBody,
+                    content = {
+                        ApplyDialogWindowGlassBlur(
+                            enabled = globalGlassActive && userBlurDp > 0.5.dp,
+                            blurRadiusDp = userBlurDp,
+                        )
+                        dialogBody()
+                    },
                 )
             }
         }
@@ -202,17 +224,31 @@ fun AppAlertDialog(
             if (show) {
                 val dialogShape = if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8")
                     androidx.compose.foundation.shape.RoundedCornerShape(4.dp) else AlertDialogDefaults.shape
+                val hasRealBlur = canHardwareWindowBlur && userBlurDp > 0.5.dp
+                val dialogContainerColor = when {
+                    flatUi -> LegadoTheme.colorScheme.surface
+                    globalGlassActive -> resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasRealBlur, isDark = isDark)
+                    else -> LegadoTheme.colorScheme.surfaceContainer
+                }
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = modifier,
+                    modifier = if (globalGlassActive) {
+                        modifier.border(width = 1.dp, brush = videoGlassBorder, shape = dialogShape)
+                    } else {
+                        modifier
+                    },
                     shape = dialogShape,
-                    containerColor = if (flatUi) LegadoTheme.colorScheme.surface else LegadoTheme.colorScheme.surfaceContainer,
+                    containerColor = dialogContainerColor,
                     iconContentColor = LegadoTheme.colorScheme.primary,
                     titleContentColor = LegadoTheme.colorScheme.onSurface,
                     textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                    tonalElevation = if (flatUi) 0.dp else AlertDialogDefaults.TonalElevation,
+                    tonalElevation = if (flatUi || globalGlassActive) 0.dp else AlertDialogDefaults.TonalElevation,
                     title = title?.let { { ProvideAppDensity { Text(text = it) } } },
                     text = {
+                        ApplyDialogWindowGlassBlur(
+                            enabled = globalGlassActive && userBlurDp > 0.5.dp,
+                            blurRadiusDp = userBlurDp,
+                        )
                         ProvideAppDensity {
                             Column(
                                 modifier = Modifier.verticalScroll(rememberScrollState())

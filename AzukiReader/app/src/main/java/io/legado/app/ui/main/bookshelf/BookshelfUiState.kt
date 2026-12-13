@@ -32,6 +32,8 @@ sealed interface BookshelfOverlay {
     data object ImportSheet : BookshelfOverlay
     data object ExportSheet : BookshelfOverlay
     data object ConfigSheet : BookshelfOverlay
+    data object AddBookSheet : BookshelfOverlay
+    data object MoreManageSheet : BookshelfOverlay
     data object GroupManageSheet : BookshelfOverlay
     data object LogSheet : BookshelfOverlay
     data object GroupMenu : BookshelfOverlay

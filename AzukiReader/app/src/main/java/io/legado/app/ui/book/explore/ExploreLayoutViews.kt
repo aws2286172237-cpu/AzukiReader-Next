@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -185,6 +186,7 @@ private fun ExploreLayoutStyle.icon(): ImageVector = when (this) {
     ExploreLayoutStyle.WATERFALL -> Icons.Rounded.GridView
     ExploreLayoutStyle.CAPSULE_LIST -> Icons.AutoMirrored.Rounded.ViewList
     ExploreLayoutStyle.POSTER_GRID -> Icons.Rounded.Apps
+    ExploreLayoutStyle.PERSPECTIVE_FLOW -> Icons.Rounded.AutoStories
 }
 
 private fun parseBookKinds(book: SearchBook, maxCount: Int = 3): List<String> {
@@ -510,6 +512,7 @@ fun ExploreBentoWallView(
 ) {
     val blocks = remember(books) { buildBentoBlocks(books) }
     val listState = rememberLazyListState()
+    val bentoMotion = rememberBentoScrollMotionController()
     val scrollRangePx = with(LocalDensity.current) { 56.dp.toPx() }.coerceAtLeast(1f)
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
@@ -550,19 +553,29 @@ fun ExploreBentoWallView(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(bentoMotion.nestedScrollConnection),
             contentPadding = PaddingValues(
-                top = topPadding + 4.dp,
+                top = topPadding + 6.dp,
                 bottom = bottomPadding,
                 start = sideMargin,
                 end = sideMargin,
             ),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(
                 items = blocks,
                 key = { index, block -> "${index}_${block.key}" },
-            ) { _, block ->
+            ) { blockIdx, block ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bentoViewportDepth(
+                            listState = listState,
+                            blockIndex = blockIdx,
+                        ),
+                ) {
                 when (block) {
                     is BentoBlock.LeftHero -> {
                         Row(
@@ -581,12 +594,14 @@ fun ExploreBentoWallView(
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 modifier = Modifier
                                     .weight(2f)
-                                    .fillMaxHeight(),
+                                    .fillMaxHeight()
+                                    .bentoLagStagger(bentoMotion, BentoScrollMotion.LAG_FACTOR_HERO),
                             )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxHeight(),
+                                    .fillMaxHeight()
+                                    .bentoLagStagger(bentoMotion, BentoScrollMotion.LAG_FACTOR_SMALL),
                                 verticalArrangement = Arrangement.spacedBy(gap),
                             ) {
                                 block.topRight?.let { entry ->
@@ -629,7 +644,7 @@ fun ExploreBentoWallView(
                                 .padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            block.items.forEach { entry ->
+                            block.items.forEachIndexed { colIndex, entry ->
                                 BentoTile(
                                     entry = entry,
                                     radius = 9.dp,
@@ -640,7 +655,11 @@ fun ExploreBentoWallView(
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight(),
+                                        .fillMaxHeight()
+                                        .bentoLagStagger(
+                                            bentoMotion,
+                                            if (colIndex == 0) 0.48f else BentoScrollMotion.LAG_FACTOR_SMALL,
+                                        ),
                                 )
                             }
                         }
@@ -653,7 +672,13 @@ fun ExploreBentoWallView(
                                 .height(fourMiniHeight),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            block.items.forEach { entry ->
+                            block.items.forEachIndexed { colIndex, entry ->
+                                val factor = when (colIndex) {
+                                    0 -> 0.42f
+                                    1 -> 0.74f
+                                    2 -> BentoScrollMotion.LAG_FACTOR_SMALL
+                                    else -> 0.58f
+                                }
                                 BentoTile(
                                     entry = entry,
                                     radius = 4.dp,
@@ -664,7 +689,8 @@ fun ExploreBentoWallView(
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight(),
+                                        .fillMaxHeight()
+                                        .bentoLagStagger(bentoMotion, factor),
                                 )
                             }
                         }
@@ -678,7 +704,12 @@ fun ExploreBentoWallView(
                                 .padding(vertical = 1.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            block.items.forEach { entry ->
+                            block.items.forEachIndexed { colIndex, entry ->
+                                val factor = when (colIndex) {
+                                    0 -> 0.44f
+                                    1 -> BentoScrollMotion.LAG_FACTOR_SMALL
+                                    else -> 0.64f
+                                }
                                 BentoTile(
                                     entry = entry,
                                     radius = tileRadius,
@@ -689,7 +720,8 @@ fun ExploreBentoWallView(
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight(),
+                                        .fillMaxHeight()
+                                        .bentoLagStagger(bentoMotion, factor),
                                 )
                             }
                         }
@@ -705,7 +737,8 @@ fun ExploreBentoWallView(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxHeight(),
+                                    .fillMaxHeight()
+                                    .bentoLagStagger(bentoMotion, BentoScrollMotion.LAG_FACTOR_SMALL),
                                 verticalArrangement = Arrangement.spacedBy(gap),
                             ) {
                                 BentoTile(
@@ -746,7 +779,8 @@ fun ExploreBentoWallView(
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     modifier = Modifier
                                         .weight(2f)
-                                        .fillMaxHeight(),
+                                        .fillMaxHeight()
+                                        .bentoLagStagger(bentoMotion, BentoScrollMotion.LAG_FACTOR_HERO),
                                 )
                             }
                         }
@@ -770,12 +804,14 @@ fun ExploreBentoWallView(
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 modifier = Modifier
                                     .weight(1.38f)
-                                    .fillMaxHeight(),
+                                    .fillMaxHeight()
+                                    .bentoLagStagger(bentoMotion, BentoScrollMotion.LAG_FACTOR_HERO),
                             )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxHeight(),
+                                    .fillMaxHeight()
+                                    .bentoLagStagger(bentoMotion, BentoScrollMotion.LAG_FACTOR_SMALL),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 BentoTile(
@@ -836,7 +872,12 @@ fun ExploreBentoWallView(
                                 .height(smallPortraitHeight),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                         ) {
-                            block.items.forEach { entry ->
+                            block.items.forEachIndexed { colIndex, entry ->
+                                val factor = when (colIndex) {
+                                    0 -> 0.50f
+                                    1 -> 0.92f
+                                    else -> 0.66f
+                                }
                                 BentoTile(
                                     entry = entry,
                                     radius = tileRadius,
@@ -847,7 +888,8 @@ fun ExploreBentoWallView(
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight(),
+                                        .fillMaxHeight()
+                                        .bentoLagStagger(bentoMotion, factor),
                                 )
                             }
                             repeat((3 - block.items.size).coerceAtLeast(0)) {
@@ -855,6 +897,7 @@ fun ExploreBentoWallView(
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -1453,6 +1496,7 @@ fun ExploreWaterfallView(
 ) {
     val flatUi = LocalFlatUiEnabled.current
     val gridState = rememberLazyStaggeredGridState()
+    val inertiaTilt = rememberScrollInertiaTiltController()
     val scrollRangePx = with(LocalDensity.current) { 56.dp.toPx() }.coerceAtLeast(1f)
     val scrollProgress by remember(scrollRangePx) {
         derivedStateOf {
@@ -1478,7 +1522,9 @@ fun ExploreWaterfallView(
     LazyVerticalStaggeredGrid(
         state = gridState,
         columns = StaggeredGridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(inertiaTilt.nestedScrollConnection),
         contentPadding = PaddingValues(
             top = topPadding + 10.dp,
             bottom = bottomPadding,
@@ -1512,6 +1558,10 @@ fun ExploreWaterfallView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .applyScrollInertiaTilt(
+                        controller = inertiaTilt,
+                        columnBias = if (index % 2 == 0) -0.8f else 0.8f,
+                    )
                     .padding(top = rightStartStaggerTop)
                     .clip(cardShape)
                     .background(cardBg)

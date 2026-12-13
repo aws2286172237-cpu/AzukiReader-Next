@@ -31,7 +31,6 @@ internal fun ProvideMochiTheme(
     content: @Composable () -> Unit,
 ) {
     val typography = MaterialTheme.typography
-    val settings = LocalAppUiConfiguration.current
     val flatUi = LocalFlatUiEnabled.current
     val registry = LocalMochiBackdropRegistry.current ?: remember { MochiBackdropRegistry() }
     val colors = remember(colorScheme, isDark) { colorScheme.toMochiColorScheme(isDark) }
@@ -43,9 +42,9 @@ internal fun ProvideMochiTheme(
         systemBarAppearance = false,
         materials = iosMaterials(
             isDark = isDark,
-            glass = !flatUi && Build.VERSION.SDK_INT >= 33 && settings.theme.globalGlassBlurEnabled,
+            glass = !flatUi && Build.VERSION.SDK_INT >= 33 && isGlobalGlassBlurActive(),
             blur = !flatUi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                (settings.theme.globalGlassBlurEnabled || settings.theme.mochiScrollEdgeBlurEnabled),
+                io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects().edgeBlur,
             // 默认/纯白主题关闭 Mochi 玻璃主色染色，彻底消除 Mochi 弹窗与栏位异常泛蓝
             themeAccent = !isNeutralWhiteSurfaceMode(),
         ),

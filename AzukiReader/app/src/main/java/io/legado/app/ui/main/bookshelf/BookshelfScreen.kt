@@ -71,7 +71,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.res.stringArrayResource
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
 import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore
+import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStyle
+import io.legado.app.feature.bookshelf.archive.CurvedSpineArcShelf
 import io.legado.app.feature.bookshelf.archive.DualMarqueeBookshelfCard
+import io.legado.app.feature.bookshelf.ring.MagazineBookRingShelf
+import io.legado.app.feature.bookshelf.ring.RingBook
+import io.legado.app.feature.bookshelf.carousel3d.BookshelfCarousel3D
+import io.legado.app.feature.bookshelf.carousel3d.CarouselBookItem
+import io.legado.app.feature.bookshelf.carousel3d.CarouselMode
+import io.legado.app.feature.bookshelf.archive.PolaroidStackBookshelfCard
+import io.legado.app.ui.widget.components.image.cover.BookCoverImage
 import io.legado.app.feature.bookshelf.archive.Wenku8ShelfCatalogueRow
 import io.legado.app.feature.bookshelf.archive.Wenku8ShelfDiscoveryHeader
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -765,6 +774,7 @@ fun BookshelfScreen(
         )
     }
 
+    // 统一玻璃开启与关闭时的数量与高度（固定精简为 6 项，无蓝字插行；次级工具收纳进与「布局设置」同款的分类底部面板）
     val overflowMenuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = { dismiss ->
         RoundDropdownMenuItem(
             text = "切换分组（$currentDisplayGroupName）",
@@ -784,23 +794,13 @@ fun BookshelfScreen(
                 )
             },
         )
-        if (showAlternateSearchInMenu) {
-            val searchFirst = uiState.settings.bookshelfSearchActionDirectToSearch
-            RoundDropdownMenuItem(
-                text = stringResource(if (searchFirst) R.string.bookshelf_filter else R.string.search),
-                onClick = { dismiss(); onAlternateSearch() },
-                leadingIcon = { AppIcon(if (searchFirst) AppIcons.Filter else AppIcons.Search, null) },
-            )
-        }
         RoundDropdownMenuItem(
-            text = stringResource(R.string.add_remote_book),
-            onClick = { onNavigateToRemoteImport(); dismiss() },
-            leadingIcon = { AppIcon(Icons.Default.Wifi, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.book_local),
-            onClick = { onNavigateToLocalImport(); dismiss() },
-            leadingIcon = { AppIcon(Icons.Default.Save, null) }
+            text = stringResource(R.string.layout_setting),
+            onClick = {
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ConfigSheet))
+                dismiss()
+            },
+            leadingIcon = { AppIcon(Icons.Outlined.ViewCarousel, null) }
         )
         RoundDropdownMenuItem(
             text = stringResource(R.string.update_toc),
@@ -811,71 +811,20 @@ fun BookshelfScreen(
             leadingIcon = { AppIcon(Icons.Default.Refresh, null) }
         )
         RoundDropdownMenuItem(
-            text = stringResource(R.string.layout_setting),
+            text = "添加与书单",
             onClick = {
-                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ConfigSheet))
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.AddBookSheet))
                 dismiss()
             },
-            leadingIcon = { AppIcon(Icons.Default.GridView, null) }
+            leadingIcon = { AppIcon(Icons.Default.Save, null) }
         )
         RoundDropdownMenuItem(
-            text = stringResource(R.string.group_manage),
+            text = "更多管理",
             onClick = {
-                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet))
-                dismiss()
-            },
-            leadingIcon = { AppIcon(Icons.Outlined.ViewCarousel, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.add_url),
-            onClick = {
-                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.AddUrlDialog))
-                dismiss()
-            },
-            leadingIcon = { AppIcon(Icons.Default.Link, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.selection_mode),
-            onClick = {
-                toggleEditMode()
-                dismiss()
-            },
-            leadingIcon = { AppIcon(Icons.Default.Edit, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.bookshelf_management),
-            onClick = {
-                val groupId =
-                    uiState.groups.getOrNull(uiState.selectedGroupIndex)?.groupId
-                        ?: -1L
-                onNavigateToCache(groupId)
+                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.MoreManageSheet))
                 dismiss()
             },
             leadingIcon = { AppIcon(Icons.Default.Bookmarks, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.export_bookshelf),
-            onClick = {
-                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ExportSheet))
-                dismiss()
-            },
-            leadingIcon = { AppIcon(Icons.Default.UploadFile, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.import_bookshelf),
-            onClick = {
-                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ImportSheet))
-                dismiss()
-            },
-            leadingIcon = { AppIcon(Icons.Default.CloudDownload, null) }
-        )
-        RoundDropdownMenuItem(
-            text = stringResource(R.string.log),
-            onClick = {
-                onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.LogSheet))
-                dismiss()
-            },
-            leadingIcon = { AppIcon(Icons.Default.History, null) }
         )
     }
 
@@ -1546,7 +1495,12 @@ fun BookshelfScreen(
         selectedBookUrls = selectedBookUrls,
         importLauncher = importLauncher,
         exportLauncher = exportLauncher,
-        clearSelection = clearSelection
+        clearSelection = clearSelection,
+        onNavigateToLocalImport = onNavigateToLocalImport,
+        onNavigateToRemoteImport = onNavigateToRemoteImport,
+        onNavigateToCache = onNavigateToCache,
+        onAlternateSearch = onAlternateSearch,
+        onToggleEditMode = toggleEditMode,
     )
 }
 
@@ -1841,7 +1795,12 @@ private fun BookshelfOverlays(
     selectedBookUrls: Set<String>,
     importLauncher: ManagedActivityResultLauncher<Array<String>, Uri?>,
     exportLauncher: ManagedActivityResultLauncher<String, Uri?>,
-    clearSelection: () -> Unit
+    clearSelection: () -> Unit,
+    onNavigateToLocalImport: () -> Unit,
+    onNavigateToRemoteImport: () -> Unit,
+    onNavigateToCache: (Long) -> Unit,
+    onAlternateSearch: () -> Unit,
+    onToggleEditMode: () -> Unit,
 ) {
     BookshelfConfigSheet(
         show = activeOverlay == BookshelfOverlay.ConfigSheet,
@@ -1857,6 +1816,30 @@ private fun BookshelfOverlays(
             onIntent(BookshelfIntent.SetCustomTagColors(it))
         },
         onDismissRequest = { onIntent(BookshelfIntent.DismissOverlay) }
+    )
+
+    BookshelfAddBookSheet(
+        show = activeOverlay == BookshelfOverlay.AddBookSheet,
+        onDismissRequest = { onIntent(BookshelfIntent.DismissOverlay) },
+        onAddLocal = onNavigateToLocalImport,
+        onAddUrl = { onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.AddUrlDialog)) },
+        onAddRemote = onNavigateToRemoteImport,
+        onImportBookshelf = { onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ImportSheet)) },
+        onExportBookshelf = { onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.ExportSheet)) },
+    )
+
+    BookshelfMoreManageSheet(
+        show = activeOverlay == BookshelfOverlay.MoreManageSheet,
+        searchFirst = uiState.settings.bookshelfSearchActionDirectToSearch,
+        onDismissRequest = { onIntent(BookshelfIntent.DismissOverlay) },
+        onGroupManage = { onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.GroupManageSheet)) },
+        onAlternateSearch = onAlternateSearch,
+        onSelectionMode = onToggleEditMode,
+        onBookshelfManagement = {
+            val groupId = uiState.groups.getOrNull(uiState.selectedGroupIndex)?.groupId ?: -1L
+            onNavigateToCache(groupId)
+        },
+        onOpenLog = { onIntent(BookshelfIntent.ShowOverlay(BookshelfOverlay.LogSheet)) },
     )
 
     GroupManageSheet(
@@ -2200,6 +2183,25 @@ fun BookshelfPage(
                 sharedCoverKey = source?.let { bookCoverSharedElementKey(item.book.bookUrl, it) })
         }
     }
+    val fullBleedBookCover: @Composable (Int, Modifier) -> Unit = { index, modifier ->
+        val item = displayBooks[index]
+        if (uiState.isBookLocked(item)) {
+            Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Lock, catalogueTitle)
+            }
+        } else {
+            BookCoverImage(
+                name = item.book.name,
+                author = item.book.author,
+                path = item.book.getDisplayCover(),
+                bookUrl = item.book.bookUrl,
+                preferCache = true,
+                modifier = modifier,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                showLoadingPlaceholder = true,
+            )
+        }
+    }
     fun openArchive(index: Int, details: Boolean, source: String? = bookshelfSharedCoverSourceId(sharedCoverGroupId)) {
         val item = displayBooks[index]
         // source 为 null 时不给共享元素 key：3D 书架的封面画在「绘制期投影 + graphicsLayer 平移」
@@ -2235,20 +2237,157 @@ fun BookshelfPage(
                 }
             }
         }
-        val useMarqueeShelf by BookshelfShowcaseStore.useMarqueeShelf.collectAsStateWithLifecycle()
+        val showcaseStyle by BookshelfShowcaseStore.style.collectAsStateWithLifecycle()
+        val autoMotionEnabled by BookshelfShowcaseStore.autoMotionEnabled.collectAsStateWithLifecycle()
+        val useMarqueeShelf = showcaseStyle == BookshelfShowcaseStyle.DualMarquee
+        val usePolaroidShelf = showcaseStyle == BookshelfShowcaseStyle.PolaroidStack
+        val useRingShelf = showcaseStyle == BookshelfShowcaseStyle.MagazineRing
+        val useRichCarouselShelf = showcaseStyle == BookshelfShowcaseStyle.CoverFlowFlip ||
+            showcaseStyle == BookshelfShowcaseStyle.TurbineBookDial
         val anyTopShelfEnabled = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
         val sharedShelfCount = displayBooks.size.coerceAtMost(
             uiState.settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100)
         )
+        val carousel3DBooks = remember(
+            useRichCarouselShelf,
+            displayBooks,
+            sharedShelfCount,
+            uiState.privateAccess,
+            uiState.privateSettings.verifyOnOpenBook,
+            catalogueTitle,
+        ) {
+            if (!useRichCarouselShelf) {
+                emptyList()
+            } else {
+                displayBooks.take(sharedShelfCount).mapIndexed { idx, item ->
+                    val book = item.book
+                    val locked = uiState.isBookLocked(item)
+                    CarouselBookItem(
+                        id = book.bookUrl,
+                        title = if (locked) catalogueTitle else book.name,
+                        author = if (locked) "" else book.author,
+                        coverUrl = if (locked) null else book.getDisplayCover(),
+                        progress = if (locked) 0f else if (book.totalChapterNum > 0) {
+                            ((book.durChapterIndex + 1f) / book.totalChapterNum).coerceIn(0f, 1f)
+                        } else 0f,
+                        currentChapter = if (locked) "" else book.durChapterTitle.orEmpty(),
+                        totalChapterNum = if (locked) 0 else book.totalChapterNum,
+                        subtitle = shelfSubtitle(idx),
+                        intro = if (locked) "" else book.intro.orEmpty(),
+                        isLocked = locked,
+                    )
+                }
+            }
+        }
+        val carousel3DBookCover: @Composable (CarouselBookItem, Modifier) -> Unit = { book, m ->
+            if (book.isLocked) {
+                Box(
+                    m.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Lock, catalogueTitle)
+                }
+            } else {
+                CoilBookCover(
+                    name = book.title,
+                    author = book.author,
+                    path = book.coverUrl,
+                    bookUrl = book.id,
+                    preferCache = true,
+                    radius = 2.dp,
+                    modifier = m,
+                    showLoadingPlaceholder = false,
+                    sharedTransitionScope = null,
+                    animatedVisibilityScope = null,
+                )
+            }
+        }
+        val onCarousel3DOpen: (CarouselBookItem) -> Unit = { item ->
+            val idx = displayBooks.indexOfFirst { it.book.bookUrl == item.id }
+            if (idx >= 0) openArchive(idx, false, null)
+        }
+        val onCarousel3DLongClick: (CarouselBookItem) -> Unit = { item ->
+            val idx = displayBooks.indexOfFirst { it.book.bookUrl == item.id }
+            if (idx >= 0) openArchive(idx, true, null)
+        }
+        val ringBooks = remember(
+            useRingShelf,
+            displayBooks,
+            sharedShelfCount,
+            uiState.privateAccess,
+            uiState.privateSettings.verifyOnOpenBook,
+            catalogueTitle,
+        ) {
+            if (!useRingShelf) {
+                emptyList()
+            } else {
+                displayBooks.take(sharedShelfCount.coerceAtMost(16)).map { item ->
+                    val book = item.book
+                    val locked = uiState.isBookLocked(item)
+                    RingBook(
+                        id = book.bookUrl,
+                        title = if (locked) catalogueTitle else book.name,
+                        author = if (locked) "" else book.author,
+                        coverUrl = if (locked) null else book.getDisplayCover(),
+                        progress = if (locked) 0f else if (book.totalChapterNum > 0) {
+                            ((book.durChapterIndex + 1f) / book.totalChapterNum).coerceIn(0f, 1f)
+                        } else 0f,
+                        chapterLabel = if (locked) "" else (book.durChapterTitle ?: "共 ${book.totalChapterNum} 章"),
+                    )
+                }
+            }
+        }
+        val ringLockedIds = remember(
+            useRingShelf,
+            displayBooks,
+            sharedShelfCount,
+            uiState.privateAccess,
+            uiState.privateSettings.verifyOnOpenBook,
+        ) {
+            if (!useRingShelf) {
+                emptySet()
+            } else {
+                displayBooks.take(sharedShelfCount.coerceAtMost(16))
+                    .filter { uiState.isBookLocked(it) }
+                    .mapTo(HashSet()) { it.book.bookUrl }
+            }
+        }
+        val ringBookCover: @Composable (RingBook, Modifier) -> Unit = { book, m ->
+            if (book.id in ringLockedIds) {
+                Box(
+                    m.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Lock, catalogueTitle)
+                }
+            } else {
+                // 书卡环卡片经 graphicsLayer 做绘制期 3D 变换，严禁挂 sharedTransitionScope / sharedBound
+                CoilBookCover(
+                    name = book.title,
+                    author = book.author,
+                    path = book.coverUrl,
+                    bookUrl = book.id,
+                    preferCache = true,
+                    radius = 2.dp,
+                    modifier = m,
+                    showLoadingPlaceholder = false,
+                    sharedTransitionScope = null,
+                    animatedVisibilityScope = null,
+                )
+            }
+        }
+        val onRingBookClick: (RingBook) -> Unit = { ringBook ->
+            val idx = displayBooks.indexOfFirst { it.book.bookUrl == ringBook.id }
+            if (idx >= 0) openArchive(idx, false, null)
+        }
+        val onRingBookLongClick: (RingBook) -> Unit = { ringBook ->
+            val idx = displayBooks.indexOfFirst { it.book.bookUrl == ringBook.id }
+            if (idx >= 0) openArchive(idx, true, null)
+        }
         val marqueeCollapseRangePx = with(LocalDensity.current) { 185.dp.toPx() }.coerceAtLeast(1f)
         var marqueeCollapsePx by remember { mutableFloatStateOf(0f) }
         val marqueeScope = rememberCoroutineScope()
         val marqueeCollapseProgress = (marqueeCollapsePx / marqueeCollapseRangePx).coerceIn(0f, 1f)
-        // 双排位移书封三段式丝滑联动（全部位于同一 LazyColumn/Grid 内，彻底消除第二排被裁压扁的 Bug）：
-        // - 状态 1（图 2，collapse = 0）：两排等高大竖版书封，底部留白把书籍列表推到底栏外；
-        // - 上滑阶段一（图 2 -> 图 3）：列表停在顶部，先将双排书封平滑收缩到 3 本紧凑双排并拉出书籍列表；
-        // - 上滑阶段二（图 3 -> 图 4）：收缩到位后放行给 LazyColumn，双排书封随列表自然上滑滚出屏幕，全屏展示书籍列表；
-        // - 下拉回来（图 4 -> 图 3 -> 图 2）：列表回到顶部后自动重新展开为首屏大双排。
         val isMarqueeActive = discoveryLayout && anyTopShelfEnabled && useMarqueeShelf && !canReorderBooks
         val marqueeStageNestedScroll = remember(marqueeCollapseRangePx, isMarqueeActive, isGridMode) {
             object : NestedScrollConnection {
@@ -2317,11 +2456,11 @@ fun BookshelfPage(
         }
 
         if (discoveryLayout && !isGridMode && !canReorderBooks) {
-            // 统一单 LazyColumn：同时承载 3D 书架（对齐图 1）与双排位移书封（图 2 -> 图 3 -> 图 4 三段联动）
+            // 统一单 LazyColumn：承载 3D 书架 / 双排位移书封 / 拍立得叠卡手势代理区
             val showShelf = anyTopShelfEnabled
             val listTopPadding = paddingValues.calculateTopPadding() + when {
                 !showShelf -> 10.dp
-                useMarqueeShelf -> 0.dp
+                useMarqueeShelf || usePolaroidShelf -> 0.dp
                 else -> 2.dp
             }
             LazyColumn(
@@ -2346,39 +2485,106 @@ fun BookshelfPage(
                 ),
             ) {
                 if (showShelf) {
-                    item(key = if (useMarqueeShelf) "shelf-marquee-header" else "shelf-3d-header") {
-                        if (useMarqueeShelf) {
-                            DualMarqueeBookshelfCard(
-                                count = sharedShelfCount,
-                                title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
-                                subtitle = shelfSubtitle,
-                                infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                collapseProgress = marqueeCollapseProgress,
-                                onOpen = { openArchive(it, false, null) },
-                                onLongOpen = { openArchive(it, true, null) },
-                                cover = { idx, mod -> archiveCover(idx, mod, null, false) },
-                            )
-                        } else {
-                            key(
-                                uiState.settings.wenku8ArchiveShelfBookCount,
-                                uiState.settings.bookshelfInfiniteLoop,
-                            ) {
-                                io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
+                    item(
+                        key = "shelf-${showcaseStyle.key}-header"
+                    ) {
+                        when (showcaseStyle) {
+                            BookshelfShowcaseStyle.DualMarquee -> {
+                                DualMarqueeBookshelfCard(
                                     count = sharedShelfCount,
-                                    initialIndex = 0,
-                                    key = { displayBooks[it].book.bookUrl },
                                     title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
-                                    author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
                                     subtitle = shelfSubtitle,
-                                    onSettled = {},
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    autoAnimate = autoMotionEnabled,
+                                    collapseProgress = marqueeCollapseProgress,
                                     onOpen = { openArchive(it, false, null) },
                                     onLongOpen = { openArchive(it, true, null) },
-                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                    focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
-                                ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                                    cover = { idx, mod -> archiveCover(idx, mod, null, false) },
+                                )
                             }
-                            // 对齐图 1 排版：悬浮底栏下进一步收紧间隔，确保首屏底栏上方完整露出第 1 本书
-                            Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            BookshelfShowcaseStyle.CurvedSpineArc -> {
+                                CurvedSpineArcShelf(
+                                    count = sharedShelfCount,
+                                    title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                    subtitle = shelfSubtitle,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    cover = { idx, mod -> fullBleedBookCover(idx, mod) },
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.TurbineBookDial -> {
+                                BookshelfCarousel3D(
+                                    books = carousel3DBooks,
+                                    mode = CarouselMode.CYLINDER_GALLERY,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onOpenBook = onCarousel3DOpen,
+                                    onLongClickBook = onCarousel3DLongClick,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cover = carousel3DBookCover,
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.CoverFlowFlip -> {
+                                BookshelfCarousel3D(
+                                    books = carousel3DBooks,
+                                    mode = CarouselMode.COVER_FLOW_FLIP,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    autoPlayOrbit = autoMotionEnabled,
+                                    onOpenBook = onCarousel3DOpen,
+                                    onLongClickBook = onCarousel3DLongClick,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cover = carousel3DBookCover,
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.PolaroidStack -> {
+                                PolaroidStackBookshelfCard(
+                                    count = sharedShelfCount,
+                                    title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                    subtitle = shelfSubtitle,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    cover = { idx, mod -> fullBleedBookCover(idx, mod) },
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.MagazineRing -> {
+                                MagazineBookRingShelf(
+                                    books = ringBooks,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onBookClick = onRingBookClick,
+                                    cover = ringBookCover,
+                                    autoPlay = autoMotionEnabled,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onBookLongClick = onRingBookLongClick,
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.Archive3D -> {
+                                key(
+                                    uiState.settings.wenku8ArchiveShelfBookCount,
+                                    uiState.settings.bookshelfInfiniteLoop,
+                                ) {
+                                    io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
+                                        count = sharedShelfCount,
+                                        initialIndex = 0,
+                                        key = { displayBooks[it].book.bookUrl },
+                                        title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                        author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
+                                        subtitle = shelfSubtitle,
+                                        onSettled = {},
+                                        onOpen = { openArchive(it, false, null) },
+                                        onLongOpen = { openArchive(it, true, null) },
+                                        infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                        focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
+                                    ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                                }
+                                // 对齐图 1 排版：悬浮底栏下进一步收紧间隔，确保首屏底栏上方完整露出第 1 本书
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
                         }
                     }
                 }
@@ -2388,6 +2594,7 @@ fun BookshelfPage(
                         sortLabel = sortLabel,
                         onSort = onConfigure,
                         onToggleShelf = onToggleShelf,
+                        bookCountBadge = if (uiState.settings.showBookCount) displayBooks.size else null,
                         modifier = Modifier.padding(horizontal = 20.dp),
                         trailingActions = catalogueTrailingActions,
                     )
@@ -2397,10 +2604,24 @@ fun BookshelfPage(
                     key = { index, item -> "${index}_${item.book.bookUrl}" },
                 ) { index, bookUi ->
                     val bookLocked = uiState.isBookLocked(bookUi)
+                    val s = uiState.settings
                     Wenku8ShelfCatalogueRow(
                         title = if (bookLocked) catalogueTitle else bookUi.book.name,
                         author = if (bookLocked) catalogueTitle else bookUi.book.author,
                         progress = if (bookLocked) null else bookUi.book.durChapterTitle,
+                        latestChapter = if (!bookLocked && s.showBookIntro && s.bookshelfShowLatestChapter) {
+                            bookUi.book.latestChapterTitle
+                        } else null,
+                        intro = if (!bookLocked && s.showBookIntro && s.bookshelfShowIntro) {
+                            bookUi.book.intro
+                        } else null,
+                        introMaxLines = s.bookshelfIntroMaxLines,
+                        unreadCount = if (!bookLocked && s.showUnread) bookUi.book.getUnreadChapterNum() else 0,
+                        coverWidthDp = s.bookshelfListCoverWidth.coerceIn(40, 88).dp,
+                        coverShadow = s.bookshelfCoverShadow,
+                        compact = s.bookshelfLayoutCompact,
+                        showDivider = s.bookshelfShowDivider,
+                        titleMaxLines = s.bookshelfTitleMaxLines,
                         order = index,
                         modifier = Modifier
                             .animateItem(
@@ -2445,7 +2666,7 @@ fun BookshelfPage(
         ) {
             if (discoveryLayout) {
                 item(
-                    key = if (useMarqueeShelf) "wenku8-marquee-header" else "wenku8-discovery-header",
+                    key = "wenku8-${showcaseStyle.key}-header",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
                     Wenku8ShelfDiscoveryHeader(
@@ -2454,34 +2675,94 @@ fun BookshelfPage(
                         onSort = onConfigure,
                         onToggleShelf = onToggleShelf,
                     ) {
-                        if (useMarqueeShelf) {
-                            DualMarqueeBookshelfCard(
-                                count = sharedShelfCount,
-                                title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
-                                subtitle = shelfSubtitle,
-                                infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                collapseProgress = marqueeCollapseProgress,
-                                onOpen = { openArchive(it, false, null) },
-                                onLongOpen = { openArchive(it, true, null) },
-                                fullBleedHorizontalPadding = 18.dp,
-                                cover = { idx, mod -> archiveCover(idx, mod, null, false) },
-                            )
-                        } else {
-                            key(
-                                uiState.settings.wenku8ArchiveShelfBookCount,
-                                uiState.settings.bookshelfInfiniteLoop,
-                            ) {
-                                io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
-                                    count = sharedShelfCount, initialIndex = 0,
-                                    key = { displayBooks[it].book.bookUrl },
+                        when (showcaseStyle) {
+                            BookshelfShowcaseStyle.DualMarquee -> {
+                                DualMarqueeBookshelfCard(
+                                    count = sharedShelfCount,
                                     title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
-                                    author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
                                     subtitle = shelfSubtitle,
-                                    onSettled = {}, onOpen = { openArchive(it, false, null) },
-                                    onLongOpen = { openArchive(it, true, null) },
                                     infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
-                                    focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
-                                ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                                    autoAnimate = autoMotionEnabled,
+                                    collapseProgress = marqueeCollapseProgress,
+                                    onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    fullBleedHorizontalPadding = 18.dp,
+                                    cover = { idx, mod -> archiveCover(idx, mod, null, false) },
+                                )
+                            }
+                            BookshelfShowcaseStyle.CurvedSpineArc -> {
+                                CurvedSpineArcShelf(
+                                    count = sharedShelfCount,
+                                    title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                    subtitle = shelfSubtitle,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    cover = { idx, mod -> fullBleedBookCover(idx, mod) },
+                                )
+                            }
+                            BookshelfShowcaseStyle.TurbineBookDial -> {
+                                BookshelfCarousel3D(
+                                    books = carousel3DBooks,
+                                    mode = CarouselMode.CYLINDER_GALLERY,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onOpenBook = onCarousel3DOpen,
+                                    onLongClickBook = onCarousel3DLongClick,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cover = carousel3DBookCover,
+                                )
+                            }
+                            BookshelfShowcaseStyle.CoverFlowFlip -> {
+                                BookshelfCarousel3D(
+                                    books = carousel3DBooks,
+                                    mode = CarouselMode.COVER_FLOW_FLIP,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    autoPlayOrbit = autoMotionEnabled,
+                                    onOpenBook = onCarousel3DOpen,
+                                    onLongClickBook = onCarousel3DLongClick,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cover = carousel3DBookCover,
+                                )
+                            }
+                            BookshelfShowcaseStyle.PolaroidStack -> {
+                                PolaroidStackBookshelfCard(
+                                    count = sharedShelfCount,
+                                    title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                    subtitle = shelfSubtitle,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onOpen = { openArchive(it, false, null) },
+                                    onLongOpen = { openArchive(it, true, null) },
+                                    cover = { idx, mod -> fullBleedBookCover(idx, mod) },
+                                )
+                            }
+                            BookshelfShowcaseStyle.MagazineRing -> {
+                                MagazineBookRingShelf(
+                                    books = ringBooks,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onBookClick = onRingBookClick,
+                                    cover = ringBookCover,
+                                    autoPlay = autoMotionEnabled,
+                                    infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                    onBookLongClick = onRingBookLongClick,
+                                )
+                            }
+                            BookshelfShowcaseStyle.Archive3D -> {
+                                key(
+                                    uiState.settings.wenku8ArchiveShelfBookCount,
+                                    uiState.settings.bookshelfInfiniteLoop,
+                                ) {
+                                    io.legado.app.feature.bookshelf.archive.Wenku8ArchiveShelf(
+                                        count = sharedShelfCount, initialIndex = 0,
+                                        key = { displayBooks[it].book.bookUrl },
+                                        title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
+                                        author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
+                                        subtitle = shelfSubtitle,
+                                        onSettled = {}, onOpen = { openArchive(it, false, null) },
+                                        onLongOpen = { openArchive(it, true, null) },
+                                        infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
+                                        focusedBook = { archiveCover(it, Modifier.fillMaxSize(), null, true) },
+                                    ) { archiveCover(it, Modifier.fillMaxSize(), null, true) }
+                                }
                             }
                         }
                     }
@@ -2500,13 +2781,27 @@ fun BookshelfPage(
                 ) { isDragging ->
                     val bookLocked = uiState.isBookLocked(bookUi)
                     if (discoveryLayout && !isGridMode) {
+                        val s = uiState.settings
                         Wenku8ShelfCatalogueRow(
-                                title = if (bookLocked) catalogueTitle else bookUi.book.name,
-                                author = if (bookLocked) catalogueTitle else bookUi.book.author,
-                                progress = if (bookLocked) null else bookUi.book.durChapterTitle,
-                                order = index,
-                                onClick = { openArchive(index, false) },
-                                onLongClick = { openArchive(index, true) },
+                            title = if (bookLocked) catalogueTitle else bookUi.book.name,
+                            author = if (bookLocked) catalogueTitle else bookUi.book.author,
+                            progress = if (bookLocked) null else bookUi.book.durChapterTitle,
+                            latestChapter = if (!bookLocked && s.showBookIntro && s.bookshelfShowLatestChapter) {
+                                bookUi.book.latestChapterTitle
+                            } else null,
+                            intro = if (!bookLocked && s.showBookIntro && s.bookshelfShowIntro) {
+                                bookUi.book.intro
+                            } else null,
+                            introMaxLines = s.bookshelfIntroMaxLines,
+                            unreadCount = if (!bookLocked && s.showUnread) bookUi.book.getUnreadChapterNum() else 0,
+                            coverWidthDp = s.bookshelfListCoverWidth.coerceIn(40, 88).dp,
+                            coverShadow = s.bookshelfCoverShadow,
+                            compact = s.bookshelfLayoutCompact,
+                            showDivider = s.bookshelfShowDivider,
+                            titleMaxLines = s.bookshelfTitleMaxLines,
+                            order = index,
+                            onClick = { openArchive(index, false) },
+                            onLongClick = { openArchive(index, true) },
                         ) { archiveCover(index, it, bookshelfSharedCoverSourceId(sharedCoverGroupId), false) }
                         return@ReorderableItem
                     }

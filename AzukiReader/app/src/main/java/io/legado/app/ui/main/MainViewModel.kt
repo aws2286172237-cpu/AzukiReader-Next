@@ -99,9 +99,11 @@ private fun buildMainUiState(
     val destinations = MainDestination.ordered(appShell.mainNavigationOrder).filter {
         when (it) {
             MainDestination.Home -> appShell.showHome
+            MainDestination.Bookshelf -> appShell.showBookshelf
+            MainDestination.Bookmarks -> appShell.showBookmarks
             MainDestination.Explore -> appShell.showDiscovery
             MainDestination.Rss -> appShell.showRss
-            else -> true
+            MainDestination.My -> true
         }
     }
     return MainUiState(

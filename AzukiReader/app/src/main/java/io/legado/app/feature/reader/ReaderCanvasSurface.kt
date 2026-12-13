@@ -2,13 +2,16 @@ package io.legado.app.feature.reader
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -142,6 +145,8 @@ import io.legado.app.feature.reader.core.style.mergeBackgroundBounds
 import io.legado.app.feature.reader.core.transition.CurlPoint
 import io.legado.app.feature.reader.core.transition.PageCurlFrame
 import io.legado.app.feature.reader.core.transition.PageCurlGeometry
+import io.legado.app.feature.reader.core.transition.ParagraphContinuationGuide
+import io.legado.app.feature.reader.core.transition.ParagraphContinuationPageDelegate
 import io.legado.app.feature.reader.core.transition.ReaderAutoPagePolicy
 import io.legado.app.feature.reader.core.transition.ReaderAutoPageVisualMode
 import io.legado.app.feature.reader.core.transition.ReaderCommittedTurnPolicy
@@ -200,6 +205,9 @@ private const val SelectionHandleFadeInMillis = 140
  * 无上限等待会让本次翻页的偏移动画永远不开始。
  */
 private const val MAX_GOOGLE_CURL_READY_WAIT_FRAMES = 30
+
+/** 段落接续翻页使用的 CubicOut 缓动曲线（迅速起步、轻柔落地接续）。 */
+private val ParagraphContinuationEasing = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
 
 @Composable
 fun ReaderCanvasSurface(
@@ -365,11 +373,62 @@ fun ReaderCanvasSurface(
     val latestSwipeToBookmarkEnabled by rememberUpdatedState(swipeToBookmarkEnabled)
     val latestHasBookmark by rememberUpdatedState(hasBookmarkOnCurrentPage)
     val latestToggleBookmark by rememberUpdatedState(onToggleBookmark)
+    val paragraphContinuationAnimatable = remember { Animatable(0f) }
+    val paragraphGuideAnimatable = remember { Animatable(0f) }
+    val paragraphGuideDrawer = remember { ParagraphContinuationGuideDrawer() }
+    var paragraphGuide by remember { mutableStateOf<ParagraphContinuationGuide?>(null) }
+    var paragraphGuideAlpha by remember { mutableFloatStateOf(0f) }
+    var paragraphGuideJob by remember { mutableStateOf<Job?>(null) }
+    val paragraphGuideBaseColorArgb = remember(autoPageIndicatorColor) {
+        ParagraphContinuationPageDelegate.blendGuideColorArgb(autoPageIndicatorColor.toArgb())
+    }
+    fun clearParagraphGuide() {
+        paragraphGuideJob?.cancel()
+        paragraphGuideJob = null
+        paragraphGuide = null
+        paragraphGuideAlpha = 0f
+        paragraphGuideDrawer.clear()
+    }
+    fun startParagraphGuide(originPage: ReaderPage?, committedPage: ReaderPage) {
+        clearParagraphGuide()
+        val guide = ParagraphContinuationPageDelegate.resolveGuide(
+            previousPage = originPage,
+            nextPage = committedPage,
+            density = curlDensity,
+        ) ?: return
+        paragraphGuide = guide
+        paragraphGuideDrawer.prepare(guide.bounds, paragraphGuideBaseColorArgb)
+        paragraphGuideJob = animationScope.launch {
+            paragraphGuideAnimatable.snapTo(0f)
+            paragraphGuideAnimatable.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = ParagraphContinuationPageDelegate.GUIDE_DURATION_MILLIS,
+                    easing = LinearEasing,
+                ),
+            ) {
+                paragraphGuideAlpha = ParagraphContinuationPageDelegate.guideAlpha(value)
+            }
+            if (paragraphGuide?.pageId == guide.pageId &&
+                paragraphGuide?.layoutRevision == guide.layoutRevision
+            ) {
+                paragraphGuide = null
+                paragraphGuideAlpha = 0f
+                paragraphGuideDrawer.clear()
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            clearParagraphGuide()
+        }
+    }
     DisposableEffect(transitionMode) {
         onDispose {
             iosCurl.reset()
             // 模式切换时滚动惯性对换页模式已无意义，必须中止所有页运动动画并复位。
             pageMotionJob?.cancel()
+            clearParagraphGuide()
             pendingTurn = null
             pendingTurnOrigin = null
             displayOffset = 0f
@@ -552,13 +611,22 @@ fun ReaderCanvasSurface(
         return window
     }
     fun finishPageTurn() {
-        val originId = currentPageWindow().current?.id
-        val committedId = completePendingTurn()?.current?.id?.takeIf { it != originId }
+        val originPage = currentPageWindow().current
+        val originId = originPage?.id
+        val turnDir = pendingTurn
+        val committedPage = completePendingTurn()?.current
+        val committedId = committedPage?.id?.takeIf { it != originId }
         committedTurnPageId = committedId
         committedTurnOriginId = originId.takeIf { committedId != null }
         if (committedId == null) {
             displayOffset = 0f
             applyTransition(ReaderPageTransition())
+        } else if (
+            transitionMode == ReaderTransitionMode.PARAGRAPH_CONTINUATION &&
+            turnDir == ReaderTurnDirection.NEXT &&
+            committedPage != null
+        ) {
+            startParagraphGuide(originPage, committedPage)
         }
     }
     fun settlePageTurn(decision: ReaderTransitionDecision, iosVelocity: Double = 0.0) {
@@ -623,10 +691,10 @@ fun ReaderCanvasSurface(
         )
         // 仿真收尾用匀速：折页滑出屏幕是收尾的主体动作，减速收尾会让它
         // 在结束帧前停滞（对照原版 delegate 的 LinearEasing）。
-        val settleEasing = if (transitionMode == ReaderTransitionMode.SIMULATION) {
-            LinearEasing
-        } else {
-            FastOutSlowInEasing
+        val settleEasing = when (transitionMode) {
+            ReaderTransitionMode.SIMULATION -> LinearEasing
+            ReaderTransitionMode.PARAGRAPH_CONTINUATION -> ParagraphContinuationEasing
+            else -> FastOutSlowInEasing
         }
         pageMotionJob = animationScope.launch {
             // Cold page capture must finish before a tap/keyboard turn consumes its duration.
@@ -639,16 +707,26 @@ fun ReaderCanvasSurface(
                     frames++
                 }
             }
-            Animatable(startOffset).animateTo(
-                decision.targetOffsetPx,
-                tween(durationMillis, easing = settleEasing),
-            ) {
-                displayOffset = value
-                if (transitionMode == ReaderTransitionMode.SIMULATION) {
-                    val distance = decision.targetOffsetPx - startOffset
-                    val fraction = if (distance == 0f) 1f else ((value - startOffset) / distance).coerceIn(0f, 1f)
-                    curlTouchX = startCurlX + (targetCurlX - startCurlX) * fraction
-                    curlTouchY = startCurlY + (targetCurlY - startCurlY) * fraction
+            if (transitionMode == ReaderTransitionMode.PARAGRAPH_CONTINUATION) {
+                paragraphContinuationAnimatable.snapTo(startOffset)
+                paragraphContinuationAnimatable.animateTo(
+                    decision.targetOffsetPx,
+                    tween(durationMillis, easing = settleEasing),
+                ) {
+                    displayOffset = value
+                }
+            } else {
+                Animatable(startOffset).animateTo(
+                    decision.targetOffsetPx,
+                    tween(durationMillis, easing = settleEasing),
+                ) {
+                    displayOffset = value
+                    if (transitionMode == ReaderTransitionMode.SIMULATION) {
+                        val distance = decision.targetOffsetPx - startOffset
+                        val fraction = if (distance == 0f) 1f else ((value - startOffset) / distance).coerceIn(0f, 1f)
+                        curlTouchX = startCurlX + (targetCurlX - startCurlX) * fraction
+                        curlTouchY = startCurlY + (targetCurlY - startCurlY) * fraction
+                    }
                 }
             }
             // Like View's onAnimStop -> fillPage: keep the fully revealed destination until
@@ -657,6 +735,7 @@ fun ReaderCanvasSurface(
         }
     }
     fun tapPageTurn(direction: ReaderTurnDirection) {
+        clearParagraphGuide()
         val window = currentPageWindow()
         // 放行以"书中是否还有邻章"为准（对照旧 View TextPageFactory.hasNext/hasPrev）：
         // 邻章排版滞后于阅读进度时窗口里还没有邻页，但仍必须把翻页交给宿主，
@@ -839,6 +918,7 @@ fun ReaderCanvasSurface(
                 return@collect
             }
             clearSelectionForPageChange(ReaderPageChangeOrigin.PROGRAMMATIC)
+            clearParagraphGuide()
             displayOffset = 0f
             applyTransition(ReaderPageTransition())
             dispatchTapAction(
@@ -914,6 +994,14 @@ fun ReaderCanvasSurface(
             pendingTurnOrigin = null
             displayOffset = 0f
             applyTransition(ReaderPageTransition())
+        }
+        paragraphGuide?.let { activeGuide ->
+            if (transitionMode != ReaderTransitionMode.PARAGRAPH_CONTINUATION ||
+                activeGuide.pageId != current.id ||
+                activeGuide.layoutRevision != current.layoutRevision
+            ) {
+                clearParagraphGuide()
+            }
         }
     }
     LaunchedEffect(current.layoutRevision) {
@@ -1069,6 +1157,7 @@ fun ReaderCanvasSurface(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 latestReaderInteraction()
                 pageMotionJob?.cancel()
+                clearParagraphGuide()
                 curlRevealJob?.cancel()
                 curlRevealProgress = 1f
                 // 翻页收尾被打断时在此同步提交；宿主当帧返回新窗口，但组合要等下一帧，
@@ -1792,7 +1881,7 @@ fun ReaderCanvasSurface(
                 offsetPx = 0f,
                 pageExtentPx = 1f,
                 dragging = composedTurnDirection != null,
-            ).transforms(transitionMode)
+            ).transforms(transitionMode, curlDensity)
             @Composable
             fun PageLayer(page: ReaderPage, role: PagedLayerRole, offsetY: () -> Float) {
                 val coverClipModifier = if (
@@ -1824,7 +1913,7 @@ fun ReaderCanvasSurface(
                                 current.id,
                                 committedTurnPageId,
                             )
-                                .transforms(transitionMode)
+                                .transforms(transitionMode, curlDensity)
                                 .forRole(role)
                             if (transform == null) {
                                 // 与本回合方向不一致（理论上被上面的预览挡住）：显式隐藏，
@@ -1895,6 +1984,16 @@ fun ReaderCanvasSurface(
                     Offset(edge, 0f),
                     Size(shadowWidth, size.height),
                 )
+            }
+        }
+        if (transitionMode == ReaderTransitionMode.PARAGRAPH_CONTINUATION && paragraphGuide != null) {
+            val cornerRadiusPx = ParagraphContinuationPageDelegate.GUIDE_CORNER_RADIUS_DP * curlDensity
+            Canvas(Modifier.fillMaxSize()) {
+                val alpha = paragraphGuideAlpha
+                if (alpha <= 0.001f) return@Canvas
+                drawIntoCanvas { canvas ->
+                    paragraphGuideDrawer.draw(canvas.nativeCanvas, alpha, cornerRadiusPx)
+                }
             }
         }
         if (transitionMode != ReaderTransitionMode.SCROLL && autoPageActive) {
@@ -2719,6 +2818,72 @@ internal fun PageSnapshotLayer(
 
 /** 分页模式下参与合成的一页在 [ReaderTransitionTransforms] 里的角色。 */
 private enum class PagedLayerRole { CURRENT, PREVIOUS, NEXT }
+
+/**
+ * 段落接续视觉引导带绘制器：复用 [Paint]、[RectF] 与预构建的 [LinearGradient]，
+ * 保证每帧 `onDraw` 零对象分配。
+ */
+private class ParagraphContinuationGuideDrawer {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val rect = RectF()
+    private val gradientStops = floatArrayOf(0f, 0.3f, 1f)
+    private val gradientColors = IntArray(3)
+    private var cachedLeft = Float.NaN
+    private var cachedTop = Float.NaN
+    private var cachedRight = Float.NaN
+    private var cachedBottom = Float.NaN
+    private var cachedColorArgb = 0
+
+    fun prepare(bounds: ReaderRect, colorArgb: Int) {
+        if (cachedLeft == bounds.left &&
+            cachedTop == bounds.top &&
+            cachedRight == bounds.right &&
+            cachedBottom == bounds.bottom &&
+            cachedColorArgb == colorArgb &&
+            paint.shader != null
+        ) {
+            return
+        }
+        cachedLeft = bounds.left
+        cachedTop = bounds.top
+        cachedRight = bounds.right
+        cachedBottom = bounds.bottom
+        cachedColorArgb = colorArgb
+        rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        val rgb = colorArgb and 0x00FFFFFF
+        gradientColors[0] = (0xD9 shl 24) or rgb
+        gradientColors[1] = (0xFF shl 24) or rgb
+        gradientColors[2] = (0x73 shl 24) or rgb
+        paint.shader = LinearGradient(
+            bounds.left,
+            bounds.top,
+            bounds.left,
+            bounds.bottom.coerceAtLeast(bounds.top + 1f),
+            gradientColors,
+            gradientStops,
+            Shader.TileMode.CLAMP,
+        )
+    }
+
+    fun draw(canvas: android.graphics.Canvas, alpha: Float, cornerRadiusPx: Float) {
+        if (alpha <= 0.001f || rect.isEmpty) return
+        paint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, paint)
+    }
+
+    fun clear() {
+        rect.setEmpty()
+        paint.shader = null
+        paint.alpha = 0
+        cachedLeft = Float.NaN
+        cachedTop = Float.NaN
+        cachedRight = Float.NaN
+        cachedBottom = Float.NaN
+        cachedColorArgb = 0
+    }
+}
 
 private fun ReaderTransitionTransforms.forRole(role: PagedLayerRole): ReaderPageTransform? =
     when (role) {

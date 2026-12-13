@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
@@ -19,7 +18,7 @@ import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.widget.components.coui.appVerticalScroll
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSwitchSettingItem
@@ -48,8 +47,12 @@ fun TopBottomBarSettingsSheet(
                 .heightIn(max = 560.dp)
                 .appVerticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val engine = LegadoTheme.composeEngine
+            val isCoui = engine == ComposeEngine.Coui
+            val nativeEffectsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
             if (!isMiuixEngine && theme.appTheme != "wenku8") {
                 CompactSwitchSettingItem(
                     title = stringResource(R.string.use_flexible_top_bar),
@@ -59,12 +62,7 @@ fun TopBottomBarSettingsSheet(
                     },
                 )
             }
-            val engine = LegadoTheme.composeEngine
-            val isCoui = engine == ComposeEngine.Coui
-            val useFloatingBottomBar = ThemeResolver.useFloatingBottomBar(engine, appShell.useFloatingBottomBar)
-            val nativeEffectsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            val miuixGlassStyle = engine == ComposeEngine.Miuix &&
-                nativeEffectsSupported && theme.useHyperOs4Components
+
             if (engine == ComposeEngine.Material) {
                 CompactDropdownSettingItem(
                     title = stringResource(R.string.top_bar_button_style),
@@ -82,7 +80,7 @@ fun TopBottomBarSettingsSheet(
                         },
                     )
                 }
-            } else if (engine == ComposeEngine.Mochi) {
+            } else if (engine == ComposeEngine.Mochi && !theme.flatUiEnabled) {
                 CompactSwitchSettingItem(
                     title = stringResource(R.string.top_bar_button_liquid_glass),
                     description = stringResource(R.string.top_bar_button_liquid_glass_summary),
@@ -93,69 +91,21 @@ fun TopBottomBarSettingsSheet(
                     },
                 )
             }
+
             CompactSwitchSettingItem(
                 title = stringResource(R.string.show_bottom_nav),
                 description = stringResource(R.string.be_swiped),
                 checked = appShell.showBottomView,
                 onCheckedChange = { onIntent(ThemeConfigIntent.SetShowBottomView(it)) },
             )
-            androidx.compose.material3.Text(
-                stringResource(R.string.wenku8_dock_summary),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                style = LegadoTheme.typography.bodySmall,
-                color = LegadoTheme.colorScheme.onSurfaceVariant,
-            )
-            val blurSupported = engine == ComposeEngine.Material || nativeEffectsSupported
-            val blurEnabled = if (engine == ComposeEngine.Mochi) theme.mochiScrollEdgeBlurEnabled else theme.enableBlur
-            if (theme.enableBlur && blurSupported && engine != ComposeEngine.Mochi && engine != ComposeEngine.Coui) {
-                if (!miuixGlassStyle) {
-                    SliderSettingItem(
-                        title = stringResource(R.string.theme_manage_top_bar_blur_radius),
-                        description = stringResource(R.string.theme_config_blur_radius_performance_summary),
-                        value = theme.topBarBlurRadius.toFloat(),
-                        defaultValue = 24f,
-                        valueRange = 0f..30f,
-                        onValueChange = { value ->
-                            updateTheme { current -> current.copy(topBarBlurRadius = value.toInt()) }
-                        },
-                    )
-                }
-                SliderSettingItem(
-                    title = stringResource(R.string.theme_manage_bottom_bar_blur_radius),
-                    description = stringResource(R.string.theme_config_blur_radius_performance_summary),
-                    value = theme.bottomBarBlurRadius.toFloat(),
-                    defaultValue = 8f,
-                    valueRange = 0f..10f,
-                    onValueChange = { value ->
-                        updateTheme { current -> current.copy(bottomBarBlurRadius = value.toInt()) }
-                    },
-                )
-                if (!miuixGlassStyle) {
-                    SliderSettingItem(
-                        title = stringResource(R.string.theme_manage_top_bar_blur_opacity),
-                        value = theme.topBarBlurAlpha.toFloat(),
-                        defaultValue = 73f,
-                        valueRange = 0f..100f,
-                        onValueChange = { value ->
-                            updateTheme { current -> current.copy(topBarBlurAlpha = value.toInt()) }
-                        },
-                    )
-                }
-                SliderSettingItem(
-                    title = stringResource(R.string.theme_manage_bottom_bar_blur_opacity),
-                    value = theme.bottomBarBlurAlpha.toFloat(),
-                    defaultValue = 40f,
-                    valueRange = 0f..100f,
-                    onValueChange = { value ->
-                        updateTheme { current -> current.copy(bottomBarBlurAlpha = value.toInt()) }
-                    },
-                )
-            } else if (!isMiuixEngine && (!blurEnabled || !blurSupported)) {
+
+            // 扁平化或全局透明玻璃开启时，由统一材质引擎接管透明度；关闭时展示独立不透明度调节避免冲突
+            if (!theme.flatUiEnabled && !theme.globalGlassBlurEnabled && !isMiuixEngine) {
                 SliderSettingItem(
                     title = stringResource(R.string.top_bar_opacity),
                     description = stringResource(
                         R.string.top_bar_opacity_summary,
-                        theme.topBarOpacity
+                        theme.topBarOpacity,
                     ),
                     value = theme.topBarOpacity.toFloat(),
                     defaultValue = 100f,
@@ -169,7 +119,7 @@ fun TopBottomBarSettingsSheet(
                         title = stringResource(R.string.bottom_bar_opacity),
                         description = stringResource(
                             R.string.bottom_bar_opacity_summary,
-                            theme.bottomBarOpacity
+                            theme.bottomBarOpacity,
                         ),
                         value = theme.bottomBarOpacity.toFloat(),
                         defaultValue = 100f,
