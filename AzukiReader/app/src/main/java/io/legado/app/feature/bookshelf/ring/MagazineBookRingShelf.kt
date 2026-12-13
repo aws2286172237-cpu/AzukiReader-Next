@@ -28,6 +28,8 @@ data class RingBook(
     val progress: Float = 0f,
     /** 章节标签，例如「共 128 章」「第一卷 序章」。 */
     val chapterLabel: String = "",
+    /** 书籍简介，供「封面模糊大卡」样式显示 2 行摘要。 */
+    val intro: String = "",
 )
 
 /**

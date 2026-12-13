@@ -84,7 +84,10 @@ enum class BookshelfShowcaseStyle(val key: String) {
     CoverFlowFlip("cover_flow"),
     DualMarquee("marquee"),
     PolaroidStack("polaroid"),
-    MagazineRing("ring");
+    MagazineRing("ring"),
+
+    /** 通栏封面 + 封面模糊信息带 + 右上六点菜单。 */
+    FeaturedBlur("featured_blur");
 
     companion object {
         fun fromKey(key: String?): BookshelfShowcaseStyle =

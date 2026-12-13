@@ -75,6 +75,7 @@ import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStyle
 import io.legado.app.feature.bookshelf.archive.CurvedSpineArcShelf
 import io.legado.app.feature.bookshelf.archive.DualMarqueeBookshelfCard
 import io.legado.app.feature.bookshelf.ring.MagazineBookRingShelf
+import io.legado.app.feature.bookshelf.archive.FeaturedBlurBookshelfCard
 import io.legado.app.feature.bookshelf.ring.RingBook
 import io.legado.app.feature.bookshelf.carousel3d.BookshelfCarousel3D
 import io.legado.app.feature.bookshelf.carousel3d.CarouselBookItem
@@ -2241,7 +2242,8 @@ fun BookshelfPage(
         val autoMotionEnabled by BookshelfShowcaseStore.autoMotionEnabled.collectAsStateWithLifecycle()
         val useMarqueeShelf = showcaseStyle == BookshelfShowcaseStyle.DualMarquee
         val usePolaroidShelf = showcaseStyle == BookshelfShowcaseStyle.PolaroidStack
-        val useRingShelf = showcaseStyle == BookshelfShowcaseStyle.MagazineRing
+        val useRingShelf = showcaseStyle == BookshelfShowcaseStyle.MagazineRing ||
+            showcaseStyle == BookshelfShowcaseStyle.FeaturedBlur
         val useRichCarouselShelf = showcaseStyle == BookshelfShowcaseStyle.CoverFlowFlip ||
             showcaseStyle == BookshelfShowcaseStyle.TurbineBookDial
         val anyTopShelfEnabled = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
@@ -2333,6 +2335,7 @@ fun BookshelfPage(
                             ((book.durChapterIndex + 1f) / book.totalChapterNum).coerceIn(0f, 1f)
                         } else 0f,
                         chapterLabel = if (locked) "" else (book.durChapterTitle ?: "共 ${book.totalChapterNum} 章"),
+                        intro = if (locked) "" else book.intro.orEmpty(),
                     )
                 }
             }
@@ -2548,6 +2551,16 @@ fun BookshelfPage(
                                     onOpen = { openArchive(it, false, null) },
                                     onLongOpen = { openArchive(it, true, null) },
                                     cover = { idx, mod -> fullBleedBookCover(idx, mod) },
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.FeaturedBlur -> {
+                                FeaturedBlurBookshelfCard(
+                                    books = ringBooks,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
                             }
