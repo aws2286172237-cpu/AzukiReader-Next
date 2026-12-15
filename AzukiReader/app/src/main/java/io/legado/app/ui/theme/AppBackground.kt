@@ -59,6 +59,10 @@ fun AppBackground(
             )
         }
 
+        if (themeSettings.appTheme == ThemeResolver.COMPOSE_ENGINE_SIGNAL) {
+            SignalBackgroundDecoration()
+        }
+
         CompositionLocalProvider(LocalAppBackgroundRendered provides rendered) {
             content()
         }

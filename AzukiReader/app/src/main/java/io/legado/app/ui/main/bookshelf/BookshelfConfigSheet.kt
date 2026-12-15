@@ -529,6 +529,12 @@ private fun BookshelfShowcaseStyleSelector(
             BookshelfShowcaseStyle.FeaturedBlur to "封面模糊",
         )
     }
+    val fourthRow = remember {
+        listOf(
+            BookshelfShowcaseStyle.WineRedBigCover to "酒红大封面",
+            BookshelfShowcaseStyle.MangaCarousel to "漫画轮播",
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -542,7 +548,7 @@ private fun BookshelfShowcaseStyleSelector(
             color = LegadoTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        listOf(firstRow, secondRow, thirdRow).forEach { rowOptions ->
+        listOf(firstRow, secondRow, thirdRow, fourthRow).forEach { rowOptions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

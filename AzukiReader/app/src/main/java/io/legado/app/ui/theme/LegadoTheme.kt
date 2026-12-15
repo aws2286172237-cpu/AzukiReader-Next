@@ -147,6 +147,14 @@ object LegadoTheme {
         get() = composeEngine == ComposeEngine.Material &&
             LocalAppUiConfiguration.current.theme.appTheme == "wenku8"
 
+    val isSignal: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAppUiConfiguration.current.appShell.composeEngine.equals(
+            ThemeResolver.COMPOSE_ENGINE_SIGNAL,
+            ignoreCase = true,
+        )
+
     val colorScheme: LegadoColorScheme
         @Composable
         @ReadOnlyComposable

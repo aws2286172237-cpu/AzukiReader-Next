@@ -87,7 +87,13 @@ enum class BookshelfShowcaseStyle(val key: String) {
     MagazineRing("ring"),
 
     /** 通栏封面 + 封面模糊信息带 + 右上六点菜单。 */
-    FeaturedBlur("featured_blur");
+    FeaturedBlur("featured_blur"),
+
+    /** 酒红大封面：深酒红渐变 + 单本大封面居中，左右滑换书 + 继续阅读。 */
+    WineRedBigCover("wine_red"),
+
+    /** 漫画轮播：顶部全宽大图轮播 + 热门横滑封面行。 */
+    MangaCarousel("manga_carousel");
 
     companion object {
         fun fromKey(key: String?): BookshelfShowcaseStyle =

@@ -36,6 +36,7 @@ import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.theme.responsiveHazeEffect
+import io.legado.app.ui.theme.SignalTopBarAccent
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
 import io.legado.app.ui.widget.components.GlassDefaults
@@ -256,6 +257,7 @@ fun GlassMediumFlexibleTopAppBar(
                     )
                 }
                 bottomContent?.invoke(this)
+                if (LegadoTheme.isSignal) SignalTopBarAccent()
             }
         }
     }

@@ -32,6 +32,7 @@ fun AppUiConfiguration.diffFrom(previous: AppUiConfiguration): AppUiConfiguratio
     AppUiConfigurationDiff(
         localeChanged = language != previous.language,
         themeChanged = appShell.themeMode != previous.appShell.themeMode ||
+            appShell.composeEngine != previous.appShell.composeEngine ||
             (appShell.themeMode == "0" && isSystemDarkTheme != previous.isSystemDarkTheme) ||
             theme.requiresLegacyThemeRefresh(previous.theme),
         fontScaleChanged = appShell.fontScale != previous.appShell.fontScale,

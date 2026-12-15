@@ -476,6 +476,7 @@ fun MaterialThemeWrapper(
     val darkTheme = themeColors.isDark
     val colorScheme = themeColors.colorScheme
     val isWenku8 = themeSettings.appTheme == Wenku8Design.ThemeValue
+    val isSignal = LegadoTheme.isSignal
 
     val materialTypography = remember(customFontFamily, isWenku8) {
         val base = Typography()
@@ -499,15 +500,22 @@ fun MaterialThemeWrapper(
         }
     }
 
-    val resolvedTypography = remember(materialTypography, isWenku8, customFontFamily) {
-        if (isWenku8) Wenku8Design.typography(materialTypography, customFontFamily)
-        else materialTypography
+    val resolvedTypography = remember(materialTypography, isWenku8, isSignal, customFontFamily) {
+        when {
+            isWenku8 -> Wenku8Design.typography(materialTypography, customFontFamily)
+            isSignal -> SignalDesign.typography(materialTypography)
+            else -> materialTypography
+        }
     }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         typography = resolvedTypography,
         motionScheme = if (isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
-        shapes = if (isWenku8) Wenku8Design.shapes else Shapes()
+        shapes = when {
+            isWenku8 -> Wenku8Design.shapes
+            isSignal -> SignalDesign.shapes
+            else -> Shapes()
+        }
     ) {
         val legadoTypography = remember(resolvedTypography, customFontFamily) {
             resolvedTypography.toLegadoTypography().withFont(customFontFamily)
@@ -561,6 +569,7 @@ internal fun UnifiedEngineThemeHost(
     val isMiuix = engine == ComposeEngine.Miuix
     val isMochi = engine == ComposeEngine.Mochi
     val isWenku8 = engine == ComposeEngine.Material && themeSettings.appTheme == Wenku8Design.ThemeValue
+    val isSignal = LegadoTheme.isSignal
 
     // --- 1. Miuix ThemeController & TextStyles（仅提供 Miuix locals，零布局节点） ---
     val isPureWhiteTheme = themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
@@ -625,7 +634,7 @@ internal fun UnifiedEngineThemeHost(
     }
 
     // --- 2. Material 3 Typography ---
-    val materialTypography = remember(customFontFamily, isWenku8) {
+    val materialTypography = remember(customFontFamily, isWenku8, isSignal) {
         val base = Typography()
         if (customFontFamily != null) {
             base.copy(
@@ -646,9 +655,12 @@ internal fun UnifiedEngineThemeHost(
             base
         }
     }
-    val resolvedTypography = remember(materialTypography, isWenku8, customFontFamily) {
-        if (isWenku8) Wenku8Design.typography(materialTypography, customFontFamily)
-        else materialTypography
+    val resolvedTypography = remember(materialTypography, isWenku8, isSignal, customFontFamily) {
+        when {
+            isWenku8 -> Wenku8Design.typography(materialTypography, customFontFamily)
+            isSignal -> SignalDesign.typography(materialTypography)
+            else -> materialTypography
+        }
     }
 
     val parentMochiRegistry = LocalMochiBackdropRegistry.current
@@ -843,7 +855,11 @@ internal fun UnifiedEngineThemeHost(
             colorScheme = activeMaterialScheme,
             typography = resolvedTypography,
             motionScheme = if (isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
-            shapes = if (isWenku8) Wenku8Design.shapes else Shapes(),
+            shapes = when {
+                isWenku8 -> Wenku8Design.shapes
+                isSignal -> SignalDesign.shapes
+                else -> Shapes()
+            },
         ) {
             val innerHost: @Composable () -> Unit = {
                 ProvideMochiTheme(

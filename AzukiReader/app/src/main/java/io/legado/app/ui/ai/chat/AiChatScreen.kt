@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DrawerValue
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +89,8 @@ import io.legado.app.domain.model.AiMessageRole
 import io.legado.app.domain.model.AiReasoningLevel
 import io.legado.app.ui.ai.AiReasoningModeButton
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.SignalChatNameplate
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
@@ -808,6 +811,7 @@ private fun ChatMessageItem(
 ) {
     val isUser = message.role == AiMessageRole.USER
     val isAssistant = message.role == AiMessageRole.ASSISTANT
+    val isSignal = LegadoTheme.isSignal
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -816,35 +820,71 @@ private fun ChatMessageItem(
         if (isUser) {
             GlassCard(
                 containerColor = LegadoTheme.colorScheme.secondaryContainer,
+                border = if (isSignal) BorderStroke(1.dp, SignalDesign.Scarlet) else null,
                 modifier = Modifier.fillMaxWidth(0.86f)
             ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isSignal) SignalChatNameplate(isUser = true)
+                    AiGeneratedMessageContent(
+                        isUser = true,
+                        isAssistant = false,
+                        isStreaming = isStreaming,
+                        message = message,
+                        onOpenBookInfo = onOpenBookInfo,
+                        onCopy = onCopy,
+                        onRegenerate = onRegenerate,
+                        onSwitchBranch = onSwitchBranch,
+                        showHeader = !isSignal,
+                    )
+                }
+            }
+        } else {
+            if (isSignal) {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, SignalDesign.Cyan.copy(alpha = 0.8f)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SignalChatNameplate(isUser = false, assistantLabel = assistantLabel)
+                        AiGeneratedMessageContent(
+                            isUser = false,
+                            isAssistant = isAssistant,
+                            isStreaming = isStreaming,
+                            message = message,
+                            assistantLabel = assistantLabel,
+                            showHeader = false,
+                            onOpenBookInfo = onOpenBookInfo,
+                            onCopy = onCopy,
+                            onRegenerate = onRegenerate,
+                            onSwitchBranch = onSwitchBranch,
+                        )
+                    }
+                }
+            } else {
                 AiGeneratedMessageContent(
-                    isUser = true,
-                    isAssistant = false,
+                    isUser = false,
+                    isAssistant = isAssistant,
                     isStreaming = isStreaming,
                     message = message,
+                    assistantLabel = assistantLabel,
                     onOpenBookInfo = onOpenBookInfo,
                     onCopy = onCopy,
                     onRegenerate = onRegenerate,
                     onSwitchBranch = onSwitchBranch,
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
-        } else {
-            AiGeneratedMessageContent(
-                isUser = false,
-                isAssistant = isAssistant,
-                isStreaming = isStreaming,
-                message = message,
-                assistantLabel = assistantLabel,
-                onOpenBookInfo = onOpenBookInfo,
-                onCopy = onCopy,
-                onRegenerate = onRegenerate,
-                onSwitchBranch = onSwitchBranch,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
         }
     }
 }

@@ -2,6 +2,7 @@ package io.legado.app.ui.theme
 
 enum class AppThemeMode {
     Wenku8,
+    Signal,
     Dynamic,
     GR,
     Lemon,

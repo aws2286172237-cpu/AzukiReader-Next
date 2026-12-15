@@ -1,0 +1,100 @@
+name: Android cloud build
+
+on:
+  push:
+    branches:
+      - p5-zzz-theme-cloud
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-cloud-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  app-core-debug:
+    name: Build appCoreDebug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Add swap
+        shell: bash
+        run: |
+          set +e
+          CURRENT=$(free -m | awk '/Swap:/ {print $2}')
+          echo "current swap: ${CURRENT}MB"
+          if [ "${CURRENT:-0}" -lt 8192 ]; then
+            sudo swapoff -a 2>/dev/null
+            sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+          swapon --show || true
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK platforms and build tools
+        shell: bash
+        run: |
+          set +e
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK_ROOT=$SDK_ROOT"
+          SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V -r | head -n 1)"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "sdkmanager=$SDKMANAGER"
+          [ -x "$SDKMANAGER" ] || { echo "::error::找不到可用的 sdkmanager"; exit 1; }
+
+          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          install_pkg() {
+            echo "---- sdkmanager $1"
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$1" > /tmp/sdk-one.log 2>&1
+            local rc=$?
+            grep -iE "error|cannot|failed|not found" /tmp/sdk-one.log | head -3
+            echo "---- $1 exit=$rc"
+            return 0
+          }
+          install_pkg "platforms;android-37.1"
+          install_pkg "build-tools;37.0.0"
+          install_pkg "platform-tools"
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" --channel=3 "platforms;android-37.1" > /dev/null 2>&1
+          }
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
+            echo "::error::platforms;android-37.1 未安装成功"
+            exit 1
+          }
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build appCore debug APK
+        working-directory: AzukiReader
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleAppCoreDebug --stacktrace --build-cache --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx7g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            -Pkotlin.incremental=false
+
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: P5-ZZZ-appCoreDebug
+          path: AzukiReader/app/build/outputs/apk/appCore/**/*.apk
+          if-no-files-found: warn
+          retention-days: 14

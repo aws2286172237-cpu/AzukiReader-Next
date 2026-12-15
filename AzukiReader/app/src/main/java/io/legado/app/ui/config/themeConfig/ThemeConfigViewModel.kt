@@ -103,7 +103,10 @@ class ThemeConfigViewModel(
             )
             is ThemeConfigIntent.SetComposeEngine -> {
                 viewModelScope.launch {
-                    if (intent.value == ThemeResolver.COMPOSE_ENGINE_WENKU8) {
+                    if (intent.value == ThemeResolver.COMPOSE_ENGINE_SIGNAL) {
+                        // Signal 是整体视觉皮肤：由 appShell.composeEngine 驱动，基础配色保留供切回时恢复。
+                        appShellSettingsGateway.update { it.copy(composeEngine = intent.value) }
+                    } else if (intent.value == ThemeResolver.COMPOSE_ENGINE_WENKU8) {
                         // 选回「Wenku8 · 阅读档案」：同协程同步切换，避免双次全树重组掉帧。
                         themeSettingsGateway.update { it.copy(appTheme = ThemeResolver.APP_THEME_WENKU8) }
                         appShellSettingsGateway.update { it.copy(composeEngine = "material") }

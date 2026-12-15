@@ -76,6 +76,8 @@ import io.legado.app.feature.bookshelf.archive.CurvedSpineArcShelf
 import io.legado.app.feature.bookshelf.archive.DualMarqueeBookshelfCard
 import io.legado.app.feature.bookshelf.ring.MagazineBookRingShelf
 import io.legado.app.feature.bookshelf.archive.FeaturedBlurBookshelfCard
+import io.legado.app.feature.bookshelf.archive.MangaCarouselShelf
+import io.legado.app.feature.bookshelf.archive.WineRedBigCoverShelf
 import io.legado.app.feature.bookshelf.ring.RingBook
 import io.legado.app.feature.bookshelf.carousel3d.BookshelfCarousel3D
 import io.legado.app.feature.bookshelf.carousel3d.CarouselBookItem
@@ -117,8 +119,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -2243,7 +2243,9 @@ fun BookshelfPage(
         val useMarqueeShelf = showcaseStyle == BookshelfShowcaseStyle.DualMarquee
         val usePolaroidShelf = showcaseStyle == BookshelfShowcaseStyle.PolaroidStack
         val useRingShelf = showcaseStyle == BookshelfShowcaseStyle.MagazineRing ||
-            showcaseStyle == BookshelfShowcaseStyle.FeaturedBlur
+            showcaseStyle == BookshelfShowcaseStyle.FeaturedBlur ||
+            showcaseStyle == BookshelfShowcaseStyle.WineRedBigCover ||
+            showcaseStyle == BookshelfShowcaseStyle.MangaCarousel
         val useRichCarouselShelf = showcaseStyle == BookshelfShowcaseStyle.CoverFlowFlip ||
             showcaseStyle == BookshelfShowcaseStyle.TurbineBookDial
         val anyTopShelfEnabled = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
@@ -2379,6 +2381,10 @@ fun BookshelfPage(
                 )
             }
         }
+        val ringHeroCover: @Composable (RingBook, Modifier) -> Unit = { book, m ->
+            val idx = displayBooks.indexOfFirst { it.book.bookUrl == book.id }
+            if (idx >= 0) fullBleedBookCover(idx, m) else ringBookCover(book, m)
+        }
         val onRingBookClick: (RingBook) -> Unit = { ringBook ->
             val idx = displayBooks.indexOfFirst { it.book.bookUrl == ringBook.id }
             if (idx >= 0) openArchive(idx, false, null)
@@ -2487,6 +2493,23 @@ fun BookshelfPage(
                         .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp),
                 ),
             ) {
+                if (LegadoTheme.isSignal && !uiState.isSearch) {
+                    item(key = "signal-story-select") {
+                        SignalCharacterSelectHeader(
+                            books = displayBooks,
+                            isLocked = uiState::isBookLocked,
+                            onBookClick = { item ->
+                                if (uiState.isBookLocked(item)) {
+                                    onLockedBookClick(item.book.bookUrl)
+                                } else {
+                                    onBookClick(item.book, null)
+                                }
+                            },
+                            onBookLongClick = { item -> onBookLongClick(item.book, null) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 if (showShelf) {
                     item(
                         key = "shelf-${showcaseStyle.key}-header"
@@ -2573,6 +2596,28 @@ fun BookshelfPage(
                                     autoPlay = autoMotionEnabled,
                                     infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
                                     onBookLongClick = onRingBookLongClick,
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.WineRedBigCover -> {
+                                WineRedBigCoverShelf(
+                                    books = ringBooks,
+                                    totalCount = displayBooks.size,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
+                            BookshelfShowcaseStyle.MangaCarousel -> {
+                                MangaCarouselShelf(
+                                    books = ringBooks,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    heroCover = ringHeroCover,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                                 Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
                             }
@@ -2677,6 +2722,26 @@ fun BookshelfPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             showFastScroll = showFastScroll
         ) {
+            if (LegadoTheme.isSignal && !uiState.isSearch) {
+                item(
+                    key = "signal-story-select",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    SignalCharacterSelectHeader(
+                        books = displayBooks,
+                        isLocked = uiState::isBookLocked,
+                        onBookClick = { item ->
+                            if (uiState.isBookLocked(item)) {
+                                onLockedBookClick(item.book.bookUrl)
+                            } else {
+                                onBookClick(item.book, null)
+                            }
+                        },
+                        onBookLongClick = { item -> onBookLongClick(item.book, null) },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
             if (discoveryLayout) {
                 item(
                     key = "wenku8-${showcaseStyle.key}-header",
@@ -2748,6 +2813,16 @@ fun BookshelfPage(
                                     cover = { idx, mod -> fullBleedBookCover(idx, mod) },
                                 )
                             }
+                            BookshelfShowcaseStyle.FeaturedBlur -> {
+                                FeaturedBlurBookshelfCard(
+                                    books = ringBooks,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                            }
                             BookshelfShowcaseStyle.MagazineRing -> {
                                 MagazineBookRingShelf(
                                     books = ringBooks,
@@ -2757,6 +2832,35 @@ fun BookshelfPage(
                                     autoPlay = autoMotionEnabled,
                                     infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
                                     onBookLongClick = onRingBookLongClick,
+                                )
+                            }
+                            BookshelfShowcaseStyle.FeaturedBlur -> {
+                                FeaturedBlurBookshelfCard(
+                                    books = ringBooks,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            BookshelfShowcaseStyle.WineRedBigCover -> {
+                                WineRedBigCoverShelf(
+                                    books = ringBooks,
+                                    totalCount = displayBooks.size,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            BookshelfShowcaseStyle.MangaCarousel -> {
+                                MangaCarouselShelf(
+                                    books = ringBooks,
+                                    onBookClick = onRingBookClick,
+                                    onBookLongClick = onRingBookLongClick,
+                                    heroCover = ringHeroCover,
+                                    cover = ringBookCover,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             BookshelfShowcaseStyle.Archive3D -> {

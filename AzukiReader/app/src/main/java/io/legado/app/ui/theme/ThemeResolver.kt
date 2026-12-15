@@ -22,6 +22,7 @@ object ThemeResolver {
      * 这样用户在一个控件里就能完整切换「整机观感」。
      */
     internal const val COMPOSE_ENGINE_WENKU8 = "wenku8"
+    internal const val COMPOSE_ENGINE_SIGNAL = "signal_p5_zzz"
 
     /** 档案风格的配色值，与 [AppThemeMode.Wenku8] 在 [appThemeModes] 里对应。 */
     internal const val APP_THEME_WENKU8 = "wenku8"
@@ -34,6 +35,7 @@ object ThemeResolver {
 
     private val appThemeModes = mapOf(
         "wenku8" to AppThemeMode.Wenku8,
+        COMPOSE_ENGINE_SIGNAL to AppThemeMode.Signal,
         "0" to AppThemeMode.Dynamic,
         "1" to AppThemeMode.GR,
         "2" to AppThemeMode.Lemon,

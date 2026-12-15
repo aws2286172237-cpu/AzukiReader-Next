@@ -25,6 +25,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.theme.appPressScale
 import io.legado.app.ui.widget.components.AppContainerBackgroundType
 import io.legado.app.ui.widget.components.appContainerBackground
@@ -81,6 +82,7 @@ private fun BaseCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isCoui = LegadoTheme.composeEngine == ComposeEngine.Coui
+    val isSignal = LegadoTheme.isSignal
     val defaultCardColor = if (isCoui) {
         LegadoTheme.colorScheme.cardContainer
     } else {
@@ -92,11 +94,18 @@ private fun BaseCard(
     val isTransparent = containerColor == Color.Transparent
     val resolvedCornerRadius = when {
         LegadoTheme.isWenku8 -> 4.dp
+        isSignal -> 12.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         isCoui && cornerRadius == MiuixCardDefaults.CornerRadius -> 22.dp
         else -> cornerRadius
     }
-    val resolvedBorder = if (LegadoTheme.isWenku8 && !isTransparent) {
+    val resolvedBorder = if (isSignal && !isTransparent) {
+        border ?: BorderStroke(
+            1.dp,
+            if (LegadoTheme.isDark) SignalDesign.Cyan.copy(alpha = 0.62f)
+            else SignalDesign.Scarlet.copy(alpha = 0.48f),
+        )
+    } else if (LegadoTheme.isWenku8 && !isTransparent) {
         border ?: BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant)
     } else if (themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
@@ -114,7 +123,9 @@ private fun BaseCard(
     } else {
         border
     }
-    val resolvedShape = if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+    val resolvedShape = if (isSignal) {
+        SignalDesign.CardShape
+    } else if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
         MochiRoundedRectangle(resolvedCornerRadius)
     } else {
         RoundedCornerShape(resolvedCornerRadius)
@@ -157,7 +168,7 @@ private fun BaseCard(
         flatUi -> resolvedContainerColor
         else -> resolvedContainerColor
     }
-    val finalShape = if (flatUi) RoundedCornerShape(8.dp) else resolvedShape
+    val finalShape = if (flatUi && !isSignal) RoundedCornerShape(8.dp) else resolvedShape
     Surface(
         modifier = clickableModifier,
         shape = finalShape,

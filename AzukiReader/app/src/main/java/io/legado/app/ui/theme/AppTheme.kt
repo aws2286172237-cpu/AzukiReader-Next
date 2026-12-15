@@ -26,14 +26,27 @@ fun AppTheme(
     content: @Composable () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveConfiguration = remember(configuration) {
+        if (configuration.appShell.composeEngine.equals(
+                ThemeResolver.COMPOSE_ENGINE_SIGNAL,
+                ignoreCase = true,
+            )
+        ) {
+            configuration.copy(
+                theme = configuration.theme.copy(appTheme = ThemeResolver.COMPOSE_ENGINE_SIGNAL),
+            )
+        } else {
+            configuration
+        }
+    }
     CompositionLocalProvider(
         LocalLifecycleOwner provides lifecycleOwner,
-        LocalAppUiConfiguration provides configuration,
+        LocalAppUiConfiguration provides effectiveConfiguration,
     ) {
         if (LocalInspectionMode.current) {
             AppThemePreview(darkTheme, applyBackground, content)
         } else {
-            AppThemeActual(configuration, darkTheme, applyBackground, content)
+            AppThemeActual(effectiveConfiguration, darkTheme, applyBackground, content)
         }
     }
 }
@@ -45,10 +58,15 @@ private fun AppThemePreview(
     applyBackground: Boolean,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8") {
-        if (darkTheme) io.legado.app.core.designsystem.wenku8.Wenku8Design.darkScheme
-        else io.legado.app.core.designsystem.wenku8.Wenku8Design.lightScheme
-    } else if (darkTheme) darkColorScheme() else lightColorScheme()
+    val colorScheme = when (LocalAppUiConfiguration.current.theme.appTheme) {
+        "wenku8" -> if (darkTheme) {
+            io.legado.app.core.designsystem.wenku8.Wenku8Design.darkScheme
+        } else {
+            io.legado.app.core.designsystem.wenku8.Wenku8Design.lightScheme
+        }
+        ThemeResolver.COMPOSE_ENGINE_SIGNAL -> SignalDesign.getColorScheme(darkTheme)
+        else -> if (darkTheme) darkColorScheme() else lightColorScheme()
+    }
     val themeColors = LegadoThemeMode(
         colorScheme = colorScheme,
         isDark = darkTheme,

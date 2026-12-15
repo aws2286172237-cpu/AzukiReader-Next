@@ -76,6 +76,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ThemeEngine
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.SignalStylePreview
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.FontFolderState
@@ -143,9 +144,13 @@ fun ThemeConfigScreen(
                 val isMiuixEngine = remember(composeEngine) {
                     composeEngine == ComposeEngine.Miuix
                 }
+                val isSignalStyle = appShell.composeEngine.equals(
+                    ThemeResolver.COMPOSE_ENGINE_SIGNAL,
+                    ignoreCase = true,
+                )
                 val isDarkTheme = LegadoTheme.isDark
 
-                if (!isMiuixEngine) {
+                if (!isMiuixEngine && !isSignalStyle) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
@@ -160,6 +165,9 @@ fun ThemeConfigScreen(
                             customNightSeedColor = theme.customNightPrimary
                         )
                     }
+                }
+                if (isSignalStyle) {
+                    SignalStylePreview(modifier = Modifier.padding(horizontal = 16.dp))
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -249,23 +257,25 @@ fun ThemeConfigScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        val visibleThemes = themes.filter { (_, value) ->
-                            value != "4" || state.showEInkTheme
-                        }
-                        SearchableSetting("theme.theme") {
-                            ThemeColorSelector(
-                                context = context,
-                                themes = visibleThemes,
-                                selectedTheme = theme.appTheme,
-                                isDark = isDarkTheme,
-                                isAmoled = theme.isPureBlack,
-                                paletteStyle = theme.paletteStyle,
-                                customLightSeedColor = theme.customPrimary,
-                                customNightSeedColor = theme.customNightPrimary,
-                                onThemeSelected = {
-                                    onIntent(ThemeConfigIntent.SelectTheme(it))
-                                }
-                            )
+                        if (!isSignalStyle) {
+                            val visibleThemes = themes.filter { (_, value) ->
+                                value != "4" || state.showEInkTheme
+                            }
+                            SearchableSetting("theme.theme") {
+                                ThemeColorSelector(
+                                    context = context,
+                                    themes = visibleThemes,
+                                    selectedTheme = theme.appTheme,
+                                    isDark = isDarkTheme,
+                                    isAmoled = theme.isPureBlack,
+                                    paletteStyle = theme.paletteStyle,
+                                    customLightSeedColor = theme.customPrimary,
+                                    customNightSeedColor = theme.customNightPrimary,
+                                    onThemeSelected = {
+                                        onIntent(ThemeConfigIntent.SelectTheme(it))
+                                    }
+                                )
+                            }
                         }
                     }
                     SearchableSetting("theme.pure_black") {
@@ -277,7 +287,7 @@ fun ThemeConfigScreen(
                             }
                         )
                     }
-                    if (theme.appTheme == "12" && (!isMiuixEngine || theme.useMiuixMonet)) {
+                    if (!isSignalStyle && theme.appTheme == "12" && (!isMiuixEngine || theme.useMiuixMonet)) {
                         SearchableSetting("theme.custom_theme_colors") {
                             ClickableSettingItem(
                                 title = stringResource(R.string.custom_theme_colors),
@@ -300,7 +310,8 @@ fun ThemeConfigScreen(
                         val couiSupported = ThemeResolver.isCouiSupported()
                         val coui = ThemeResolver.COMPOSE_ENGINE_COUI
                         val wenku8Style = ThemeResolver.COMPOSE_ENGINE_WENKU8
-                        val isArchiveStyle = composeEngine == ComposeEngine.Material &&
+                        val isArchiveStyle = appShell.composeEngine.equals("material", ignoreCase = true) &&
+                            composeEngine == ComposeEngine.Material &&
                             theme.appTheme == ThemeResolver.APP_THEME_WENKU8
                         val selectedValue = when {
                             isArchiveStyle -> wenku8Style
