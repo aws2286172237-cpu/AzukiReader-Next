@@ -2464,6 +2464,7 @@ fun BookshelfPage(
             }
         }
 
+            val isSignalTheme = LegadoTheme.isSignal
         if (discoveryLayout && !isGridMode && !canReorderBooks) {
             // 统一单 LazyColumn：承载 3D 书架 / 双排位移书封 / 拍立得叠卡手势代理区
             val showShelf = anyTopShelfEnabled
@@ -2493,7 +2494,7 @@ fun BookshelfPage(
                         .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp),
                 ),
             ) {
-                if (LegadoTheme.isSignal && !uiState.isSearch) {
+                if (isSignalTheme && !uiState.isSearch) {
                     item(key = "signal-story-select") {
                         SignalCharacterSelectHeader(
                             books = displayBooks,
@@ -2722,7 +2723,7 @@ fun BookshelfPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             showFastScroll = showFastScroll
         ) {
-            if (LegadoTheme.isSignal && !uiState.isSearch) {
+            if (isSignalTheme && !uiState.isSearch) {
                 item(
                     key = "signal-story-select",
                     span = { GridItemSpan(maxLineSpan) },
