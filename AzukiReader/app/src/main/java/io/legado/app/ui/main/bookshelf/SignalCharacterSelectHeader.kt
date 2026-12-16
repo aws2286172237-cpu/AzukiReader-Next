@@ -43,8 +43,8 @@ internal fun SignalCharacterSelectHeader(
         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
             1.dp,
-            if (LegadoTheme.isDark) SignalDesign.Cyan.copy(alpha = 0.72f)
-            else SignalDesign.Scarlet.copy(alpha = 0.62f),
+            if (LegadoTheme.isDark) SignalDesign.cyan.copy(alpha = 0.72f)
+            else SignalDesign.scarlet.copy(alpha = 0.62f),
         ),
     ) {
         Column(
@@ -56,7 +56,7 @@ internal fun SignalCharacterSelectHeader(
                     AppText(
                         text = "NEW ERIDU  /  STORY SELECT",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SignalDesign.Cyan,
+                        color = SignalDesign.cyan,
                         maxLines = 1,
                     )
                     Spacer(Modifier.height(3.dp))
@@ -69,8 +69,8 @@ internal fun SignalCharacterSelectHeader(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(SignalDesign.CardShape)
-                        .background(SignalDesign.Scarlet)
+                        .clip(SignalDesign.cover)
+                        .background(SignalDesign.scarlet)
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                 ) {
                     AppText(
@@ -94,8 +94,8 @@ internal fun SignalCharacterSelectHeader(
                         containerColor = LegadoTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(
                             1.dp,
-                            if (index == 0) SignalDesign.Scarlet.copy(alpha = 0.82f)
-                            else SignalDesign.Cyan.copy(alpha = 0.62f),
+                            if (index == 0) SignalDesign.scarlet.copy(alpha = 0.82f)
+                            else SignalDesign.cyan.copy(alpha = 0.62f),
                         ),
                     ) {
                         Column(modifier = Modifier.padding(6.dp)) {
@@ -108,7 +108,7 @@ internal fun SignalCharacterSelectHeader(
                                         modifier = Modifier
                                             .width(74.dp)
                                             .height(104.dp)
-                                            .clip(SignalDesign.CardShape)
+                                            .clip(SignalDesign.cover)
                                             .background(LegadoTheme.colorScheme.surfaceContainerHighest),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -134,14 +134,14 @@ internal fun SignalCharacterSelectHeader(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
-                                        .clip(SignalDesign.CardShape)
-                                        .background(if (index == 0) SignalDesign.Scarlet else SignalDesign.Lime)
+                                        .clip(SignalDesign.cover)
+                                        .background(if (index == 0) SignalDesign.scarlet else SignalDesign.lime)
                                         .padding(horizontal = 5.dp, vertical = 2.dp),
                                 ) {
                                     AppText(
                                         text = "0${index + 1}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (index == 0) Color.White else SignalDesign.Ink,
+                                        color = if (index == 0) Color.White else SignalDesign.ink,
                                     )
                                 }
                             }

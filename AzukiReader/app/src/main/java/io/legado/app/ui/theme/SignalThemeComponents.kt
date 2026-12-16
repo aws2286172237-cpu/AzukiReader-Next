@@ -57,7 +57,7 @@ internal fun SignalBackgroundDecoration() {
             repeat(count) { index ->
                 val x = index * step
                 drawLine(
-                    color = SignalDesign.Cyan.copy(alpha = if (dark) 0.16f else 0.10f),
+                    color = SignalDesign.cyan.copy(alpha = if (dark) 0.16f else 0.10f),
                     start = androidx.compose.ui.geometry.Offset(x, 0f),
                     end = androidx.compose.ui.geometry.Offset(x + size.height * 0.55f, size.height),
                     strokeWidth = stroke,
@@ -75,7 +75,7 @@ internal fun SignalTopBarAccent() {
             .height(2.dp)
             .background(
                 Brush.horizontalGradient(
-                    listOf(SignalDesign.Scarlet, SignalDesign.Cyan, SignalDesign.Lime),
+                    listOf(SignalDesign.scarlet, SignalDesign.cyan, SignalDesign.lime),
                 ),
             ),
     )
@@ -89,7 +89,7 @@ internal fun SignalStylePreview(modifier: Modifier = Modifier) {
         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (dark) SignalDesign.Cyan.copy(alpha = 0.8f) else SignalDesign.Scarlet.copy(alpha = 0.72f),
+            if (dark) SignalDesign.cyan.copy(alpha = 0.8f) else SignalDesign.scarlet.copy(alpha = 0.72f),
         ),
     ) {
         Box(
@@ -114,7 +114,7 @@ internal fun SignalStylePreview(modifier: Modifier = Modifier) {
                     AppText(
                         text = "NEW ERIDU  /  INTER-KNOT 01",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SignalDesign.Lime,
+                        color = SignalDesign.lime,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -144,8 +144,8 @@ internal fun SignalStylePreview(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SignalChip("PHANTOM", SignalDesign.Scarlet, Color.White)
-            SignalChip("ROPELINE", SignalDesign.Lime, SignalDesign.Ink)
+            SignalChip("PHANTOM", SignalDesign.scarlet, Color.White)
+            SignalChip("ROPELINE", SignalDesign.lime, SignalDesign.ink)
             AppText(
                 text = "阅读正文保留舒适纸色与原字号",
                 style = MaterialTheme.typography.labelSmall,
@@ -162,7 +162,7 @@ internal fun SignalStylePreview(modifier: Modifier = Modifier) {
 private fun SignalChip(label: String, background: Color, foreground: Color) {
     Box(
         modifier = Modifier
-            .background(background, SignalDesign.CardShape)
+            .background(background, SignalDesign.cover)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         AppText(
@@ -184,13 +184,13 @@ internal fun SignalChatNameplate(isUser: Boolean, assistantLabel: String = "") {
         Box(
             modifier = Modifier
                 .size(7.dp)
-                .background(if (isUser) SignalDesign.Scarlet else SignalDesign.Cyan, CircleShape),
+                .background(if (isUser) SignalDesign.scarlet else SignalDesign.cyan, CircleShape),
         )
         val faction = if (isUser) "P5  /  PLAYER" else "ZZZ  /  INTER-KNOT"
         AppText(
             text = if (!isUser && assistantLabel.isNotBlank()) "$faction  ·  $assistantLabel" else faction,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isUser) SignalDesign.Scarlet else LegadoTheme.colorScheme.secondary,
+            color = if (isUser) SignalDesign.scarlet else LegadoTheme.colorScheme.secondary,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

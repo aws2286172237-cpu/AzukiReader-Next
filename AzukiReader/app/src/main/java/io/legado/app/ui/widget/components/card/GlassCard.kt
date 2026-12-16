@@ -102,8 +102,8 @@ private fun BaseCard(
     val resolvedBorder = if (isSignal && !isTransparent) {
         border ?: BorderStroke(
             1.dp,
-            if (LegadoTheme.isDark) SignalDesign.Cyan.copy(alpha = 0.62f)
-            else SignalDesign.Scarlet.copy(alpha = 0.48f),
+            if (LegadoTheme.isDark) SignalDesign.cyan.copy(alpha = 0.62f)
+            else SignalDesign.scarlet.copy(alpha = 0.48f),
         )
     } else if (LegadoTheme.isWenku8 && !isTransparent) {
         border ?: BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant)
@@ -124,7 +124,7 @@ private fun BaseCard(
         border
     }
     val resolvedShape = if (isSignal) {
-        SignalDesign.CardShape
+        SignalDesign.cover
     } else if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
         MochiRoundedRectangle(resolvedCornerRadius)
     } else {

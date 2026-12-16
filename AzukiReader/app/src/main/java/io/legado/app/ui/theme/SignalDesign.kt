@@ -25,27 +25,10 @@ internal object SignalDesign : BaseColorScheme() {
     // 蓝青：绝区零联动点缀色，图中斜线装饰和标签偶发出现
     val cyan    = Color(0xFF00C8E8)
 
-    // ── 旧版大写常量兼容别名 ─────────────────────────────────────────────
-    // SignalThemeComponents.kt / SignalCharacterSelectHeader.kt 等既有文件仍按旧命名
-    // 引用这些常量，保留别名可避免大范围改写；新代码请统一使用小写版本。
-    @Deprecated("使用 ink", ReplaceWith("ink"))
-    val Ink = ink
-    @Deprecated("使用 paper", ReplaceWith("paper"))
-    val Paper = paper
-    @Deprecated("使用 lime", ReplaceWith("lime"))
-    val Lime = lime
-    @Deprecated("使用 scarlet", ReplaceWith("scarlet"))
-    val Scarlet = scarlet
-    @Deprecated("使用 cyan", ReplaceWith("cyan"))
-    val Cyan = cyan
-    val MutedInk = Color(0xFF41464E)
-
     // ── 形状 ─────────────────────────────────────────────────────────────
     // 参考图：卡片左上/右下等切，书架角标四角等切
     val cover = CutCornerShape(topEnd = 14.dp, bottomStart = 6.dp)
     val badge = CutCornerShape(6.dp)             // 数字角标（01/02 等）等切
-    @Deprecated("使用 cover", ReplaceWith("cover"))
-    val CardShape = cover
     val shapes = Shapes(
         extraSmall = CutCornerShape(3.dp),
         small      = CutCornerShape(topEnd = 7.dp, bottomStart = 4.dp),
