@@ -49,7 +49,18 @@ import io.legado.app.R
 import io.legado.app.ui.file.FileManageActivity
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.SignalBackdrop
+import io.legado.app.ui.theme.SignalDesign
+import io.legado.app.ui.theme.SignalSlantedRow
+import io.legado.app.ui.theme.SignalValueRow
 import io.legado.app.ui.theme.adaptiveContentPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.button.series.SmallPlainButton
@@ -113,6 +124,7 @@ fun MyScreen(
     onNavigate: (PrefClickEvent) -> Unit,
 ) {
     val flatUi = LocalFlatUiEnabled.current
+    val signalTheme = SignalDesign.enabled
     val scrollState = rememberScrollState()
     val myScrollProgress = rememberScrollStateProgress(scrollState)
     AppScaffold(
@@ -126,6 +138,139 @@ fun MyScreen(
             )
         },
     ) { padding ->
+        if (signalTheme) {
+            // ── Signal P5×ZZZ：白底 + 左上红黑斜切装饰 + 红笔触大标题 + 斜切菜单行 ──
+            SignalBackdrop(
+                Modifier.fillMaxSize(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .appVerticalScroll(scrollState)
+                        .padding(
+                            adaptiveContentPadding(
+                                top = padding.calculateTopPadding(),
+                                bottom = 120.dp.coerceAtLeast(LocalBottomOverlayPadding.current),
+                            )
+                        ),
+                ) {
+                    // 红笔触标题：黑色描边大字 + scarlet 强调块
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.my),
+                            color = SignalDesign.scarlet,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 38.sp,
+                            letterSpacing = (-1).sp,
+                            modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp),
+                        )
+                        Box(
+                            Modifier
+                                .padding(start = 10.dp, top = 34.dp)
+                                .background(SignalDesign.ink)
+                                .fillMaxWidth(0.42f)
+                                .height(6.dp)
+                        )
+                    }
+
+                    // 分组 1：常用功能
+                    SignalSlantedRow(
+                        label = stringResource(R.string.setting),
+                        description = "外观主题、阅读习惯、备份与隐私",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Settings, null, Modifier.width(22.dp)) },
+                        onClick = onOpenSettings,
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.bookmark),
+                        description = "查看收藏的全部书签与批注",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Bookmark, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.read_record),
+                        description = "最近阅读历史与时长统计",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.History, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenReadRecord) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.ai_chat),
+                        description = "随身阅读问答与内容交流",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null, Modifier.width(22.dp)) },
+                        onClick = onNavigateToChat,
+                    )
+
+                    // 分组 2：书源与规则
+                    SignalSlantedRow(
+                        label = stringResource(R.string.book_source_manage),
+                        description = stringResource(R.string.book_source_manage_desc),
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Source, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenBookSourceManage) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.replace_purify),
+                        description = "过滤正文广告与替换错别字",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.FindReplace, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenReplaceRules) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.txt_toc_rule),
+                        description = "本地 TXT 文件自动识别章节目录",
+                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.Rule, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.dict_rule),
+                        description = "阅读时长按查词词典配置",
+                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.LibraryBooks, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenDictRule) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.highlight_tag_config),
+                        description = "自定义正文划线与高亮标签颜色",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Sell, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) },
+                    )
+
+                    // 分组 3：传书与存储（Web 服务用值块行呈现开关状态）
+                    SignalValueRow(
+                        label = stringResource(R.string.web_service),
+                        value = if (state.isWebServiceRun) "ON" else "OFF",
+                        onClick = { onIntent(MyIntent.ToggleWebService) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.cache_management),
+                        description = "管理离线缓存章节与空间占用",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Download, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenBookCacheManage) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.file_manage),
+                        description = "浏览和导入本地电子书文件",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Folder, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.StartActivity(FileManageActivity::class.java)) },
+                    )
+
+                    // 分组 4：应用信息
+                    SignalSlantedRow(
+                        label = stringResource(R.string.about),
+                        description = "版本号与项目说明",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Info, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.OpenAbout) },
+                    )
+                    SignalSlantedRow(
+                        label = stringResource(R.string.exit),
+                        description = "退出阅读器",
+                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ExitToApp, null, Modifier.width(22.dp)) },
+                        onClick = { onNavigate(PrefClickEvent.ExitApp) },
+                    )
+                }
+            }
+            return@AppScaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()

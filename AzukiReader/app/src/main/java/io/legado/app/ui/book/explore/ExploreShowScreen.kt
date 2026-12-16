@@ -7,7 +7,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
+import io.legado.app.ui.theme.SignalBackdrop
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.theme.AppMotion
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -268,8 +271,12 @@ fun ExploreShowScreen(
             )
         }
 
-        AppPullToRefresh(
-            modifier = Modifier.fillMaxSize(),
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (SignalDesign.enabled) {
+                SignalBackdrop(Modifier.fillMaxSize()) {}
+            }
+            AppPullToRefresh(
+                modifier = Modifier.fillMaxSize(),
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(ExploreShowIntent.Refresh) },
             topPadding = topPad,
@@ -385,6 +392,7 @@ fun ExploreShowScreen(
                     )
                 }
             }
+        }
         }
     }
 

@@ -423,3 +423,328 @@ internal fun RowScope.SignalNavItem(
         }
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SignalBackdrop — 白底页面背景装饰层（不拦截点击）
+//
+// 对齐参考图「设置」「我的」页面背景：
+//   • 整体白底
+//   • 左上角红/黑斜切三角色块（drawWithCache 缓存）
+//   • 顶部斜向蓝青细线条纹（cyan 半调）
+//   • 右下角小网点飞溅（cyan 低透）
+// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+internal fun SignalBackdrop(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .background(Color.White)
+            .drawWithCache {
+                // 左上红色斜切三角
+                val redTri = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width * 0.36f, 0f)
+                    lineTo(size.width * 0.26f, size.height * 0.14f)
+                    lineTo(0f, size.height * 0.14f)
+                    close()
+                }
+                // 左上黑色小三角（叠在红色下方，形成错位阴影感）
+                val inkTri = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width * 0.28f, 0f)
+                    lineTo(size.width * 0.19f, size.height * 0.10f)
+                    lineTo(0f, size.height * 0.10f)
+                    close()
+                }
+                // 顶部斜线条纹（cyan）
+                val stripeStep   = 18f
+                val stripeCount  = (size.width / stripeStep).toInt() + 2
+                val stripeStroke = 0.8f
+                val stripeH      = size.height * 0.065f
+                // 右下网点
+                val dotRadius = 2f
+                val dotStep   = 14f
+                val dotRows   = 6
+                onDrawBehind {
+                    // 斜线
+                    for (i in 0..stripeCount) {
+                        val x = i * stripeStep
+                        drawLine(
+                            color       = SignalDesign.cyan.copy(alpha = 0.12f),
+                            start       = Offset(x, 0f),
+                            end         = Offset(x + stripeH * 0.6f, stripeH),
+                            strokeWidth = stripeStroke,
+                        )
+                    }
+                    // 黑三角
+                    drawPath(inkTri, SignalDesign.ink)
+                    // 红三角
+                    drawPath(redTri, SignalDesign.scarlet)
+                    // 右下网点
+                    for (row in 0 until dotRows) {
+                        for (col in 0 until (dotRows - row)) {
+                            drawCircle(
+                                color  = SignalDesign.cyan.copy(alpha = 0.18f),
+                                radius = dotRadius,
+                                center = Offset(
+                                    size.width  - dotStep * (col + 1),
+                                    size.height - dotStep * (row + 1),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+    ) { content() }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SignalSlantedRow — 平行四边形斜切菜单行
+//
+// 对齐「我的」「设置」菜单列表项：
+//   • 白底 + 2.5dp 黑框（右下硬阴影偏移 5dp，drawWithCache 缓存）
+//   • 选中/激活态：红底 + 白字 + 右侧三角箭头
+//   • 未选中态：白底 + 黑字
+//   • 形状：ticket（右上+左下切角）
+// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+internal fun SignalSlantedRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    description: String = "",
+    selected: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val fill       = if (selected) SignalDesign.scarlet else Color.White
+    val textColor  = if (selected) Color.White else SignalDesign.ink
+    val descColor  = if (selected) Color.White.copy(alpha = 0.72f) else SignalDesign.ink.copy(alpha = 0.55f)
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(end = 5.dp, bottom = 5.dp)
+            .drawWithCache {
+                val shape   = ticket
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val shift   = 5.dp.toPx()
+                onDrawBehind { translate(shift, shift) { drawOutline(outline, SignalDesign.ink) } }
+            }
+            .clip(ticket)
+            .background(fill)
+            .border(2.5.dp, SignalDesign.ink, ticket)
+            .clickable(interaction, null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) {
+            CompositionLocalProvider(LocalContentColor provides textColor) { icon() }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(label, color = textColor, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, letterSpacing = 0.2.sp)
+            if (description.isNotBlank()) {
+                Text(description, color = descColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp, maxLines = 1)
+            }
+        }
+        // 右侧三角箭头
+        Text("▶", color = if (selected) Color.White else SignalDesign.scarlet, fontSize = 12.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SignalExploreCard — 发现页书目卡（列表态 & 双列瀑布流态）
+//
+// 对齐「发现」截图：
+//   • 白底黑框 2.5dp + 右下 6dp 硬阴影（drawWithCache 缓存）
+//   • 左上红色三角角标（drawWithCache 缓存）
+//   • 序号 "01 //" lime 底黑字黑框斜切角标
+//   • 分类标签：lime 底黑字黑框 tape 形状
+//   • 瀑布流态：封面左上压盖超大序号，底边 3dp 红线
+//   • 保留所有原始点击事件
+// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+internal fun SignalExploreCard(
+    index: Int,
+    title: String,
+    author: String,
+    intro: String,
+    kinds: List<String>,
+    isWaterfall: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cover: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val badgeLabel  = "%02d".format(index + 1)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(end = 6.dp, bottom = 6.dp)
+            .drawWithCache {
+                val outline = ticket.createOutline(size, layoutDirection, this)
+                val shift   = 6.dp.toPx()
+                // 左上红三角
+                val redTri = Path().apply {
+                    moveTo(0f, 0f); lineTo(28.dp.toPx(), 0f)
+                    lineTo(0f, 28.dp.toPx()); close()
+                }
+                onDrawBehind {
+                    translate(shift, shift) { drawOutline(outline, SignalDesign.ink) }
+                    drawPath(redTri, SignalDesign.scarlet)
+                }
+            }
+            .clip(ticket)
+            .background(Color.White)
+            .border(2.5.dp, SignalDesign.ink, ticket)
+            .combinedClickable(interaction, null, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
+    ) {
+        if (isWaterfall) {
+            // 瀑布流态：封面全宽 + 底部信息
+            Column {
+                Box(Modifier.fillMaxWidth()) {
+                    cover()
+                    // 超大序号压盖封面左上
+                    Text(
+                        badgeLabel,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .background(SignalDesign.lime, SignalDesign.badge)
+                            .border(2.dp, SignalDesign.ink, SignalDesign.badge)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = SignalDesign.ink, fontWeight = FontWeight.Black,
+                        fontSize = 13.sp, letterSpacing = 0.2.sp,
+                    )
+                }
+                // 底边红线
+                Box(Modifier.fillMaxWidth().height(3.dp).background(SignalDesign.scarlet))
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = SignalDesign.ink, maxLines = 2)
+                    if (intro.isNotBlank()) Text(intro, fontSize = 12.sp, color = SignalDesign.ink.copy(alpha = 0.6f), maxLines = 2)
+                    if (kinds.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            kinds.take(2).forEach { kind ->
+                                Text(
+                                    "▶ $kind",
+                                    Modifier.background(SignalDesign.lime, tape).border(1.5.dp, SignalDesign.ink, tape)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                                    color = SignalDesign.ink, fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp, letterSpacing = 0.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // 列表态：左封面 + 右文字信息
+            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box {
+                    cover()
+                    // 序号角标
+                    Text(
+                        badgeLabel,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .background(SignalDesign.lime, SignalDesign.badge)
+                            .border(1.5.dp, SignalDesign.ink, SignalDesign.badge)
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        color = SignalDesign.ink, fontWeight = FontWeight.Black,
+                        fontSize = 10.sp, letterSpacing = 0.sp,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("%02d //".format(index + 1), color = SignalDesign.scarlet, fontWeight = FontWeight.Black, fontSize = 11.sp, letterSpacing = 0.5.sp)
+                    Text(title, fontWeight = FontWeight.Black, fontSize = 15.sp, color = SignalDesign.ink, maxLines = 2, letterSpacing = (-0.2).sp)
+                    if (author.isNotBlank()) Text(author, fontSize = 12.sp, color = SignalDesign.ink.copy(alpha = 0.55f), maxLines = 1)
+                    if (kinds.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            kinds.take(3).forEach { kind ->
+                                Text(
+                                    "▶ $kind",
+                                    Modifier.background(SignalDesign.lime, tape).border(1.5.dp, SignalDesign.ink, tape)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    color = SignalDesign.ink, fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp, letterSpacing = 0.sp,
+                                )
+                            }
+                        }
+                    }
+                    if (intro.isNotBlank()) Text(intro, fontSize = 12.sp, color = SignalDesign.ink.copy(alpha = 0.6f), maxLines = 2)
+                }
+                // 右侧三角箭头
+                Text("▶", color = SignalDesign.scarlet, fontSize = 14.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.CenterVertically))
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SignalBigCoverFrame — 书架主推书目大封面框
+//
+// 对齐「书架」截图 SignalBigCoverFrame：
+//   • 多层红/黑/白错位斜框（drawWithCache 缓存，3 层偏移）
+//   • 左上 lime 斜贴标签（READING NOW ⚡）
+//   • 红色平行四边形「继续阅读 ▶」大按钮（ticket 形状，硬阴影）
+// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+internal fun SignalBigCoverFrame(
+    readingLabel: String = "READING NOW ⚡",
+    continueLabel: String = "继续阅读 ▶",
+    onContinueClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cover: @Composable BoxScope.() -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 封面多层错位斜框
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 14.dp)
+                .drawWithCache {
+                    // 第3层：黑色偏移最远（底层阴影）
+                    val shape3 = ticket
+                    val outline3 = shape3.createOutline(size, layoutDirection, this)
+                    // 第2层：红色中间偏移
+                    val redShift = 7.dp.toPx()
+                    val blkShift = 12.dp.toPx()
+                    onDrawBehind {
+                        translate(blkShift, blkShift) { drawOutline(outline3, SignalDesign.ink) }
+                        translate(redShift, redShift) { drawOutline(outline3, SignalDesign.scarlet) }
+                    }
+                }
+                .clip(ticket)
+                .border(3.dp, SignalDesign.ink, ticket)
+        ) {
+            cover()
+            // 左上 lime 斜贴标签
+            SignalSticker(readingLabel, Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 8.dp))
+        }
+        // 红色「继续阅读」大按钮
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(end = 7.dp, bottom = 7.dp)
+                .drawWithCache {
+                    val outline = ticket.createOutline(size, layoutDirection, this)
+                    val shift   = 7.dp.toPx()
+                    onDrawBehind { translate(shift, shift) { drawOutline(outline, SignalDesign.ink) } }
+                }
+                .clip(ticket)
+                .background(SignalDesign.scarlet)
+                .border(2.5.dp, SignalDesign.ink, ticket)
+                .clickable(onClick = onContinueClick)
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                continueLabel,
+                color = Color.White, fontWeight = FontWeight.Black,
+                fontSize = 17.sp, letterSpacing = 0.5.sp,
+            )
+        }
+    }
+}

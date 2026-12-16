@@ -18,6 +18,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import io.legado.app.ui.theme.SignalDesign
+import io.legado.app.ui.theme.SignalExploreCard
 import io.legado.app.ui.theme.appPressScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1555,6 +1557,33 @@ fun ExploreWaterfallView(
                 else -> LegadoTheme.colorScheme.surfaceContainerLowest
             }
 
+            if (SignalDesign.enabled) {
+                SignalExploreCard(
+                    index = index,
+                    title = book.name,
+                    author = book.author,
+                    intro = intro,
+                    kinds = kinds,
+                    isWaterfall = true,
+                    enabled = isInteractive,
+                    onClick = { onBookClick(book, sharedKey) },
+                    onLongClick = { onBookLongClick(book, sharedKey) },
+                    modifier = Modifier.padding(top = rightStartStaggerTop),
+                    cover = {
+                        ExploreCoverBox(
+                            book = book,
+                            shelfState = item.shelfState,
+                            cornerRadius = 0.dp,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(aspectRatio),
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            sharedCoverKey = sharedKey,
+                        )
+                    },
+                )
+                return@staggeredItemsIndexed
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1710,6 +1739,33 @@ fun ExploreCapsuleListView(
             val intro = remember(book.intro) { formatCleanIntro(book) }
             val shelfLabel = shelfStatusLabel(item.shelfState)
 
+            if (SignalDesign.enabled) {
+                SignalExploreCard(
+                    index = index,
+                    title = book.name,
+                    author = book.author,
+                    intro = intro,
+                    kinds = kinds,
+                    isWaterfall = false,
+                    enabled = isInteractive,
+                    onClick = { onBookClick(book, sharedKey) },
+                    onLongClick = { onBookLongClick(book, sharedKey) },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    cover = {
+                        ExploreCoverBox(
+                            book = book,
+                            shelfState = item.shelfState,
+                            cornerRadius = 4.dp,
+                            shadowElevation = 0.dp,
+                            modifier = Modifier.width(72.dp).height(100.dp),
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            sharedCoverKey = sharedKey,
+                        )
+                    },
+                )
+                return@itemsIndexed
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier

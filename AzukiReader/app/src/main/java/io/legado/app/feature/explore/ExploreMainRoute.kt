@@ -1,5 +1,10 @@
 package io.legado.app.feature.explore
 
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,6 +102,7 @@ import io.legado.app.ui.main.explore.ExploreIntent
 import io.legado.app.ui.main.explore.ExploreRouteScreen
 import io.legado.app.ui.main.explore.ExploreViewModel
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.responsiveHazeEffect
 import io.legado.app.ui.widget.components.AppScaffold
@@ -171,8 +177,9 @@ fun ExploreMainRoute(
                 tabScrollProgressMap.clear()
             }
 
-            val stickyHazeState = remember(flatUi) {
-                if (!flatUi) HazeState() else null
+            val signalTheme = SignalDesign.enabled
+            val stickyHazeState = remember(flatUi, signalTheme) {
+                if (!flatUi && !signalTheme) HazeState() else null
             }
 
             val statusBarTopDp = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -409,6 +416,23 @@ private fun ExploreGlassStickyTopBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (SignalDesign.enabled) {
+        SignalExploreStickyTopBar(
+            title = title,
+            activeKindTitle = activeKindTitle,
+            sourceName = sourceName,
+            kinds = kinds,
+            selectedTabIndex = selectedTabIndex,
+            collapseProgressProvider = collapseProgressProvider,
+            onSearchClick = onSearchClick,
+            onSwitchModeClick = onSwitchModeClick,
+            onMoreClick = onMoreClick,
+            onKindSheetClick = onKindSheetClick,
+            onTabSelected = onTabSelected,
+            modifier = modifier,
+        )
+        return
+    }
     val collapseProgress = collapseProgressProvider()
     val isDark = LegadoTheme.isDark
     val flatBarColor = resolveFlatBarSurfaceColor()
@@ -580,6 +604,15 @@ private fun ExploreGlassKindBar(
     onKindSheetClick: () -> Unit,
     onTabSelected: (Int) -> Unit,
 ) {
+    if (SignalDesign.enabled) {
+        SignalExploreKindBar(
+            kinds = kinds,
+            selectedTabIndex = selectedTabIndex,
+            onKindSheetClick = onKindSheetClick,
+            onTabSelected = onTabSelected,
+        )
+        return
+    }
     val p = scrollProgress.coerceIn(0f, 1f)
     val globalGlass = isGlobalGlassBlurActive()
     val listState = rememberLazyListState()
@@ -742,5 +775,226 @@ private fun ExploreTopBarCircleButton(
             tint = LegadoTheme.colorScheme.onSurface,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+// ── Signal P5×ZZZ：发现页黑底斜切顶栏（替代毛玻璃顶栏） ─────────────────────
+@Composable
+private fun SignalExploreStickyTopBar(
+    title: String,
+    activeKindTitle: String?,
+    sourceName: String?,
+    kinds: List<ExploreKind>,
+    selectedTabIndex: Int,
+    collapseProgressProvider: () -> Float,
+    onSearchClick: () -> Unit,
+    onSwitchModeClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    onKindSheetClick: () -> Unit,
+    onTabSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val collapseP = collapseProgressProvider().coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.White)
+            .drawWithCache {
+                // 左上黑斜切色块 + 红色斜线（drawWithCache 缓存）
+                val slash = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width * 0.52f, 0f)
+                    lineTo(size.width * 0.44f, size.height * 0.62f)
+                    lineTo(0f, size.height * 0.62f)
+                    close()
+                }
+                val redA = Path().apply {
+                    moveTo(size.width * 0.47f, 0f)
+                    lineTo(size.width * 0.56f, 0f)
+                    lineTo(size.width * 0.48f, size.height * 0.62f)
+                    lineTo(size.width * 0.39f, size.height * 0.62f)
+                    close()
+                }
+                val redB = Path().apply {
+                    moveTo(size.width * 0.86f, 0f)
+                    lineTo(size.width * 0.95f, 0f)
+                    lineTo(size.width * 0.87f, size.height * 0.30f)
+                    lineTo(size.width * 0.78f, size.height * 0.30f)
+                    close()
+                }
+                onDrawBehind {
+                    drawPath(slash, SignalDesign.ink)
+                    drawPath(redA, SignalDesign.scarlet)
+                    drawPath(redB, SignalDesign.scarlet)
+                }
+            }
+            .statusBarsPadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            val topBreath = 32.dp * (1f - collapseP)
+            if (topBreath > 0.5.dp) {
+                Spacer(modifier = Modifier.height(topBreath))
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .padding(start = 14.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    AppText(
+                        text = if (collapseP > 0.65f) {
+                            activeKindTitle?.takeIf { it.isNotBlank() } ?: title
+                        } else title,
+                        style = LegadoTheme.typography.headlineMedium.copy(
+                            fontSize = (28f - 8f * collapseP).sp,
+                            lineHeight = (34f - 9f * collapseP).sp,
+                            fontWeight = FontWeight.Black,
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!sourceName.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AppText(
+                            text = sourceName,
+                            style = LegadoTheme.typography.bodyMedium.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = SignalDesign.lime,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).padding(bottom = 3.dp),
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SignalTopBarButton(AppIcons.Search, SignalDesign.scarlet, Color.White, onSearchClick)
+                    SignalTopBarButton(Icons.Filled.SwapHoriz, Color.White, SignalDesign.ink, onSwitchModeClick)
+                    SignalTopBarButton(AppIcons.MoreVert, SignalDesign.ink, SignalDesign.lime, onMoreClick)
+                }
+            }
+            if (kinds.isNotEmpty()) {
+                SignalExploreKindBar(
+                    kinds = kinds,
+                    selectedTabIndex = selectedTabIndex,
+                    onKindSheetClick = onKindSheetClick,
+                    onTabSelected = onTabSelected,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignalTopBarButton(
+    icon: ImageVector,
+    background: Color,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind {
+                    translate(3.dp.toPx(), 3.dp.toPx()) { drawOutline(outline, SignalDesign.ink) }
+                }
+            }
+            .clip(shape)
+            .background(background)
+            .border(2.dp, SignalDesign.ink, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun SignalExploreKindBar(
+    kinds: List<ExploreKind>,
+    selectedTabIndex: Int,
+    onKindSheetClick: () -> Unit,
+    onTabSelected: (Int) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex in kinds.indices) {
+            listState.animateScrollToItem(selectedTabIndex)
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val menuShape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(menuShape)
+                .background(SignalDesign.ink)
+                .border(2.dp, SignalDesign.ink, menuShape)
+                .clickable(onClick = onKindSheetClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                contentDescription = stringResource(R.string.select_or_search_category),
+                tint = SignalDesign.lime,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        LazyRow(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(end = 4.dp),
+        ) {
+            itemsIndexed(
+                items = kinds,
+                key = { index, kind -> "signal_${index}_${kind.title}_${kind.url}" },
+            ) { index, kind ->
+                val selected = index == selectedTabIndex
+                val shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp)
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(shape)
+                        .background(if (selected) SignalDesign.ink else Color.White)
+                        .border(2.dp, SignalDesign.ink, shape)
+                        .clickable { onTabSelected(index) }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppText(
+                        text = kind.title,
+                        style = LegadoTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+                        color = if (selected) SignalDesign.lime else SignalDesign.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
