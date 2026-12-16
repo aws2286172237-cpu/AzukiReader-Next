@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * SignalStylePreview — P5R×ZZZ 主题完整样板
+ * SignalP5ZzzShowcasePreview — P5R×ZZZ 主题完整样板（新版组件集）
  *
  * 覆盖参考图中可见的所有视觉元素：
  *   1. 白底 + 左侧大字斜体装饰文字 + 红/黑斜切色块（SETTING/BOOKSHELF 背景装饰）
@@ -37,9 +37,12 @@ import androidx.compose.ui.unit.sp
  *   5. SignalBadge：序号角标（01/02 黄绿底黑字）
  *   6. SignalNavBar + SignalNavItem：黑底底栏，选中项红底白字
  *   7. 阅读区：柔和纸色，不受主题干扰
+ *
+ * 注意：与 SignalThemeComponents.kt 中的旧版 SignalStylePreview 区分命名，
+ * 避免同名顶层函数导致重载解析歧义。
  */
 @Composable
-internal fun SignalStylePreview(modifier: Modifier = Modifier) {
+internal fun SignalP5ZzzShowcasePreview(modifier: Modifier = Modifier) {
     SignalShell(dark = false) {
         Column(
             modifier.background(SignalDesign.paper),
