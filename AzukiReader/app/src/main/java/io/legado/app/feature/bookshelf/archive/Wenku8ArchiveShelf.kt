@@ -31,7 +31,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -168,25 +170,22 @@ fun Wenku8ArchiveShelf(
             val rowHeight = if (effects.shelf3d) ArchiveShelfGeometry.baseY(cover, height) + height + 16f else height + 18f
             val density = LocalDensity.current.density
             val footprint = spine + cover * ArchiveShelfGeometry.depthX
-            // 精确水平居中：抽出态偏移按视觉重心折中，并针对少量藏书自动居中补偿，避免整排偏右
+            // 选中书转正（focusTurn = 1）后的书壳宽度，与下方每本书的 bookFootprint 同公式。
+            val focusFootprint = spine * (1f - 0.26f) + cover * 0.88f
+            // 选中书抽出时向左前方的位移（书壳被拉向读者），贴左 / 居中锚点都要把它算进去。
             val pullOffset = cover * .84f * ArchiveShelfGeometry.depthX
-            val smallShelfBalance = if (!infiniteLoop && count in 1..4) {
-                -((count - 1) * pitch * 0.16f)
-            } else 0f
-            val baseCenter = width / 2f - footprint / 2f + pullOffset * .30f + smallShelfBalance
-            // 确保非循环模式下最右侧最后一本书的封面与书壳外边框完整落在可见宽度内，不被右边缘截断
-            val center = if (!infiniteLoop && count > 0) {
-                val lastBookRightAtBase = baseCenter + (count - 1 - focus) * pitch + footprint
-                val rightOverflow = (lastBookRightAtBase - (width - 14f)).coerceAtLeast(0f)
-                val firstBookLeftAfterShift = (baseCenter - rightOverflow) + (0 - focus) * pitch - pullOffset
-                if (firstBookLeftAfterShift < 12f) {
-                    (baseCenter - rightOverflow + (12f - firstBookLeftAfterShift) * 0.5f)
-                } else {
-                    baseCenter - rightOverflow
-                }
-            } else {
-                baseCenter
+            // 多本：选中书贴左（参考图 6），当前书固定在左侧、后面的书依次向右排，左侧不再露书脊；
+            // 单本：仍整体居中（参考图 3），书壳中心落在屏宽中点。
+            val anchorLeft = count > 1
+            val leftAnchor = 20f + if (effects.shelf3d) pullOffset + (focusFootprint - footprint) * 0.35f else 0f
+            val center = when {
+                anchorLeft -> leftAnchor
+                effects.shelf3d -> width / 2f - focusFootprint / 2f + pullOffset + (focusFootprint - footprint) * 0.35f
+                else -> (width - cover) / 2f
             }
+            // 贴左模式下，左侧 20dp 以内是「上一本」滑出画面的区域，整体裁掉，静止时左边缘不露书。
+            val clipLeftDp = if (anchorLeft) 20f else 0f
+            val clipLeftPx = clipLeftDp * density
             val radius = ceil((width / 2 + footprint + cover) / pitch).toInt()
             val lanes = remember(count, poolCenter, radius, infiniteLoop) {
                 if (count == 1) listOf(0)
@@ -201,13 +200,18 @@ fun Wenku8ArchiveShelf(
                 val order = (distance + width / pitch / 2 + 2).coerceIn(0f, 16f)
                 val arrival = ArchiveShelfEase.transform(((entrance.value - order * .018f) / .52f).coerceIn(0f, 1f))
                 val assembly = 56 * (1 - arrival)
-                val x = if (effects.shelf3d) center + distance * pitch + origin.x + assembly * .66f else (width - cover) / 2 + distance * pitch
+                val x = if (effects.shelf3d) center + distance * pitch + origin.x + assembly * .66f
+                else (if (anchorLeft) leftAnchor else (width - cover) / 2f) + distance * pitch
                 val y = if (effects.shelf3d) origin.y + ArchiveShelfGeometry.rail(distance) - assembly * .30f else 8f
                 return Offset(x, y)
             }
             val currentPosition by rememberUpdatedState(::position)
             val currentLanes by rememberUpdatedState(lanes)
             Box(Modifier.fillMaxWidth().height(rowHeight.dp).clipToBounds()
+                .drawWithContent {
+                    // 贴左模式：左侧 20dp 以内整体裁掉——「上一本」从这里滑出画面，静止时左边缘不露书脊。
+                    clipRect(left = clipLeftPx) { this@drawWithContent.drawContent() }
+                }
                 .semantics {
                     customActions = listOf(
                         CustomAccessibilityAction(previous) { settle(stepLane(if (count > 1) -1 else 0)); true },
@@ -216,6 +220,7 @@ fun Wenku8ArchiveShelf(
                 .pointerInput(count, infiniteLoop, effects.shelf3d, effects.motion, width) {
                     fun hit(point: Offset): Int? = currentLanes.asReversed().firstOrNull { lane ->
                         val (x, y) = currentPosition(lane)
+                        if (anchorLeft && x < clipLeftDp - 1f) return@firstOrNull false
                         val local = Offset(point.x / density - x, point.y / density - y + if (effects.shelf3d) cover * .30f else 0f)
                         if (effects.shelf3d) ArchiveShelfGeometry.contains(local, spine, cover, height)
                         else local.x in 0f..cover && local.y in 0f..height
@@ -241,7 +246,24 @@ fun Wenku8ArchiveShelf(
                     Orientation.Horizontal, enabled = count > 1,
                     onDragStarted = { entrance.snapTo(1f) },
                     onDragStopped = { velocity -> settle(velocity = -velocity / density / pitch, minimumVelocity = 50f / pitch) })) {
-                if (effects.shelf3d) Canvas(Modifier.fillMaxSize()) {
+                if (effects.shelf3d && count == 1) {
+                    // 单本（参考图 3）：书正下方一枚柔和椭圆投影，不再画整排书架的斜向拖影。
+                    Canvas(Modifier.fillMaxSize()) {
+                        val cx = (center - pullOffset - (focusFootprint - footprint) * 0.35f + focusFootprint / 2f) * density
+                        val cy = (ArchiveShelfGeometry.baseY(cover, height) + height + 14f) * density
+                        val w = focusFootprint * 1.15f * density
+                        val h = cover * 0.22f * density
+                        drawOval(
+                            brush = Brush.radialGradient(
+                                colors = listOf(ink.copy(alpha = 0.20f), ink.copy(alpha = 0.08f), Color.Transparent),
+                                center = Offset(cx, cy),
+                                radius = w / 2f,
+                            ),
+                            topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                            size = Size(w, h),
+                        )
+                    }
+                } else if (effects.shelf3d) Canvas(Modifier.fillMaxSize()) {
                     lanes.forEach { lane ->
                         val x = (center + (lane - focus) * pitch) * density
                         val y = (ArchiveShelfGeometry.baseY(cover, height) + height + ArchiveShelfGeometry.rail(lane - focus)) * density
@@ -360,6 +382,61 @@ fun Wenku8ArchiveShelf(
         }
         val active = slotIndex(activeLane)
         val metaText = subtitle?.invoke(active)?.takeIf { it.isNotBlank() } ?: author(active)
+        if (count == 1) {
+            // 单本（参考图 3）：大号书名独占一行、左对齐；下一行「作者 · 已读 n/m 章」在左、「01 / 01」在右，
+            // 没有翻页箭头，也不再和长副标题挤在同一行。
+            val captionDensity = LocalDensity.current
+            val singleTitleSize = with(captionDensity) { 24.dp.toSp() }
+            val singleTitleLine = with(captionDensity) { 32.dp.toSp() }
+            val singleMetaSize = with(captionDensity) { 13.dp.toSp() }
+            val singleMetaLine = with(captionDensity) { 18.dp.toSp() }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .archiveShelfReveal(entrance.asState(), .52f)
+                    .clickable { onOpen?.invoke(active) }
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 30.dp, bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = title(active),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = singleTitleSize,
+                    lineHeight = singleTitleLine,
+                    fontWeight = FontWeight.W700,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (metaText.isNotBlank()) {
+                        Text(
+                            text = metaText,
+                            fontSize = singleMetaSize,
+                            lineHeight = singleMetaLine,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    Text(
+                        text = "%02d / %02d".format(active + 1, count),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = singleMetaSize,
+                        lineHeight = singleMetaLine,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            return@Column
+        }
         // 对齐图 1 精致比例，确保悬浮底栏与贴底底栏下首屏都正好完整露出下方第 1 本书
         Column(
             modifier = Modifier

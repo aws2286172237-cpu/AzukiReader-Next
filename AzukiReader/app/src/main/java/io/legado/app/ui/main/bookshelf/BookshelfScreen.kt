@@ -2,6 +2,7 @@ package io.legado.app.ui.main.bookshelf
 
 import android.content.ClipData
 import android.content.res.Configuration
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ManagedActivityResultLauncher
@@ -20,6 +21,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -65,7 +67,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.stringArrayResource
@@ -75,9 +79,10 @@ import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStyle
 import io.legado.app.feature.bookshelf.archive.CurvedSpineArcShelf
 import io.legado.app.feature.bookshelf.archive.DualMarqueeBookshelfCard
 import io.legado.app.feature.bookshelf.ring.MagazineBookRingShelf
-import io.legado.app.feature.bookshelf.archive.FeaturedBlurBookshelfCard
-import io.legado.app.feature.bookshelf.archive.MangaCarouselShelf
+import io.legado.app.feature.bookshelf.archive.MangaHeroShelf
 import io.legado.app.feature.bookshelf.archive.WineRedBigCoverShelf
+import io.legado.app.feature.bookshelf.archive.horizontalBleed
+import io.legado.app.feature.bookshelf.archive.systemHorizontalBleed
 import io.legado.app.feature.bookshelf.ring.RingBook
 import io.legado.app.feature.bookshelf.carousel3d.BookshelfCarousel3D
 import io.legado.app.feature.bookshelf.carousel3d.CarouselBookItem
@@ -137,12 +142,19 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -155,7 +167,9 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -170,6 +184,8 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.feature.bookshelf.drawer.BookshelfGroupDrawer
 import io.legado.app.domain.model.PrivateUnlockTarget
 import io.legado.app.domain.model.settings.hasBackgroundImage
+import coil3.ImageLoader
+import io.legado.app.help.coil.CoverExtras
 import io.legado.app.help.security.BiometricUnlockLauncher
 import io.legado.app.ui.book.group.GroupEditSheet
 import io.legado.app.ui.book.info.GroupSelectSheet
@@ -185,6 +201,8 @@ import io.legado.app.ui.theme.adaptiveContentPaddingBookshelf
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberGlobalGlassHazeStyle
+import io.legado.app.ui.theme.rememberImageSeedColor
+import io.legado.app.ui.theme.rememberThemeOverride
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
 import io.legado.app.ui.widget.components.topbar.ColorOsProgressiveTopBackdrop
@@ -234,6 +252,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -911,6 +930,34 @@ fun BookshelfScreen(
     }
 
     val bookshelfFlatUi = LocalFlatUiEnabled.current
+    // 「见山大封面」：仅该风格把整页背景换成「封面主色 → 底色」的渐变（见山 shelfTint 的 --sky/--aura/--fade）。
+    // 顶栏、底栏、上滑全局模糊全部沿用仓库原有逻辑，不做任何改动。
+    val showcaseStyleState by BookshelfShowcaseStore.style.collectAsStateWithLifecycle()
+    val wineImmersive = showcaseStyleState == BookshelfShowcaseStyle.WineRedBigCover
+    val wineDark = LegadoTheme.isDark
+    var wineAura by remember { mutableStateOf<Color?>(null) }
+    val wineTint by animateColorAsState(
+        targetValue = wineAura ?: Color.Transparent,
+        animationSpec = tween(240),
+        label = "wineAura",
+    )
+    val wineStatusBarPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    // 「漫画书架」块顶边在窗口中的 y：下拉时整块下移、封面离开顶栏，顶栏需从浅色字切回深色字（仿 3D 书架下拉态）。
+    var mangaHeroTopPx by remember { mutableFloatStateOf(0f) }
+    // 漫画书架取色 surface 与内容区顶边（窗口坐标）：下拉时把「内容区顶边 → 书架块顶边」之间露出的区域
+    // （下拉头 + 顶栏区 + 状态栏条）填成同一 surface 色，整块连续、不再出现浅灰底 / 白色状态栏条分层。
+    var mangaSurface by remember { mutableStateOf<Color?>(null) }
+    var mangaBoxTopPx by remember { mutableFloatStateOf(0f) }
+    val mangaPullFillDp = with(LocalDensity.current) {
+        (mangaHeroTopPx - mangaBoxTopPx).coerceAtLeast(0f).toDp()
+    }
+    // 顶栏内容浅色程度：块顶在状态栏下 24dp 内 → 1（封面在顶栏下），下移到 80dp 以外 → 0（顶栏落在页面底色上）。
+    val mangaHeroLightAtRest: Float = run {
+        val density = LocalDensity.current
+        val startPx = wineStatusBarPx + with(density) { 24.dp.toPx() }
+        val endPx = wineStatusBarPx + with(density) { 80.dp.toPx() }
+        1f - ((mangaHeroTopPx - startPx) / (endPx - startPx)).coerceIn(0f, 1f)
+    }
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
         alwaysDrawBehindBars = !bookshelfFlatUi,
@@ -965,6 +1012,11 @@ fun BookshelfScreen(
                 BookshelfTopBar(
                     uiState = uiState,
                     scrollProgress = topBarScrollProgress,
+                    // 漫画书架：顶栏静止时压在深色封面上，标题与按钮直接用浅色。
+                    // 漫画书架：封面在顶栏下方时标题/按钮用浅色（进度 1）；下拉把封面拉离顶栏后按位移渐变回深色（仿 3D 书架下拉态）。
+                    lightContentAtRest = if (showcaseStyleState == BookshelfShowcaseStyle.MangaHero &&
+                        uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch && !uiState.isEditMode
+                    ) mangaHeroLightAtRest else 0f,
                     isGridMode = currentLayoutMode != 0,
                     currentGroupName = currentDisplayGroupName,
                     showGroupMenu = showGroupMenu,
@@ -1086,7 +1138,34 @@ fun BookshelfScreen(
         }
         val pullToRefreshEnabled = (currentGroup?.enableRefresh ?: true) && !isEditMode
 
-        Box(Modifier.fillMaxSize()) {
+        // 「见山大封面」：背景画在下拉刷新容器之外，下拉/上滑时整页底色保持连续，
+        // 顶栏静止时直接透出底色，上滑后由全局 ColorOsProgressiveTopBackdrop 做毛玻璃。
+        // 背景层按主屏横向 inset 反向出血，贴到屏幕物理边缘（曲面屏 / 两侧 cutout 机型不再露白边）。
+        Box(Modifier.fillMaxSize().onGloballyPositioned { mangaBoxTopPx = it.positionInWindow().y }) {
+            if (wineImmersive) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .horizontalBleed(systemHorizontalBleed())
+                        .drawBehind {
+                            drawJianshanShelfBackground(
+                                tint = wineTint,
+                                dark = wineDark,
+                                statusBarPx = wineStatusBarPx,
+                            )
+                        }
+                )
+            }
+            // 漫画书架：下拉时「内容区顶边 → 书架块顶边」之间露出的区域填成取色 surface，
+            // 画在下拉容器之下、页面底色之上；顶栏与下拉指示器仍在其上层。静止时高度为 0，不绘制。
+            if (showcaseStyleState == BookshelfShowcaseStyle.MangaHero && mangaPullFillDp > 0.dp) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(mangaPullFillDp)
+                        .background(mangaSurface ?: MaterialTheme.colorScheme.surface)
+                )
+            }
             AppPullToRefresh(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = { onIntent(BookshelfIntent.RefreshBooks(uiState.items)) },
@@ -1267,6 +1346,9 @@ fun BookshelfScreen(
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 hideTopBar = hideStandaloneTopBar,
                                 catalogueTrailingActions = if (hideStandaloneTopBar) catalogueTrailingActions else null,
+                                onWineAuraChanged = { wineAura = it },
+                                onMangaHeroTopChanged = { mangaHeroTopPx = it },
+                                onMangaSurfaceChanged = { mangaSurface = it },
                             )
                         }
                     } else {
@@ -1364,6 +1446,9 @@ fun BookshelfScreen(
                                             animatedVisibilityScope = animatedVisibilityScope,
                                             hideTopBar = hideStandaloneTopBar,
                                             catalogueTrailingActions = if (hideStandaloneTopBar) catalogueTrailingActions else null,
+                                onWineAuraChanged = { wineAura = it },
+                                onMangaHeroTopChanged = { mangaHeroTopPx = it },
+                                onMangaSurfaceChanged = { mangaSurface = it },
                                         )
                                     }
                                 }
@@ -1518,10 +1603,57 @@ internal fun toggleBookshelfFilter(
     }
 }
 
+/**
+ * 见山 body.onShelf 的整页底色（仅「见山大封面」风格使用）：
+ * 1. `--sky`：白（深色 #0B151D）与封面主色按 32%（深色 20%）混合；
+ * 2. 自状态栏底部起向下渐隐到 `--fade`（#F7F9FC / 深 #0B1218），85vh 处完全变淡；
+ * 3. 左上 (24%, 36%) 一层 37% 主色椭圆光晕（90%×42%，85% 处消散）。
+ * tint 透明（封面主色尚未提取 / 无封面）时退化为纯底色。
+ */
+private fun DrawScope.drawJianshanShelfBackground(tint: Color, dark: Boolean, statusBarPx: Int) {
+    if (size.width <= 0f || size.height <= 0f) return
+    val base = if (dark) Color(0xFF0B151D) else Color.White
+    val fade = if (dark) Color(0xFF0B1218) else Color(0xFFF7F9FC)
+    val weight = (if (dark) 0.20f else 0.32f) * tint.alpha
+    fun mix(a: Float, b: Float) = a + (b - a) * weight
+    val sky = Color(
+        red = mix(base.red, tint.red),
+        green = mix(base.green, tint.green),
+        blue = mix(base.blue, tint.blue),
+    )
+    val statusFraction = (statusBarPx / size.height).coerceIn(0f, 0.2f)
+    drawRect(
+        Brush.verticalGradient(
+            0f to sky,
+            statusFraction to sky,
+            0.85f to fade,
+        )
+    )
+    if (tint.alpha > 0.01f) {
+        val center = Offset(size.width * 0.24f, size.height * 0.36f)
+        val radiusX = size.width * 0.90f * 0.85f
+        val scaleY = (size.height * 0.42f * 0.85f) / radiusX
+        val glow = Brush.radialGradient(
+            colors = listOf(tint.copy(alpha = 0.37f * tint.alpha), Color.Transparent),
+            center = center,
+            radius = radiusX,
+        )
+        scale(1f, scaleY, pivot = center) {
+            drawRect(
+                brush = glow,
+                topLeft = Offset(0f, center.y * (1f - 1f / scaleY)),
+                size = Size(size.width, size.height / scaleY),
+            )
+        }
+    }
+}
+
 @Composable
 private fun BookshelfTopBar(
     uiState: BookshelfUiState,
     scrollProgress: Float,
+    /** 书架顶部是深色封面（漫画书架）时的静止态浅色程度 0..1：1 = 标题/按钮用浅色；下拉封面离开顶栏后渐变到 0。 */
+    lightContentAtRest: Float = 0f,
     @Suppress("UNUSED_PARAMETER") isGridMode: Boolean,
     currentGroupName: String,
     showGroupMenu: Boolean,
@@ -1548,19 +1680,22 @@ private fun BookshelfTopBar(
     val isPureWhiteLight = !isDark && themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
     val hazeState = LocalHazeState.current
     val effectiveProgress = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f)
+    // 内容色进度与毛玻璃进度解耦：深色封面静止时内容直接用浅色（progress = 1），毛玻璃仍跟滚动走；
+    // 漫画书架下拉时 lightContentAtRest 随位移降到 0，内容色平滑回到深色。
+    val contentProgress = if (flatUi) effectiveProgress else maxOf(lightContentAtRest, effectiveProgress)
     val searchPillBg = when {
         hasImageBg -> (if (isDark) Color(0xFF1C1C1E) else Color.White).copy(alpha = if (flatUi) 0.54f else 0.72f)
         flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.055f)
         !isDark -> Color.White.copy(alpha = 0.94f - 0.14f * effectiveProgress)
         else -> lerp(LegadoTheme.colorScheme.surfaceContainerHigh, Color(0xFF262629).copy(alpha = 0.76f), effectiveProgress)
     }
-    val titleColor = if (!flatUi && effectiveProgress > 0.005f) {
-        lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
+    val titleColor = if (!flatUi && contentProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurface, Color.White, contentProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (!flatUi && effectiveProgress > 0.005f) {
-        lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), effectiveProgress)
+    val subtitleColor = if (!flatUi && contentProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), contentProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
     }
@@ -1683,7 +1818,7 @@ private fun BookshelfTopBar(
                     }
                     CompositionLocalProvider(
                         LocalUnifiedTopBarCircleButtons provides !flatUi,
-                        LocalUnifiedTopBarScrollProgress provides effectiveProgress,
+                        LocalUnifiedTopBarScrollProgress provides contentProgress,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2080,6 +2215,12 @@ fun BookshelfPage(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     hideTopBar: Boolean = false,
     catalogueTrailingActions: (@Composable RowScope.() -> Unit)? = null,
+    /** 「见山大封面」：书架封面主色回传，由外层绘制整页背景。 */
+    onWineAuraChanged: (Color?) -> Unit = {},
+    /** 「漫画书架」：书架块顶边在窗口中的 y（px）回传，外层据此在下拉时切换顶栏内容颜色。 */
+    onMangaHeroTopChanged: (Float) -> Unit = {},
+    /** 「漫画书架」：当前书取色 surface 回传，外层用它填充下拉露出的区域。 */
+    onMangaSurfaceChanged: (Color) -> Unit = {},
 ) {
     if (books.isEmpty()) {
         if (!isCurrentPage) return
@@ -2238,17 +2379,38 @@ fun BookshelfPage(
                 }
             }
         }
+        // 3D 书架只有 1 本时：副标题改成参考图 3 的「作者 · 已读 n/m 章」，不再拼长章节名与页码挤在一行。
+        val singleShelfSubtitle: (Int) -> String = { idx ->
+            val item = displayBooks[idx]
+            if (uiState.isBookLocked(item)) {
+                ""
+            } else {
+                val progress = "已读 ${item.book.durChapterIndex}/${item.book.totalChapterNum} 章"
+                item.book.author.trim().takeIf { it.isNotEmpty() }?.let { "$it · $progress" } ?: progress
+            }
+        }
         val showcaseStyle by BookshelfShowcaseStore.style.collectAsStateWithLifecycle()
         val autoMotionEnabled by BookshelfShowcaseStore.autoMotionEnabled.collectAsStateWithLifecycle()
         val useMarqueeShelf = showcaseStyle == BookshelfShowcaseStyle.DualMarquee
         val usePolaroidShelf = showcaseStyle == BookshelfShowcaseStyle.PolaroidStack
         val useRingShelf = showcaseStyle == BookshelfShowcaseStyle.MagazineRing ||
-            showcaseStyle == BookshelfShowcaseStyle.FeaturedBlur ||
             showcaseStyle == BookshelfShowcaseStyle.WineRedBigCover ||
-            showcaseStyle == BookshelfShowcaseStyle.MangaCarousel
+            showcaseStyle == BookshelfShowcaseStyle.MangaHero
         val useRichCarouselShelf = showcaseStyle == BookshelfShowcaseStyle.CoverFlowFlip ||
             showcaseStyle == BookshelfShowcaseStyle.TurbineBookDial
         val anyTopShelfEnabled = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
+        // 「见山大封面」：列表视图下书架撑满首屏，「书籍列表」标题与书目行下移到首屏之下，上滑可见；
+        // 网格视图下书架下方的「书籍列表」标题 + 双排网格整块隐藏（编辑模式除外）。
+        val hideCatalogueForShowcase = discoveryLayout && isGridMode && anyTopShelfEnabled &&
+            showcaseStyle == BookshelfShowcaseStyle.WineRedBigCover
+        // 悬浮底栏占位，供书架在顶栏与底栏之间做垂直居中。
+        val shelfBottomInset = (if (uiState.useRaisedBottomInset) 128.dp else 32.dp)
+            .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp)
+        val windowHeightDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+        // 见山书架按 configuration.screenHeightDp 撑满首屏；真实窗口若更高（含系统栏差异），
+        // 书架项末尾补足差额 + 底栏占位，使「书籍列表」恰好从首屏底边之外开始。
+        val shelfFoldSpacer = shelfBottomInset +
+            (windowHeightDp - LocalConfiguration.current.screenHeightDp.dp).coerceAtLeast(0.dp)
         val sharedShelfCount = displayBooks.size.coerceAtMost(
             uiState.settings.wenku8ArchiveShelfBookCount.coerceIn(1, 100)
         )
@@ -2385,6 +2547,21 @@ fun BookshelfPage(
             val idx = displayBooks.indexOfFirst { it.book.bookUrl == book.id }
             if (idx >= 0) fullBleedBookCover(idx, m) else ringBookCover(book, m)
         }
+        // 「漫画书架」背景取色：与书籍简介页 BookInfoColorTheme 完全同一套
+        // （rememberImageSeedColor → rememberThemeOverride），封面下半部过渡到该色板的 surface。
+        val imageLoader = koinInject<ImageLoader>()
+        val mangaHeroTheme: @Composable (RingBook) -> ColorScheme? = { book ->
+            val idx = displayBooks.indexOfFirst { it.book.bookUrl == book.id }
+            val origin = if (idx >= 0) displayBooks[idx].book.origin else null
+            val seed = rememberImageSeedColor(
+                imageLoader = imageLoader,
+                data = book.coverUrl,
+                requestKey = listOf(book.coverUrl, origin),
+            ) {
+                extras[CoverExtras.SourceOrigin] = origin
+            }
+            rememberThemeOverride(seed)?.colorScheme
+        }
         val onRingBookClick: (RingBook) -> Unit = { ringBook ->
             val idx = displayBooks.indexOfFirst { it.book.bookUrl == ringBook.id }
             if (idx >= 0) openArchive(idx, false, null)
@@ -2396,6 +2573,12 @@ fun BookshelfPage(
         val marqueeCollapseRangePx = with(LocalDensity.current) { 185.dp.toPx() }.coerceAtLeast(1f)
         var marqueeCollapsePx by remember { mutableFloatStateOf(0f) }
         val marqueeScope = rememberCoroutineScope()
+        // 「漫画书架」的「更多」入口：滚到紧随书架之后的书籍列表（第 0 项是书架本体）
+        val showAllBooks: () -> Unit = {
+            marqueeScope.launch {
+                if (isGridMode) gridState.animateScrollToItem(1) else listState.animateScrollToItem(1)
+            }
+        }
         val marqueeCollapseProgress = (marqueeCollapsePx / marqueeCollapseRangePx).coerceIn(0f, 1f)
         val isMarqueeActive = discoveryLayout && anyTopShelfEnabled && useMarqueeShelf && !canReorderBooks
         val marqueeStageNestedScroll = remember(marqueeCollapseRangePx, isMarqueeActive, isGridMode) {
@@ -2468,11 +2651,14 @@ fun BookshelfPage(
         if (discoveryLayout && !isGridMode && !canReorderBooks) {
             // 统一单 LazyColumn：承载 3D 书架 / 双排位移书封 / 拍立得叠卡手势代理区
             val showShelf = anyTopShelfEnabled
-            val listTopPadding = paddingValues.calculateTopPadding() + when {
-                !showShelf -> 10.dp
-                useMarqueeShelf || usePolaroidShelf -> 0.dp
-                else -> 2.dp
-            }
+            // 漫画书架：hero 直接顶到状态栏（参考图 KiokuYomi），不留顶栏白底；其余风格从顶栏下方开始。
+            val mangaHeroStyle = showcaseStyle == BookshelfShowcaseStyle.MangaHero
+            val listTopPadding = if (showShelf && mangaHeroStyle) 0.dp else
+                paddingValues.calculateTopPadding() + when {
+                    !showShelf -> 10.dp
+                    useMarqueeShelf || usePolaroidShelf -> 0.dp
+                    else -> 2.dp
+                }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -2578,16 +2764,6 @@ fun BookshelfPage(
                                 )
                                 Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
                             }
-                            BookshelfShowcaseStyle.FeaturedBlur -> {
-                                FeaturedBlurBookshelfCard(
-                                    books = ringBooks,
-                                    onBookClick = onRingBookClick,
-                                    onBookLongClick = onRingBookLongClick,
-                                    cover = ringBookCover,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
-                            }
                             BookshelfShowcaseStyle.MagazineRing -> {
                                 MagazineBookRingShelf(
                                     books = ringBooks,
@@ -2603,24 +2779,32 @@ fun BookshelfPage(
                             BookshelfShowcaseStyle.WineRedBigCover -> {
                                 WineRedBigCoverShelf(
                                     books = ringBooks,
-                                    totalCount = displayBooks.size,
                                     onBookClick = onRingBookClick,
                                     onBookLongClick = onRingBookLongClick,
                                     cover = ringBookCover,
                                     modifier = Modifier.fillMaxWidth(),
+                                    topInset = listTopPadding,
+                                    bottomInset = shelfBottomInset,
+                                    onAuraChanged = onWineAuraChanged,
                                 )
-                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
+                                // 书架项补上底栏占位，使「书籍列表」正好从首屏底边之外开始（上滑即见）。
+                                Spacer(Modifier.height(shelfFoldSpacer))
                             }
-                            BookshelfShowcaseStyle.MangaCarousel -> {
-                                MangaCarouselShelf(
+                            BookshelfShowcaseStyle.MangaHero -> {
+                                // hero + 书架区 = 一块，书籍列表紧跟其后（不再撑满首屏留大片空白）。
+                                MangaHeroShelf(
                                     books = ringBooks,
                                     onBookClick = onRingBookClick,
                                     onBookLongClick = onRingBookLongClick,
                                     heroCover = ringHeroCover,
                                     cover = ringBookCover,
                                     modifier = Modifier.fillMaxWidth(),
+                                    onShowAll = showAllBooks,
+                                    onAuraChanged = onWineAuraChanged,
+                                    heroTheme = mangaHeroTheme,
+                                    onTopChanged = onMangaHeroTopChanged,
+                                    onSurfaceChanged = onMangaSurfaceChanged,
                                 )
-                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
                             }
                             BookshelfShowcaseStyle.Archive3D -> {
                                 key(
@@ -2633,7 +2817,7 @@ fun BookshelfPage(
                                         key = { displayBooks[it].book.bookUrl },
                                         title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
                                         author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
-                                        subtitle = shelfSubtitle,
+                                        subtitle = if (sharedShelfCount <= 1) singleShelfSubtitle else shelfSubtitle,
                                         onSettled = {},
                                         onOpen = { openArchive(it, false, null) },
                                         onLongOpen = { openArchive(it, true, null) },
@@ -2647,6 +2831,7 @@ fun BookshelfPage(
                         }
                     }
                 }
+                // 「书籍列表」标题 + 书目行：见山风格下位于首屏之下（书架项已撑满首屏），上滑可见。
                 item(key = "shelf-catalogue-heading") {
                     Wenku8ShelfCatalogueHeading(
                         showShelf = showShelf,
@@ -2695,6 +2880,14 @@ fun BookshelfPage(
                 }
             }
         } else {
+        // 「漫画书架」在网格分支：通栏 hero 要顶到列表顶（0）并贴到屏幕两边。
+        // adaptiveContentPaddingBookshelf 会给 top / horizontal 各加一段固定留白（Miuix +12/6dp，Material +8/4dp），
+        // 用同一函数反算：top 传负值抵消，horizontal 交给 MangaHeroShelf 反向出血（v5 四周白边的根因）。
+        val mangaGridHeader = discoveryLayout && anyTopShelfEnabled &&
+            showcaseStyle == BookshelfShowcaseStyle.MangaHero
+        val adaptiveGridExtraTop = adaptiveContentPaddingBookshelf(0.dp, 0.dp, 0.dp).calculateTopPadding()
+        val mangaGridBleed = adaptiveContentPaddingBookshelf(0.dp, 0.dp, 18.dp)
+            .calculateLeftPadding(LocalLayoutDirection.current)
         FastScrollLazyVerticalGrid(
             columns = gridCells,
             state = gridState,
@@ -2712,7 +2905,11 @@ fun BookshelfPage(
                     }
                 ),
             contentPadding = adaptiveContentPaddingBookshelf(
-                top = paddingValues.calculateTopPadding(),
+                top = if (mangaGridHeader) {
+                    -adaptiveGridExtraTop
+                } else {
+                    paddingValues.calculateTopPadding()
+                },
                 bottom = (if (uiState.useRaisedBottomInset) 128.dp else 24.dp)
                     .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp),
                 horizontal = if (discoveryLayout) 18.dp else 8.dp
@@ -2753,6 +2950,7 @@ fun BookshelfPage(
                         sortLabel = sortLabel,
                         onSort = onConfigure,
                         onToggleShelf = onToggleShelf,
+                        showHeading = !hideCatalogueForShowcase,
                     ) {
                         when (showcaseStyle) {
                             BookshelfShowcaseStyle.DualMarquee -> {
@@ -2814,16 +3012,6 @@ fun BookshelfPage(
                                     cover = { idx, mod -> fullBleedBookCover(idx, mod) },
                                 )
                             }
-                            BookshelfShowcaseStyle.FeaturedBlur -> {
-                                FeaturedBlurBookshelfCard(
-                                    books = ringBooks,
-                                    onBookClick = onRingBookClick,
-                                    onBookLongClick = onRingBookLongClick,
-                                    cover = ringBookCover,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(if (uiState.useRaisedBottomInset) 6.dp else 14.dp))
-                            }
                             BookshelfShowcaseStyle.MagazineRing -> {
                                 MagazineBookRingShelf(
                                     books = ringBooks,
@@ -2835,33 +3023,33 @@ fun BookshelfPage(
                                     onBookLongClick = onRingBookLongClick,
                                 )
                             }
-                            BookshelfShowcaseStyle.FeaturedBlur -> {
-                                FeaturedBlurBookshelfCard(
-                                    books = ringBooks,
-                                    onBookClick = onRingBookClick,
-                                    onBookLongClick = onRingBookLongClick,
-                                    cover = ringBookCover,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
                             BookshelfShowcaseStyle.WineRedBigCover -> {
                                 WineRedBigCoverShelf(
                                     books = ringBooks,
-                                    totalCount = displayBooks.size,
                                     onBookClick = onRingBookClick,
                                     onBookLongClick = onRingBookLongClick,
                                     cover = ringBookCover,
                                     modifier = Modifier.fillMaxWidth(),
+                                    topInset = paddingValues.calculateTopPadding(),
+                                    bottomInset = shelfBottomInset,
+                                    onAuraChanged = onWineAuraChanged,
                                 )
                             }
-                            BookshelfShowcaseStyle.MangaCarousel -> {
-                                MangaCarouselShelf(
+                            BookshelfShowcaseStyle.MangaHero -> {
+                                MangaHeroShelf(
                                     books = ringBooks,
                                     onBookClick = onRingBookClick,
                                     onBookLongClick = onRingBookLongClick,
                                     heroCover = ringHeroCover,
                                     cover = ringBookCover,
                                     modifier = Modifier.fillMaxWidth(),
+                                    // 等于网格实际横向 contentPadding（18dp + 引擎固定留白），通栏封面才能贴到屏幕两边
+                                    horizontalBleed = mangaGridBleed,
+                                    onShowAll = showAllBooks,
+                                    onAuraChanged = onWineAuraChanged,
+                                    heroTheme = mangaHeroTheme,
+                                    onTopChanged = onMangaHeroTopChanged,
+                                    onSurfaceChanged = onMangaSurfaceChanged,
                                 )
                             }
                             BookshelfShowcaseStyle.Archive3D -> {
@@ -2874,7 +3062,7 @@ fun BookshelfPage(
                                         key = { displayBooks[it].book.bookUrl },
                                         title = { if (uiState.isBookLocked(displayBooks[it])) catalogueTitle else displayBooks[it].book.name },
                                         author = { if (uiState.isBookLocked(displayBooks[it])) "" else displayBooks[it].book.author },
-                                        subtitle = shelfSubtitle,
+                                        subtitle = if (sharedShelfCount <= 1) singleShelfSubtitle else shelfSubtitle,
                                         onSettled = {}, onOpen = { openArchive(it, false, null) },
                                         onLongOpen = { openArchive(it, true, null) },
                                         infiniteLoop = uiState.settings.bookshelfInfiniteLoop,
@@ -2886,7 +3074,7 @@ fun BookshelfPage(
                     }
                 }
             }
-            itemsIndexed(displayBooks, key = { _, item -> item.book.bookUrl }) { index, bookUi ->
+            if (!hideCatalogueForShowcase) itemsIndexed(displayBooks, key = { _, item -> item.book.bookUrl }) { index, bookUi ->
                 val isSelected = selectedBookUrls.contains(bookUi.book.bookUrl)
                 val sharedCoverKey = bookCoverSharedElementKey(
                     bookUi.book.bookUrl,

@@ -86,18 +86,18 @@ enum class BookshelfShowcaseStyle(val key: String) {
     PolaroidStack("polaroid"),
     MagazineRing("ring"),
 
-    /** 通栏封面 + 封面模糊信息带 + 右上六点菜单。 */
-    FeaturedBlur("featured_blur"),
-
-    /** 酒红大封面：深酒红渐变 + 单本大封面居中，左右滑换书 + 继续阅读。 */
+    /** 见山大封面：整页背景随封面主色渐变 + 单本大封面居中（可左右滑切换）+ 继续阅读，整页只有这一本书。 */
     WineRedBigCover("wine_red"),
 
-    /** 漫画轮播：顶部全宽大图轮播 + 热门横滑封面行。 */
-    MangaCarousel("manga_carousel");
+    /** 漫画书架（仿 KiokuYomi）：通栏封面 hero + 居中文字 + 页点 + 模糊暗底「热门」横滑封面行。 */
+    MangaHero("manga_hero");
 
     companion object {
-        fun fromKey(key: String?): BookshelfShowcaseStyle =
-            entries.firstOrNull { it.key == key } ?: Archive3D
+        fun fromKey(key: String?): BookshelfShowcaseStyle = when (key) {
+            // 旧的「封面模糊」「漫画轮播」已合并为「漫画书架」，老偏好值直接映射过去。
+            "featured_blur", "manga_carousel" -> MangaHero
+            else -> entries.firstOrNull { it.key == key } ?: Archive3D
+        }
     }
 }
 

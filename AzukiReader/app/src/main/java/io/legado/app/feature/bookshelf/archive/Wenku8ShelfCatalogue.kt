@@ -57,25 +57,30 @@ fun Wenku8ShelfDiscoveryHeader(
     sortLabel: String,
     onSort: () -> Unit,
     onToggleShelf: (() -> Unit)? = null,
+    showHeading: Boolean = true,
     shelf: @Composable () -> Unit,
 ) {
     Column {
         if (showShelf) {
             shelf()
-            // 3D 书架与下方书目区之间留足 32dp 呼吸空隙 + 极柔和过渡线，绝不黏连
-            Spacer(Modifier.height(20.dp))
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-            )
-            Spacer(Modifier.height(12.dp))
+            if (showHeading) {
+                // 3D 书架与下方书目区之间留足 32dp 呼吸空隙 + 极柔和过渡线，绝不黏连
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                )
+                Spacer(Modifier.height(12.dp))
+            }
         }
-        Wenku8ShelfCatalogueHeading(
-            showShelf = showShelf,
-            sortLabel = sortLabel,
-            onSort = onSort,
-            onToggleShelf = onToggleShelf,
-        )
+        if (showHeading) {
+            Wenku8ShelfCatalogueHeading(
+                showShelf = showShelf,
+                sortLabel = sortLabel,
+                onSort = onSort,
+                onToggleShelf = onToggleShelf,
+            )
+        }
     }
 }
 

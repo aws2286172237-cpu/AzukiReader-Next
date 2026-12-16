@@ -526,13 +526,12 @@ private fun BookshelfShowcaseStyleSelector(
         listOf(
             BookshelfShowcaseStyle.DualMarquee to "双排位移",
             BookshelfShowcaseStyle.PolaroidStack to "凌乱叠书",
-            BookshelfShowcaseStyle.FeaturedBlur to "封面模糊",
         )
     }
     val fourthRow = remember {
         listOf(
-            BookshelfShowcaseStyle.WineRedBigCover to "酒红大封面",
-            BookshelfShowcaseStyle.MangaCarousel to "漫画轮播",
+            BookshelfShowcaseStyle.WineRedBigCover to "见山大封面",
+            BookshelfShowcaseStyle.MangaHero to "漫画书架",
         )
     }
     Column(
