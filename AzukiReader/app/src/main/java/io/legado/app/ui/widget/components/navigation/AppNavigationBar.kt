@@ -43,6 +43,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.theme.SignalNavItem
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.regularHazeEffect
 import io.legado.app.ui.theme.miuixBottomBarBlur
@@ -66,6 +67,11 @@ fun AppNavigationBar(
     val configuration = LocalAppUiConfiguration.current
     if (LegadoTheme.isWenku8) {
         Wenku8NavigationBar(modifier, content)
+        return
+    }
+    // Signal 主题：专用黑底底栏，不走 Miuix/Material 容器
+    if (io.legado.app.ui.theme.SignalDesign.enabled) {
+        io.legado.app.ui.theme.SignalNavBar(modifier, content)
         return
     }
     val themeSettings = configuration.theme
@@ -178,6 +184,16 @@ fun RowScope.AppNavigationBarItem(
     m3AlwaysShowLabel: Boolean = true,
     useCustomIcon: Boolean = false,
 ) {
+    if (io.legado.app.ui.theme.SignalDesign.enabled) {
+        SignalNavItem(
+            selected = selected,
+            onClick  = onClick,
+            label    = labelString,
+            icon     = m3Icon,
+            modifier = modifier,
+        )
+        return
+    }
     val isMiuix = LegadoTheme.composeEngine == ComposeEngine.Miuix
     if (LegadoTheme.isWenku8) {
         Wenku8NavigationItem(

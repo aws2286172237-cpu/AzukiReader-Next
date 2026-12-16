@@ -41,6 +41,10 @@ import io.legado.app.core.designsystem.wenku8.effects.archiveReveal
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import io.legado.app.ui.theme.SignalDesign
+import io.legado.app.ui.theme.SignalPanel
+import io.legado.app.ui.theme.SignalSticker
+import io.legado.app.ui.theme.SignalProgress
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -96,6 +100,32 @@ fun BookshelfGridItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?
 ) {
+    if (SignalDesign.enabled) {
+        SignalPanel(
+            modifier = modifier.fillMaxWidth().bookshelfItemSemantics(accessibilityLabel ?: title, isSelected),
+            selected = isSelected, textured = true, compact = true, onClick = onClick, onLongClick = onLongClick
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = if (coverWidth == null) Modifier.fillMaxWidth() else Modifier.width(coverWidth.dp)) {
+                BookshelfItemCover(false, cover) {
+                    if (gridStyle != 0 && title.isNotBlank()) {
+                        androidx.compose.material3.Text(title, Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .background(SignalDesign.ink.copy(alpha = .92f)).padding(5.dp),
+                            color = SignalDesign.paper, style = LegadoTheme.typography.labelMedium,
+                            maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (gridStyle == 0 && title.isNotBlank()) {
+                    androidx.compose.material3.Text(title, Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp),
+                        style = if (titleSmallFont) LegadoTheme.typography.labelSmall else LegadoTheme.typography.labelMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        textAlign = if (titleCenter) TextAlign.Center else TextAlign.Start,
+                        maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        return
+    }
     val interactions = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -291,8 +321,8 @@ private fun BookshelfItemCover(
             .padding(4.dp)
             .fillMaxWidth()
             .aspectRatio(5f / 7f)
-            .then(if (coverShadow) Modifier.shadow(4.dp, RoundedCornerShape(4.dp)) else Modifier)
-            .clip(RoundedCornerShape(4.dp))
+            .then(if (coverShadow && !SignalDesign.enabled) Modifier.shadow(4.dp, RoundedCornerShape(4.dp)) else Modifier)
+            .clip(if (SignalDesign.enabled) SignalDesign.cover else RoundedCornerShape(4.dp))
     ) {
         cover(Modifier.fillMaxSize())
         overlay()
@@ -318,15 +348,16 @@ private object formattedIntroCache {
     private const val MAX_ENTRIES = 500
 
     // accessOrder=true 的 LinkedHashMap 天然 LRU；synchronized 内查写保证同 key 只解析一次。
-    private val cache = object : LinkedHashMap<String, String?>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, String?>): Boolean =
+    private data class IntroKey(val text: String, val full: Boolean)
+    private val cache = object : LinkedHashMap<IntroKey, String?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<IntroKey, String?>): Boolean =
             size > MAX_ENTRIES
     }
 
     fun getOrFormat(intro: String?, maxLines: Int): String? {
         // 空简介直接返回 null，不进缓存，也不触发解析。
         if (intro.isNullOrBlank()) return null
-        val key = "$maxLines|$intro"
+        val key = IntroKey(intro, maxLines == 0)
         return synchronized(cache) {
             if (cache.containsKey(key)) {
                 cache[key]
@@ -812,7 +843,7 @@ fun BookItem(
                 // 锁定态不露未读角标与来源标签：它们都是真实信息
                 badgeText = if (locked) null else if (layoutMode != 0) unreadText else null,
                 showBadgeDot = !locked && showUpdateBadge,
-                leftBottomText = if (locked) null else matchedSourceLabel ?: bookTypeLabel,
+                leftBottomText = if (locked || SignalDesign.enabled) null else matchedSourceLabel ?: bookTypeLabel,
                 showLoadingPlaceholder = true,
                 // 模糊与"已隐藏"叠加层都交给封面组件在**共享元素节点内部**渲染。
                 // 这是关键：转场时 overlay 只搬运 sharedBounds 节点自己的内容，
@@ -830,6 +861,13 @@ fun BookItem(
                 animatedVisibilityScope = animatedVisibilityScope,
                 sharedCoverKey = sharedCoverKey,
             )
+            if (SignalDesign.enabled && !locked) {
+                val label = matchedSourceLabel ?: bookTypeLabel
+                if (label != null) SignalSticker(label, Modifier.align(Alignment.BottomStart).padding(start = 3.dp, bottom = 15.dp))
+                if (book.totalChapterNum > 0 && book.durChapterIndex > 0) {
+                    SignalProgress((book.durChapterIndex + 1f) / book.totalChapterNum, Modifier.align(Alignment.BottomCenter))
+                }
+            }
         }
     }
     val accessibilityLabel = bookAccessibilityLabel(
