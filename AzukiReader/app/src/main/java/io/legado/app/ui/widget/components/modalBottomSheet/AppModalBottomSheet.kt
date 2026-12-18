@@ -63,6 +63,7 @@ import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.LocalMochiBackdropRegistry
 import io.legado.app.ui.theme.LocalLegadoThemeColors
 import io.legado.app.ui.theme.ApplyDialogWindowGlassBlur
+import io.legado.app.ui.theme.resolveOverlayGlassBlurDp
 import io.legado.app.ui.theme.ProvideAppContentColor
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
@@ -150,7 +151,9 @@ fun AppModalBottomSheet(
 ) {
     val colorScheme = LocalLegadoThemeColors.current.colorScheme
     val flatUi = LocalFlatUiEnabled.current
-    val globalGlassActive = isGlobalGlassBlurActive()
+    val isEInk = LegadoTheme.isEInk
+    val themeConfig = LocalAppUiConfiguration.current.theme
+    val globalGlassActive = isGlobalGlassBlurActive() && !isEInk
     val readerSheetTint = LocalReaderSheetBackdropColor.current
     val isDark = LegadoTheme.isDark
     val activity = LocalActivity.current
@@ -158,14 +161,16 @@ fun AppModalBottomSheet(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching { activity?.window?.windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
     }
-    val wantGlassSheet = !flatUi && (globalGlassActive || readerSheetTint != null)
-    val userBlurDp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
-    val hasHardwareBlurNow = canHardwareWindowBlur && userBlurDp > 0.5.dp
-    // 与悬浮底栏统一液态玻璃质感，100% 实时联动「性能与动效 -> 玻璃外观」（模糊强度 & 不透明度）
+    val wantGlassSheet = !flatUi && !isEInk && (globalGlassActive || readerSheetTint != null)
+    val userBlurDp = resolveOverlayGlassBlurDp()
+    val hasHardwareBlurNow = themeConfig.overlayBlurEnabled && canHardwareWindowBlur && userBlurDp > 0.5.dp
+    // 与悬浮底栏统一液态玻璃质感，100% 实时联动「性能与动效 -> 分区模糊与透明度」
     val sheetContainerColor = when {
+        isEInk ->
+            LegadoTheme.colorScheme.surface
         !flatUi && readerSheetTint != null -> {
             val readerAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.68f else 0.72f)
-                .coerceAtLeast(if (hasHardwareBlurNow) 0.42f else 0.82f)
+                .coerceAtLeast(if (hasHardwareBlurNow) 0.42f else 0.84f)
             readerSheetTint.copy(alpha = readerAlpha)
         }
         globalGlassActive ->
@@ -401,6 +406,11 @@ fun AppModalBottomSheet(
                     ModalBottomSheet(
                         onDismissRequest = onDismissRequest,
                         modifier = when {
+                            isEInk -> Modifier.border(
+                                width = 1.dp,
+                                color = LegadoTheme.colorScheme.outline,
+                                shape = sheetShape,
+                            )
                             isSignalSheet -> Modifier.border(
                                 width = 2.dp,
                                 color = io.legado.app.ui.theme.SignalDesign.p3rCyan.copy(alpha = 0.85f),

@@ -101,6 +101,28 @@ fun resolveUserGlassAlpha(
 }
 
 @Composable
+fun resolveOverlayGlassBlurDp(): Dp {
+    val effects = rememberWenku8Effects()
+    val theme = LocalAppUiConfiguration.current.theme
+    if (!effects.blur || !theme.overlayBlurEnabled) return 0.dp
+    return theme.overlayGlassBlur.coerceIn(0f, 32f).dp
+}
+
+@Composable
+fun resolveOverlayGlassAlpha(
+    hasRealBackdropBlur: Boolean,
+    isDark: Boolean = LegadoTheme.isDark,
+): Float {
+    val theme = LocalAppUiConfiguration.current.theme
+    val userOpacity = theme.overlayGlassOpacity.coerceIn(0.30f, 1f)
+    if (!theme.overlayBlurEnabled || !hasRealBackdropBlur) {
+        val floor = if (isDark) 0.84f else 0.86f
+        return (floor + (userOpacity - 0.30f) / 0.70f * (0.98f - floor)).coerceIn(0.78f, 0.99f)
+    }
+    return userOpacity.coerceIn(0.30f, 0.98f)
+}
+
+@Composable
 fun resolveGlobalGlassSurfaceColor(
     alpha: Float = 0.78f,
 ): Color {
@@ -138,7 +160,9 @@ fun resolveThemedControlSurfaceColor(
 ): Color {
     val isDark = LegadoTheme.isDark
     val p = scrollProgress.coerceIn(0f, 1f)
-    val globalGlass = isGlobalGlassBlurActive()
+    val theme = LocalAppUiConfiguration.current.theme
+    val globalGlass = isGlobalGlassBlurActive() && theme.topBarBlurEnabled
+    val topBarFactor = (theme.topBarOpacity.coerceIn(20, 100) / 100f)
     val neutralBase = if (isDark) Color(0xFF262629) else Color.White
     val themedBase = if (isNeutralWhiteSurfaceMode()) {
         neutralBase
@@ -152,12 +176,12 @@ fun resolveThemedControlSurfaceColor(
         lerp(pageBg, themeContainer, if (isDark) 0.65f else 0.72f)
     }
     val glassAlpha = if (globalGlass) {
-        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.34f else 0.36f)
+        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.34f else 0.36f) * topBarFactor
     } else 0f
     val targetAlpha = when {
         globalGlass -> (glassAlpha * (1f - 0.16f * p)).coerceIn(0f, 0.94f)
-        isDark -> (baseDarkAlpha - 0.52f * p).coerceIn(0.20f, 0.96f)
-        else -> (baseLightAlpha - 0.22f * p).coerceIn(0.20f, 0.96f)
+        isDark -> ((baseDarkAlpha - 0.52f * p) * topBarFactor).coerceIn(0.20f, 0.96f)
+        else -> ((baseLightAlpha - 0.22f * p) * topBarFactor).coerceIn(0.20f, 0.96f)
     }
     val scrollTarget = if (isDark) Color.White else themedBase
     val blendedBase = lerp(themedBase, scrollTarget, p * 0.20f)
@@ -220,17 +244,7 @@ fun resolveOverlayGlassSurfaceColor(
     hasRealBackdropBlur: Boolean,
     isDark: Boolean = LegadoTheme.isDark,
 ): Color {
-    val alpha = if (hasRealBackdropBlur) {
-        resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.44f else 0.40f)
-    } else {
-        val raw = LocalAppUiConfiguration.current.theme.wenku8GlassOpacity.coerceIn(0f, 1f)
-        val defaultAlpha = if (isDark) 0.86f else 0.88f
-        if (raw <= 0.87f) {
-            0.56f + (raw / 0.87f) * (defaultAlpha - 0.56f)
-        } else {
-            defaultAlpha + ((raw - 0.87f) / 0.13f) * (0.98f - defaultAlpha)
-        }
-    }
+    val alpha = resolveOverlayGlassAlpha(hasRealBackdropBlur = hasRealBackdropBlur, isDark = isDark)
     return resolveGlobalGlassSurfaceColor(alpha = alpha)
 }
 
@@ -270,7 +284,7 @@ fun resolveOverlayGlassTileColor(
 @Composable
 fun ApplyDialogWindowGlassBlur(
     enabled: Boolean,
-    blurRadiusDp: Dp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f),
+    blurRadiusDp: Dp = resolveOverlayGlassBlurDp(),
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current

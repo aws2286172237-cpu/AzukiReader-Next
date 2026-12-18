@@ -57,8 +57,22 @@
     public static int e(...);
 }
 
-# 保持js引擎调用的java类
+# 保持js引擎调用的java类（涵盖 R8 下所有书源 JS 反射/脚本接口与加密/工具类）
+-keep interface io.legado.app.help.JsExtensions{*;}
+-keep class io.legado.app.help.JsExtensions$*{*;}
+-keep class * implements io.legado.app.help.JsExtensions{*;}
 -keep class * extends io.legado.app.help.JsExtensions{*;}
+-keep interface io.legado.app.help.JsEncodeUtils{*;}
+-keep class io.legado.app.help.JsEncodeUtils$*{*;}
+-keep class io.legado.app.help.crypto.**{*;}
+-keep class io.legado.app.help.http.**{*;}
+-keep class io.legado.app.help.rhino.**{*;}
+-keep class io.legado.app.model.analyzeRule.**{*;}
+-keep class io.legado.app.utils.**{*;}
+-keep class io.legado.app.constant.AppConst{*;}
+-keep class com.script.**{*;}
+-keep class cn.hutool.**{*;}
+-dontwarn cn.hutool.**
 # 数据类
 -keep class **.data.entities.**{*;}
 # Gson反序列化用的数据传输类

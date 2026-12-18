@@ -156,6 +156,8 @@ class CoverInterceptor(
         }
 
         if (data is String && data.isNotBlank()) {
+            val trimmedData = data.trim()
+            val normalizedData = if (trimmedData.startsWith("//")) "https:$trimmedData" else trimmedData
             // 本地封面缓存快速路径：命中就改写为本地文件，跳过 AnalyzeUrl 的书源规则调用
             // （部分书源的 headerRule/coverUrl 会执行 JS/Java 检查脚本，冷启动或重载封面时
             // 会弹“未登录/版本检测”提示）与网络请求。
@@ -171,8 +173,9 @@ class CoverInterceptor(
             val isManga = request.extras[CoverExtras.Manga] == true
             val bookUrl = request.extras[CoverExtras.BookUrl]
             val preferCache = request.extras[CoverExtras.PreferCache] == true
-            if (!isManga && !data.startsWith("data:", true)) {
-                val exactFile = CoverFileCache.read(data)
+            if (!isManga && !normalizedData.startsWith("data:", true)) {
+                val exactFile = CoverFileCache.read(normalizedData)
+                    ?: if (normalizedData != data) CoverFileCache.read(data) else null
                 val cachedFile = exactFile
                     ?: bookUrl?.takeIf { preferCache }?.let { CoverFileCache.readByBookUrl(it) }
                 cachedFile?.let { file ->
@@ -197,26 +200,36 @@ class CoverInterceptor(
                 }
             }
 
-            val cacheKey = "$data|$sourceOrigin"
+            val cacheKey = "$normalizedData|$sourceOrigin"
             val cached = synchronized(resolvedUrlCache) {
                 resolvedUrlCache[cacheKey]
             }
 
             val (finalUrl, headers) = cached ?: withContext(Dispatchers.IO) {
-                AnalyzeUrl(data, source = source).getUrlAndHeaders()
+                runCatching {
+                    AnalyzeUrl(
+                        normalizedData,
+                        baseUrl = source?.getKey().orEmpty(),
+                        source = source,
+                    ).getUrlAndHeaders()
+                }.getOrElse {
+                    normalizedData to emptyMap()
+                }
             }.also { result ->
-                synchronized(resolvedUrlCache) {
-                    resolvedUrlCache[cacheKey] = result
+                if (result.first.isNotBlank()) {
+                    synchronized(resolvedUrlCache) {
+                        resolvedUrlCache[cacheKey] = result
+                    }
                 }
             }
 
             val newRequest = request.newBuilder()
-                .data(finalUrl)
+                .data(finalUrl.ifBlank { normalizedData })
                 .apply {
                     extras[CoverExtras.Source] = source
                     extras[CoverExtras.Headers] = headers
                     // 携带原始地址，供 CoverFetcher 回写稳定键的持久缓存
-                    extras[CoverExtras.OriginalUrl] = data
+                    extras[CoverExtras.OriginalUrl] = normalizedData
                     // 关闭 Coil 自带的磁盘缓存（位于 cacheDir/image_cache，系统低存储时会被回收，
                     // 设置页清缓存也会删）。Coil 磁盘缓存一旦命中就直接返回，CoverFetcher 不会执行，
                     // filesDir 下的持久缓存也就永远得不到回填；而 cacheDir 被回收后，断网重启会大量丢封面。

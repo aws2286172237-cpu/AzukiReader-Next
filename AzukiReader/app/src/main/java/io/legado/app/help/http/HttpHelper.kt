@@ -102,8 +102,7 @@ val okHttpClient: OkHttpClient by lazy {
             } else if (request.header(AppConst.UA_NAME) == "null") {
                 builder.removeHeader(AppConst.UA_NAME)
             }
-            builder.addHeader("Keep-Alive", "300")
-            builder.addHeader("Connection", "Keep-Alive")
+            // HTTP/2 规范禁止发送 Connection / Keep-Alive 逐跳头，交由 OkHttp 连接池自动复用
             chain.proceed(builder.build())
         }
         .addNetworkInterceptor(cacheControlInterceptor) // 添加强制缓存拦截器

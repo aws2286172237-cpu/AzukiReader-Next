@@ -155,6 +155,11 @@ object LegadoTheme {
             ignoreCase = true,
         )
 
+    val isEInk: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAppUiConfiguration.current.theme.appTheme == ThemeResolver.APP_THEME_EINK
+
     val colorScheme: LegadoColorScheme
         @Composable
         @ReadOnlyComposable

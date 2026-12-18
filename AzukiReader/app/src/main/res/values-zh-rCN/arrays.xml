@@ -203,6 +203,7 @@
         <item>Miuix</item>
         <item>Mochi</item>
         <item>@string/signal_theme_name</item>
+        <item>@string/eink_theme_name</item>
     </string-array>
 
     <string-array name="customMode">

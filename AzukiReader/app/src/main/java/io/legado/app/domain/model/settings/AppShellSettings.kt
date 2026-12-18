@@ -56,7 +56,8 @@ enum class TextAnimationLevel(val storedValue: String) {
 enum class NavigationAnimationStyle(val storedValue: String) {
     Default("default"),
     Miuix("miuix"),
-    Scale("scale");
+    Scale("scale"),
+    P5s("p5s");
 
     companion object {
         fun fromStoredValue(value: String?): NavigationAnimationStyle = when (value) {

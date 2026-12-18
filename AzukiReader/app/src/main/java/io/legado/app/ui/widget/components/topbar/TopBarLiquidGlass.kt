@@ -31,10 +31,20 @@ internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
     val policy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
     val appearance = io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme
+    if (!appearance.topBarBlurEnabled || LegadoTheme.isEInk) return this
     val wenku = LegadoTheme.isWenku8
+    val userTopAlpha = (appearance.topBarOpacity.coerceIn(20, 100) / 100f)
+    val baseAlpha = if (wenku) appearance.wenku8GlassOpacity.coerceIn(0f, 1f) else 0.5f
     val containerColor = LegadoTheme.colorScheme.surface.copy(
-        alpha = if (wenku) appearance.wenku8GlassOpacity.coerceIn(0f, 1f) else 0.5f
+        alpha = (baseAlpha * userTopAlpha).coerceIn(0.15f, 0.96f)
     )
+    val resolvedBlurDp = if (appearance.topBarBlurRadius > 0) {
+        appearance.topBarBlurRadius.coerceIn(0, 32).toFloat()
+    } else if (wenku) {
+        appearance.wenku8GlassBlur.coerceIn(0f, 24f)
+    } else {
+        12f
+    }
     val shadowColor = Color.Black.copy(alpha = 0.04f)
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = remember(animationScope) { InteractiveHighlight(animationScope) }
@@ -43,7 +53,7 @@ internal fun Modifier.topBarLiquidGlass(shape: Shape): Modifier {
         shape = { shape },
         effects = {
             vibrancy()
-            if (!wenku || policy.blur) blur((if (wenku) appearance.wenku8GlassBlur.coerceIn(0f, 24f) else 12f).dp.toPx())
+            if ((!wenku || policy.blur) && resolvedBlurDp > 0.1f) blur(resolvedBlurDp.dp.toPx())
             if (!wenku || policy.optics) lens(24.dp.toPx(), 24.dp.toPx())
         },
         highlight = { Highlight.Default },

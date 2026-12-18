@@ -22,6 +22,8 @@ import okhttp3.Request
 import okio.Buffer
 import splitties.init.appCtx
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -36,7 +38,7 @@ class CoverFetcher(
         /** Tag applied to cover requests so [cacheControlInterceptor] can identify them. */
         val COVER_REQUEST_TAG = Unit
 
-        private const val FAIL_CACHE_TTL_MS = 5 * 60 * 1000L // 5 minutes
+        private const val FAIL_CACHE_TTL_MS = 15 * 1000L // 15 seconds transient cooldown
 
         /** URL -> failure timestamp. Prevents infinite retries for permanently broken URLs. */
         private val failCache = ConcurrentHashMap<String, Long>()
@@ -143,23 +145,73 @@ class CoverFetcher(
 
             rawBytes = try {
                 withContext(Dispatchers.IO) {
-                    val networkRequest = Request.Builder()
-                        .url(url)
-                        .tag(io.legado.app.data.entities.BaseSource::class.java, source)
-                        .tag(ProgressUrlTag::class.java, ProgressUrlTag(progressUrl))
-                        .apply { requestHeaders?.forEach { (key, value) -> addHeader(key, value) } }
-                        .tag(COVER_REQUEST_TAG)
-                        .cacheControl(
-                            CacheControl.Builder()
-                                .maxAge(30, TimeUnit.DAYS)
-                                .build()
-                        )
-                        .build()
-                    val networkResponse = callFactory.newCall(networkRequest).execute()
-                    val body = networkResponse.body
-                    if (!networkResponse.isSuccessful) {
+                    fun buildHeaders(baseHeaders: Map<String, String>?, mode: Int): Map<String, String> {
+                        val map = LinkedHashMap<String, String>()
+                        baseHeaders?.forEach { (k, v) -> map[k] = v }
+                        val hasAccept = map.keys.any { it.equals("Accept", ignoreCase = true) }
+                        if (!hasAccept) {
+                            map["Accept"] = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+                        }
+                        val refererKey = map.keys.firstOrNull { it.equals("Referer", ignoreCase = true) }
+                        when (mode) {
+                            0 -> {
+                                val sourceKey = source?.getKey()?.trim().orEmpty()
+                                if (refererKey == null && (sourceKey.startsWith("http://", true) || sourceKey.startsWith("https://", true))) {
+                                    map["Referer"] = sourceKey
+                                }
+                            }
+                            1 -> {
+                                // 二次重试：去掉可能被防盗链拦截的 Referer，或补上图片域名同源 Referer
+                                if (refererKey != null) {
+                                    map.remove(refererKey)
+                                } else {
+                                    val schemeEnd = url.indexOf("://")
+                                    if (schemeEnd > 0) {
+                                        val slash = url.indexOf('/', schemeEnd + 3)
+                                        val origin = if (slash > 0) url.substring(0, slash + 1) else "$url/"
+                                        map["Referer"] = origin
+                                    }
+                                }
+                            }
+                        }
+                        return map
+                    }
+
+                    fun executeAttempt(targetUrl: String, headers: Map<String, String>): okhttp3.Response {
+                        val req = Request.Builder()
+                            .url(targetUrl)
+                            .tag(io.legado.app.data.entities.BaseSource::class.java, source)
+                            .tag(ProgressUrlTag::class.java, ProgressUrlTag(progressUrl))
+                            .apply { headers.forEach { (key, value) -> addHeader(key, value) } }
+                            .tag(COVER_REQUEST_TAG)
+                            .cacheControl(
+                                CacheControl.Builder()
+                                    .maxAge(30, TimeUnit.DAYS)
+                                    .build()
+                            )
+                            .build()
+                        return callFactory.newCall(req).execute()
+                    }
+
+                    var response = executeAttempt(url, buildHeaders(requestHeaders, mode = 0))
+                    if (!response.isSuccessful && response.code in listOf(400, 403, 404)) {
+                        val retryCode = response.code
+                        response.close()
+                        val retryUrl = if (url.startsWith("http://", true) && retryCode != 404) {
+                            "https://" + url.substring(7)
+                        } else {
+                            url
+                        }
+                        response = executeAttempt(retryUrl, buildHeaders(requestHeaders, mode = 1))
+                    }
+                    val body = response.body
+                    if (!response.isSuccessful) {
+                        val code = response.code
                         body.close()
-                        throw IOException("HTTP ${networkResponse.code}")
+                        if (code == 429) {
+                            throw InterruptedIOException("HTTP 429 rate limited")
+                        }
+                        throw IOException("HTTP $code")
                     }
                     if (canStream) {
                         streamedSource = ImageSource(
@@ -174,7 +226,9 @@ class CoverFetcher(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                markFailed(url)
+                if (e !is SocketTimeoutException && e !is InterruptedIOException) {
+                    markFailed(url)
+                }
                 // 网络彻底失败（断网/源挂）时回退到本书别名缓存：
                 // 只要这本书曾经成功加载过封面，弱网/断网下仍显示上次缓存的封面，而不是灰图。
                 if (!isManga && bookUrl != null) {

@@ -103,18 +103,50 @@ class ThemeConfigViewModel(
             )
             is ThemeConfigIntent.SetComposeEngine -> {
                 viewModelScope.launch {
-                    if (intent.value == ThemeResolver.COMPOSE_ENGINE_SIGNAL) {
-                        // Signal 是整体视觉皮肤：由 appShell.composeEngine 驱动，基础配色保留供切回时恢复。
-                        appShellSettingsGateway.update { it.copy(composeEngine = intent.value) }
-                    } else if (intent.value == ThemeResolver.COMPOSE_ENGINE_WENKU8) {
-                        // 选回「Wenku8 · 阅读档案」：同协程同步切换，避免双次全树重组掉帧。
-                        themeSettingsGateway.update { it.copy(appTheme = ThemeResolver.APP_THEME_WENKU8) }
-                        appShellSettingsGateway.update { it.copy(composeEngine = "material") }
-                    } else {
-                        if (_uiState.value.theme.appTheme == ThemeResolver.APP_THEME_WENKU8) {
-                            themeSettingsGateway.update { it.copy(appTheme = ThemeResolver.APP_THEME_DYNAMIC) }
+                    when (intent.value) {
+                        ThemeResolver.COMPOSE_ENGINE_SIGNAL -> {
+                            // Signal 是整体视觉皮肤：由 appShell.composeEngine 驱动，基础配色保留供切回时恢复。
+                            appShellSettingsGateway.update { it.copy(composeEngine = intent.value) }
                         }
-                        appShellSettingsGateway.update { it.copy(composeEngine = intent.value) }
+                        ThemeResolver.COMPOSE_ENGINE_WENKU8 -> {
+                            // 选回「Wenku8 · 阅读档案」：同协程同步切换，避免双次全树重组掉帧。
+                            themeSettingsGateway.update {
+                                it.copy(
+                                    appTheme = ThemeResolver.APP_THEME_WENKU8,
+                                    flatUiEnabled = false,
+                                )
+                            }
+                            appShellSettingsGateway.update { it.copy(composeEngine = "material") }
+                        }
+                        ThemeResolver.COMPOSE_ENGINE_EINK -> {
+                            // 墨水瓶（E-Ink 高对比纸墨）：零模糊纯平高对比黑白，省电护眼。
+                            themeSettingsGateway.update {
+                                it.copy(
+                                    appTheme = ThemeResolver.APP_THEME_EINK,
+                                    flatUiEnabled = true,
+                                    globalGlassBlurEnabled = false,
+                                    enableBlur = false,
+                                    enableProgressiveBlur = false,
+                                    miuixTopBarLiquidGlass = false,
+                                    wenku8ReducedEffects = true,
+                                )
+                            }
+                            appShellSettingsGateway.update { it.copy(composeEngine = "material") }
+                        }
+                        else -> {
+                            val currentTheme = _uiState.value.theme
+                            if (currentTheme.appTheme == ThemeResolver.APP_THEME_WENKU8 ||
+                                currentTheme.appTheme == ThemeResolver.APP_THEME_EINK
+                            ) {
+                                themeSettingsGateway.update {
+                                    it.copy(
+                                        appTheme = ThemeResolver.APP_THEME_DYNAMIC,
+                                        flatUiEnabled = false,
+                                    )
+                                }
+                            }
+                            appShellSettingsGateway.update { it.copy(composeEngine = intent.value) }
+                        }
                     }
                 }
             }

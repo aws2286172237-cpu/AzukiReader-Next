@@ -8,6 +8,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -138,23 +139,45 @@ fun Wenku8GlassDock(
     )
     val policy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
     val appearance = io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme
-    val opacity = appearance.wenku8GlassOpacity.coerceIn(0f, 1f)
+    val isEInk = io.legado.app.ui.theme.LegadoTheme.isEInk
+    val baseOpacity = appearance.wenku8GlassOpacity.coerceIn(0f, 1f)
+    val bottomAlphaFactor = appearance.bottomBarOpacity.coerceIn(20, 100) / 100f
+    val opacity = (baseOpacity * bottomAlphaFactor).coerceIn(0.15f, 1f)
+    val bottomBlurDp = if (appearance.bottomBarBlurRadius > 0) {
+        appearance.bottomBarBlurRadius.coerceIn(0, 24).toFloat()
+    } else {
+        appearance.wenku8GlassBlur.coerceIn(0f, 24f)
+    }
     val dark = scheme.background.luminanceForDock() < .5f
     val tint = if (dark) Color(0xFF3F3F3F).copy(alpha = opacity) else Color(0xFFFEFDF8).copy(alpha = opacity)
     val capsule = RoundedCornerShape(27.dp)
-    val surface = if (backdrop != null && (policy.optics || policy.blur) && Build.VERSION.SDK_INT >= 33) {
+    val surface = if (isEInk) {
+        Modifier
+            .background(scheme.surface, capsule)
+            .border(1.dp, scheme.outline, capsule)
+    } else if (
+        appearance.bottomBarBlurEnabled &&
+        backdrop != null &&
+        (policy.optics || policy.blur) &&
+        Build.VERSION.SDK_INT >= 33
+    ) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { capsule },
             effects = {
-                if (policy.blur) blur(appearance.wenku8GlassBlur.coerceIn(0f, 24f).dp.toPx())
+                if (policy.blur && bottomBlurDp > 0.1f) blur(bottomBlurDp.dp.toPx())
                 if (policy.optics) lens(16.dp.toPx() + pressure * 2.dp.toPx(), 16.dp.toPx())
             },
             highlight = null,
             shadow = { Shadow.Default.copy(color = Color.Black.copy(alpha = if (dark) .2f else .08f)) },
             onDrawSurface = { drawRect(tint) },
         )
-    } else Modifier.shadow(4.dp, capsule).background(tint.copy(alpha = 1f), capsule)
+    } else {
+        Modifier.shadow(4.dp, capsule).background(
+            if (dark) Color(0xFF28282B).copy(alpha = bottomAlphaFactor) else Color(0xFFFEFDF8).copy(alpha = bottomAlphaFactor),
+            capsule,
+        )
+    }
 
     Box(
         modifier = modifier

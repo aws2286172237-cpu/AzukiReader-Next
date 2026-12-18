@@ -23,9 +23,12 @@ object ThemeResolver {
      */
     internal const val COMPOSE_ENGINE_WENKU8 = "wenku8"
     internal const val COMPOSE_ENGINE_SIGNAL = "signal_p5_zzz"
+    internal const val COMPOSE_ENGINE_EINK = "eink"
 
     /** 档案风格的配色值，与 [AppThemeMode.Wenku8] 在 [appThemeModes] 里对应。 */
     internal const val APP_THEME_WENKU8 = "wenku8"
+    /** 墨水瓶（E-Ink 高对比纸墨）主题色标识，与 [AppThemeMode.Elink] 对应。 */
+    internal const val APP_THEME_EINK = "4"
 
     /** 离开档案风格时回落的配色（动态取色），保证引擎一换立刻有完整配色。 */
     internal const val APP_THEME_DYNAMIC = "0"

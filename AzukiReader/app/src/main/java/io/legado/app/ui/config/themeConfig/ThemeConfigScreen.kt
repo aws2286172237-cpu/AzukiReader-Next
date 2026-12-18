@@ -73,6 +73,7 @@ import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.ThemeSettings
 import io.legado.app.domain.model.settings.isEyeProtectionConfigured
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.EinkStylePreview
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ThemeEngine
 import io.legado.app.ui.theme.ThemeResolver
@@ -150,7 +151,7 @@ fun ThemeConfigScreen(
                 )
                 val isDarkTheme = LegadoTheme.isDark
 
-                if (!isMiuixEngine && !isSignalStyle) {
+                if (!isMiuixEngine && !isSignalStyle && theme.appTheme != ThemeResolver.APP_THEME_EINK) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
@@ -165,6 +166,9 @@ fun ThemeConfigScreen(
                             customNightSeedColor = theme.customNightPrimary
                         )
                     }
+                }
+                if (theme.appTheme == ThemeResolver.APP_THEME_EINK) {
+                    EinkStylePreview(modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 if (isSignalStyle) {
                     SignalStylePreview(modifier = Modifier.padding(horizontal = 16.dp))
@@ -258,9 +262,7 @@ fun ThemeConfigScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         if (!isSignalStyle) {
-                            val visibleThemes = themes.filter { (_, value) ->
-                                value != "4" || state.showEInkTheme
-                            }
+                            val visibleThemes = themes
                             SearchableSetting("theme.theme") {
                                 ThemeColorSelector(
                                     context = context,
@@ -310,10 +312,14 @@ fun ThemeConfigScreen(
                         val couiSupported = ThemeResolver.isCouiSupported()
                         val coui = ThemeResolver.COMPOSE_ENGINE_COUI
                         val wenku8Style = ThemeResolver.COMPOSE_ENGINE_WENKU8
+                        val einkStyle = ThemeResolver.COMPOSE_ENGINE_EINK
                         val isArchiveStyle = appShell.composeEngine.equals("material", ignoreCase = true) &&
                             composeEngine == ComposeEngine.Material &&
                             theme.appTheme == ThemeResolver.APP_THEME_WENKU8
+                        val isEinkStyle = theme.appTheme == ThemeResolver.APP_THEME_EINK &&
+                            !isSignalStyle
                         val selectedValue = when {
+                            isEinkStyle -> einkStyle
                             isArchiveStyle -> wenku8Style
                             appShell.composeEngine.equals(coui, ignoreCase = true) ->
                                 if (couiSupported) coui else "material"
@@ -416,6 +422,7 @@ fun ThemeConfigScreen(
                                     NavigationAnimationStyle.Default -> stringResource(R.string.text_default)
                                     NavigationAnimationStyle.Miuix -> "Miuix"
                                     NavigationAnimationStyle.Scale -> stringResource(R.string.navigation_animation_scale)
+                                    NavigationAnimationStyle.P5s -> "P5S 动感斜切"
                                 }
                             }.toTypedArray(),
                             entryValues = styles.map { it.storedValue }.toTypedArray(),
@@ -423,6 +430,21 @@ fun ThemeConfigScreen(
                                 onIntent(ThemeConfigIntent.SetNavigationAnimationStyle(
                                     NavigationAnimationStyle.fromStoredValue(it)
                                 ))
+                            }
+                        )
+                    }
+                    SearchableSetting("theme.p5s_transition") {
+                        SwitchSettingItem(
+                            title = "P5S 动感斜切转场动画",
+                            description = "模仿女神异闻录5 乱战风格：页面切换时播放斜切撞色快切动效",
+                            checked = appShell.navigationAnimationStyle == NavigationAnimationStyle.P5s,
+                            onCheckedChange = { enabled ->
+                                onIntent(
+                                    ThemeConfigIntent.SetNavigationAnimationStyle(
+                                        if (enabled) NavigationAnimationStyle.P5s
+                                        else NavigationAnimationStyle.Miuix
+                                    )
+                                )
                             }
                         )
                     }

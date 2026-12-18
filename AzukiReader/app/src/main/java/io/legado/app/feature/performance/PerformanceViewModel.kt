@@ -30,6 +30,17 @@ sealed interface PerformanceIntent {
     data class Retain(val effect: Wenku8PerformanceEffect, val enabled: Boolean) : PerformanceIntent
     data class Blur(val value: Float) : PerformanceIntent
     data class Opacity(val value: Float) : PerformanceIntent
+    data class OverlayBlurEnabled(val enabled: Boolean) : PerformanceIntent
+    data class OverlayBlur(val value: Float) : PerformanceIntent
+    data class OverlayOpacity(val value: Float) : PerformanceIntent
+    data class TopBarBlurEnabled(val enabled: Boolean) : PerformanceIntent
+    data class TopBarBlur(val radius: Int) : PerformanceIntent
+    data class TopBarOpacity(val percent: Int) : PerformanceIntent
+    data class BottomBarBlurEnabled(val enabled: Boolean) : PerformanceIntent
+    data class BottomBarBlur(val radius: Int) : PerformanceIntent
+    data class BottomBarOpacity(val percent: Int) : PerformanceIntent
+    data class CardBlurEnabled(val enabled: Boolean) : PerformanceIntent
+    data class CardOpacity(val percent: Int) : PerformanceIntent
     data class RefreshRate(val hz: Int) : PerformanceIntent
     data class ReaderRefreshRate(val hz: Int) : PerformanceIntent
     data object ResetGlass : PerformanceIntent
@@ -61,9 +72,34 @@ class PerformanceViewModel(
                             is PerformanceIntent.Retain -> if (current.wenku8LowPerformance) current.retain(intent.effect, intent.enabled) else current
                             is PerformanceIntent.Blur -> current.copy(wenku8GlassBlur = intent.value.coerceIn(0f, 24f))
                             is PerformanceIntent.Opacity -> current.copy(wenku8GlassOpacity = intent.value.coerceIn(0f, 1f))
+                            is PerformanceIntent.OverlayBlurEnabled -> current.copy(overlayBlurEnabled = intent.enabled)
+                            is PerformanceIntent.OverlayBlur -> current.copy(overlayGlassBlur = intent.value.coerceIn(0f, 24f))
+                            is PerformanceIntent.OverlayOpacity -> current.copy(overlayGlassOpacity = intent.value.coerceIn(0.30f, 1f))
+                            is PerformanceIntent.TopBarBlurEnabled -> current.copy(topBarBlurEnabled = intent.enabled)
+                            is PerformanceIntent.TopBarBlur -> current.copy(topBarBlurRadius = intent.radius.coerceIn(0, 32))
+                            is PerformanceIntent.TopBarOpacity -> current.copy(topBarOpacity = intent.percent.coerceIn(20, 100))
+                            is PerformanceIntent.BottomBarBlurEnabled -> current.copy(bottomBarBlurEnabled = intent.enabled)
+                            is PerformanceIntent.BottomBarBlur -> current.copy(bottomBarBlurRadius = intent.radius.coerceIn(0, 24))
+                            is PerformanceIntent.BottomBarOpacity -> current.copy(bottomBarOpacity = intent.percent.coerceIn(20, 100))
+                            is PerformanceIntent.CardBlurEnabled -> current.copy(cardBlurEnabled = intent.enabled)
+                            is PerformanceIntent.CardOpacity -> current.copy(glassCardBackgroundOpacity = intent.percent.coerceIn(30, 100))
                             is PerformanceIntent.RefreshRate -> current.copy(wenku8RefreshRate = intent.hz.coerceAtLeast(-1))
                             is PerformanceIntent.ReaderRefreshRate -> current.copy(readerRefreshRate = intent.hz.coerceAtLeast(-1))
-                            PerformanceIntent.ResetGlass -> current.copy(wenku8GlassBlur = 8f, wenku8GlassOpacity = .87f)
+                            PerformanceIntent.ResetGlass -> current.copy(
+                                wenku8GlassBlur = 8f,
+                                wenku8GlassOpacity = .87f,
+                                overlayBlurEnabled = true,
+                                overlayGlassBlur = 16f,
+                                overlayGlassOpacity = .90f,
+                                topBarBlurEnabled = true,
+                                topBarBlurRadius = 24,
+                                topBarOpacity = 100,
+                                bottomBarBlurEnabled = true,
+                                bottomBarBlurRadius = 8,
+                                bottomBarOpacity = 100,
+                                cardBlurEnabled = false,
+                                glassCardBackgroundOpacity = 100,
+                            )
                             PerformanceIntent.ResetLightweight -> current.copy(wenku8LowPerformance = true, wenku8RetainedEffects = 0)
                             else -> current
                         }

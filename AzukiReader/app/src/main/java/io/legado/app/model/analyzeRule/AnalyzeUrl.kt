@@ -235,9 +235,12 @@ class AnalyzeUrl(
     private fun analyzeUrl() {
         //replaceKeyPageJs已经替换掉额外内容，此处url是基础形式，可以直接切首个‘,’之前字符串。
         val urlMatch = paramPattern.find(ruleUrl)
-        val urlNoOption =
+        val rawUrlNoOption =
             if (urlMatch != null) ruleUrl.substring(0, urlMatch.range.first) else ruleUrl
-        url = NetworkUtils.getAbsoluteURL(baseUrl, urlNoOption)
+        val trimmedUrlNoOption = rawUrlNoOption.trim().let { raw ->
+            if (raw.startsWith("//") && baseUrl.isBlank()) "https:$raw" else raw
+        }
+        url = NetworkUtils.getAbsoluteURL(baseUrl, trimmedUrlNoOption)
         NetworkUtils.getBaseUrl(url)?.let {
             baseUrl = it
         }

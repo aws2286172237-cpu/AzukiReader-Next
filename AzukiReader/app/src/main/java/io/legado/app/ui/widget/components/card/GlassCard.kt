@@ -83,6 +83,7 @@ private fun BaseCard(
 ) {
     val isCoui = LegadoTheme.composeEngine == ComposeEngine.Coui
     val isSignal = LegadoTheme.isSignal
+    val isEInk = LegadoTheme.isEInk
     val defaultCardColor = if (isCoui) {
         LegadoTheme.colorScheme.cardContainer
     } else {
@@ -93,13 +94,16 @@ private fun BaseCard(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val isTransparent = containerColor == Color.Transparent
     val resolvedCornerRadius = when {
+        isEInk -> 4.dp
         LegadoTheme.isWenku8 -> 4.dp
         isSignal -> 12.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         isCoui && cornerRadius == MiuixCardDefaults.CornerRadius -> 22.dp
         else -> cornerRadius
     }
-    val resolvedBorder = if (isSignal && !isTransparent) {
+    val resolvedBorder = if (isEInk && !isTransparent) {
+        border ?: BorderStroke(1.dp, LegadoTheme.colorScheme.outline)
+    } else if (isSignal && !isTransparent) {
         border ?: BorderStroke(
             1.4.dp,
             SignalDesign.p3rCyan.copy(alpha = 0.68f),
@@ -157,17 +161,23 @@ private fun BaseCard(
         containerColor == LegadoTheme.colorScheme.surfaceContainerLow ||
         containerColor == LegadoTheme.colorScheme.surfaceContainerLowest ||
         containerColor == LegadoTheme.colorScheme.surfaceContainerHigh
+    val cardOpacityFactor = if (themeSettings.cardBlurEnabled) {
+        themeSettings.glassCardBackgroundOpacity.coerceIn(30, 100) / 100f
+    } else 1f
     val finalContainerColor = when {
         isTransparent -> Color.Transparent
+        isEInk && isNeutralCardColor -> LegadoTheme.colorScheme.surfaceContainer
         flatUi && isNeutralCardColor -> Color.Transparent
         !flatUi && hasImageBg && isNeutralCardColor -> {
             val baseSurface = if (LegadoTheme.isDark) Color(0xFF1C1C1E) else Color.White
-            baseSurface.copy(alpha = (0.82f * alpha).coerceIn(0f, 1f))
+            baseSurface.copy(alpha = (0.82f * alpha * cardOpacityFactor).coerceIn(0f, 1f))
         }
+        themeSettings.cardBlurEnabled && !flatUi && isNeutralCardColor ->
+            resolvedContainerColor.copy(alpha = (resolvedContainerColor.alpha * cardOpacityFactor).coerceIn(0.30f, 1f))
         flatUi -> resolvedContainerColor
         else -> resolvedContainerColor
     }
-    val finalShape = if (flatUi && !isSignal) RoundedCornerShape(8.dp) else resolvedShape
+    val finalShape = if (isEInk) RoundedCornerShape(4.dp) else if (flatUi && !isSignal) RoundedCornerShape(8.dp) else resolvedShape
     Surface(
         modifier = clickableModifier,
         shape = finalShape,

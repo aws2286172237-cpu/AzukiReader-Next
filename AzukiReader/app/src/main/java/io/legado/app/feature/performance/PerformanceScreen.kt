@@ -100,6 +100,87 @@ fun PerformanceScreen(
                 }
             }
             item {
+                SplicedColumnGroup(title = "分区模糊与透明度") {
+                    SwitchSettingItem(
+                        title = "弹窗与底部面板磨砂模糊",
+                        description = "控制书架布局、更多管理、书籍目录等弹出面板的磨砂效果",
+                        checked = theme.overlayBlurEnabled,
+                        onCheckedChange = { onIntent(PerformanceIntent.OverlayBlurEnabled(it)) },
+                    )
+                    SliderSettingItem(
+                        title = "弹窗与底部面板模糊强度",
+                        value = theme.overlayGlassBlur,
+                        defaultValue = 16f,
+                        valueRange = 0f..24f,
+                        onValueChange = { onIntent(PerformanceIntent.OverlayBlur(it)) },
+                    )
+                    SliderSettingItem(
+                        title = "弹窗与底部面板不透明度",
+                        description = "调高可防止弹窗文字与背后书架/书页重叠变糊",
+                        value = theme.overlayGlassOpacity * 100f,
+                        defaultValue = 90f,
+                        valueRange = 30f..100f,
+                        valueLabel = { "${it.toInt()}%" },
+                        onValueChange = { onIntent(PerformanceIntent.OverlayOpacity(it / 100f)) },
+                    )
+                    SwitchSettingItem(
+                        title = "顶部导航栏模糊",
+                        checked = theme.topBarBlurEnabled,
+                        onCheckedChange = { onIntent(PerformanceIntent.TopBarBlurEnabled(it)) },
+                    )
+                    SliderSettingItem(
+                        title = "顶部导航栏模糊强度",
+                        value = theme.topBarBlurRadius.toFloat(),
+                        defaultValue = 24f,
+                        valueRange = 0f..32f,
+                        valueLabel = { "${it.toInt()}" },
+                        onValueChange = { onIntent(PerformanceIntent.TopBarBlur(it.toInt())) },
+                    )
+                    SliderSettingItem(
+                        title = "顶部导航栏不透明度",
+                        value = theme.topBarOpacity.toFloat(),
+                        defaultValue = 100f,
+                        valueRange = 20f..100f,
+                        valueLabel = { "${it.toInt()}%" },
+                        onValueChange = { onIntent(PerformanceIntent.TopBarOpacity(it.toInt())) },
+                    )
+                    SwitchSettingItem(
+                        title = "底部导航栏模糊",
+                        checked = theme.bottomBarBlurEnabled,
+                        onCheckedChange = { onIntent(PerformanceIntent.BottomBarBlurEnabled(it)) },
+                    )
+                    SliderSettingItem(
+                        title = "底部导航栏模糊强度",
+                        value = theme.bottomBarBlurRadius.toFloat(),
+                        defaultValue = 8f,
+                        valueRange = 0f..24f,
+                        valueLabel = { "${it.toInt()}" },
+                        onValueChange = { onIntent(PerformanceIntent.BottomBarBlur(it.toInt())) },
+                    )
+                    SliderSettingItem(
+                        title = "底部导航栏不透明度",
+                        value = theme.bottomBarOpacity.toFloat(),
+                        defaultValue = 100f,
+                        valueRange = 20f..100f,
+                        valueLabel = { "${it.toInt()}%" },
+                        onValueChange = { onIntent(PerformanceIntent.BottomBarOpacity(it.toInt())) },
+                    )
+                    SwitchSettingItem(
+                        title = "卡片与容器半透明效果",
+                        checked = theme.cardBlurEnabled,
+                        onCheckedChange = { onIntent(PerformanceIntent.CardBlurEnabled(it)) },
+                    )
+                    SliderSettingItem(
+                        title = "卡片与容器不透明度",
+                        value = theme.glassCardBackgroundOpacity.toFloat(),
+                        defaultValue = 100f,
+                        valueRange = 30f..100f,
+                        valueLabel = { "${it.toInt()}%" },
+                        onValueChange = { onIntent(PerformanceIntent.CardOpacity(it.toInt())) },
+                    )
+                }
+            }
+            item {
                 SplicedColumnGroup(title = stringResource(R.string.wenku8_refresh_rate)) {
                     AppText(
                         text = refresh?.let { stringResource(R.string.wenku8_refresh_current, it.current) }
