@@ -116,6 +116,9 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppContentColor
+import io.legado.app.ui.theme.SignalDesign
+import io.legado.app.ui.theme.SignalFloatingDock
+import io.legado.app.ui.theme.SignalFloatingDockItem
 import io.legado.app.ui.theme.appTabIconBounce
 import io.legado.app.ui.widget.components.mochi.AppMochiNavigationBar
 import kotlinx.collections.immutable.persistentListOf
@@ -585,6 +588,7 @@ fun MainScreen(
 
         AppScaffold(
             modifier = Modifier.weight(1f),
+            disableContentSampling = useFloatingBottomBar,
             bottomBar = if (!useRail && mainUiState.showBottomView && !useFloatingBottomBar) {
                 {
                     val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
@@ -891,9 +895,43 @@ fun MainScreen(
                                         onSelected = { index -> destinations.getOrNull(index)?.let { handleMainDestinationClick(index, it) } },
                                         backdrop = floatingBarBackdrop.takeIf { effectsPolicy.optics || effectsPolicy.blur },
                                         reduceMotion = !effectsPolicy.motion,
+                                        showLabel = showLabel,
                                         modifier = Modifier.align(Alignment.BottomStart)
                                             .offset(x = navigationStartInset).width(normalNavigationWidth),
                                     )
+                                } else if (SignalDesign.enabled) {
+                                    SignalFloatingDock(
+                                        modifier = Modifier.align(Alignment.BottomStart)
+                                            .offset(x = navigationStartInset).width(normalNavigationWidth),
+                                    ) {
+                                        destinations.forEachIndexed { index, destination ->
+                                            val selected = pagerState.targetPage == index
+                                            val customIconPath = mainUiState.customIconPath(destination)
+                                            val selectedCustomIconPath =
+                                                mainUiState.selectedCustomIconPath(destination)
+                                            val labelText = stringResource(
+                                                if (destination == MainDestination.My) R.string.setting else destination.labelId
+                                            )
+                                            SignalFloatingDockItem(
+                                                selected = selected,
+                                                label = labelText,
+                                                showLabel = showLabel,
+                                                onClick = { handleMainDestinationClick(index, destination) },
+                                            ) {
+                                                NavigationIcon(
+                                                    destination = destination,
+                                                    selected = selected,
+                                                    customIconPath = if (selected) {
+                                                        selectedCustomIconPath.ifEmpty { customIconPath }
+                                                    } else {
+                                                        customIconPath
+                                                    },
+                                                    modifier = Modifier.size(if (selected) 21.dp else 20.dp),
+                                                    tint = if (selected) SignalDesign.p3rNavy else SignalDesign.p3rIce.copy(alpha = 0.80f),
+                                                )
+                                            }
+                                        }
+                                    }
                                 } else {
                                     FloatingBottomBar(
                                         selectedIndex = { pagerState.targetPage },

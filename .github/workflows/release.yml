@@ -1,0 +1,134 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v1.00.16)"
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build appCorePerf & Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Add swap
+        shell: bash
+        run: |
+          set +e
+          CURRENT=$(free -m | awk '/Swap:/ {print $2}')
+          echo "current swap: ${CURRENT}MB"
+          if [ "${CURRENT:-0}" -lt 8192 ]; then
+            sudo swapoff -a 2>/dev/null
+            sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+          swapon --show || true
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK platforms and build tools
+        shell: bash
+        run: |
+          set +e
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V -r | head -n 1)"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || { echo "::error::找不到可用的 sdkmanager"; exit 1; }
+
+          yes 2>/dev/null | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          for pkg in "platforms;android-37.1" "build-tools;37.0.0" "platform-tools"; do
+            echo "---- sdkmanager $pkg"
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" "$pkg" > /tmp/sdk-one.log 2>&1
+            rc=$?
+            grep -iE "error|cannot|failed|not found" /tmp/sdk-one.log | head -3
+            echo "---- $pkg exit=$rc"
+          done
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
+            yes 2>/dev/null | timeout 900 "$SDKMANAGER" --channel=3 "platforms;android-37.1" > /dev/null 2>&1
+          }
+          [ -d "$SDK_ROOT/platforms/android-37.1" ] || {
+            echo "::error::platforms;android-37.1 未安装成功"
+            exit 1
+          }
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build appCorePerf APKs
+        working-directory: AzukiReader
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleAppCorePerf --stacktrace --build-cache --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx7g -XX:MaxMetaspaceSize=1536m -Dfile.encoding=UTF-8 -XX:+UseG1GC" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            -Pkotlin.incremental=false
+
+      - name: Prepare release APKs
+        id: prep
+        shell: bash
+        run: |
+          set -e
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          mkdir -p release-apks
+          for apk in AzukiReader/app/build/outputs/apk/appCore/perf/*.apk; do
+            [ -f "$apk" ] || continue
+            base=$(basename "$apk")
+            suffix="${base#app-app-core-}"
+            cp "$apk" "release-apks/AzukiReader-${TAG}-${suffix}"
+          done
+          ls -lh release-apks/
+
+      - name: Upload Release APKs Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AzukiReader-${{ steps.prep.outputs.tag }}-perf
+          path: release-apks/*.apk
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(steps.prep.outputs.tag, 'v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.prep.outputs.tag }}
+          name: AzukiReader Next ${{ steps.prep.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## AzukiReader Next ${{ steps.prep.outputs.tag }} 更新内容
+
+            - **书架与视觉体验**：3D 书架选中书籍居中显示；弧形书架选中书籍固定首位展示完整封面，后续书脊扇面右移；整合 P3R / Signal / P5xZZZ 等主题视效。
+            - **桌面图标修复**：修复切换启动器图标后桌面残留双图标的问题（API 33+ 原子切换 + 启动入口唯一性自愈检查）。
+            - **流畅度与底层优化**：优化发现页滚动/切页性能与列表回调记忆化；减少全局模糊与热路径重组，降低冷启动延迟与内存/Bitmap 占用。
+            - **阅读页交互细节**：修复首次呼出菜单延迟及子菜单返回拖影；修复底部栏按钮排序与配置弹窗底部边距；在书架设置中新增「隐藏底部导航栏文字」开关。
+            - **书摘/笔记模板分享卡片**：支持掌机成就、邮票摘录、摘抄卡、月相笔记、仿微读 5 套模板、6 种配色、4 种字体及自定义模板管理，支持保存高清 PNG 到相册、图片分享及纯文本回退。
+          files: |
+            release-apks/*.apk

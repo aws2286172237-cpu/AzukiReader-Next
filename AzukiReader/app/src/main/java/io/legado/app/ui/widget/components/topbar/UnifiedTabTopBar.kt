@@ -217,6 +217,25 @@ fun UnifiedTabTopBar(
     var searchExpanded by rememberSaveable(title) { mutableStateOf(false) }
     val showInlineSearch = showSearchBar && (searchExpanded || searchQuery.isNotEmpty())
 
+    if (LegadoTheme.isSignal && !showInlineSearch) {
+        io.legado.app.ui.theme.P3rTopBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            actions = {
+                if (showSearchBar && searchLeadingInActions) {
+                    TopBarActionButton(
+                        onClick = { searchExpanded = true },
+                        imageVector = io.legado.app.ui.widget.components.icon.AppIcons.Search,
+                        contentDescription = searchPlaceholder.ifEmpty { "搜索" },
+                    )
+                }
+                actions()
+            },
+        )
+        return
+    }
+
     val effectiveProgress = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f)
     val titleColor = if (!flatUi && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)

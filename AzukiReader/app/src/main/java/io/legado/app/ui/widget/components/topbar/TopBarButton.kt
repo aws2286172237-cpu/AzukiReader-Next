@@ -267,6 +267,56 @@ private fun TopBarButton(
     iconTint: Color = Color.Unspecified,
 ) {
     val engine = LegadoTheme.composeEngine
+    if (LegadoTheme.isSignal) {
+        val plateShape = androidx.compose.foundation.shape.CutCornerShape(topEnd = 9.dp, bottomStart = 6.dp)
+        val interactionSource = remember { MutableInteractionSource() }
+        val resolvedTint = if (iconTint == Color.Unspecified) io.legado.app.ui.theme.SignalDesign.p3rNavy else iconTint
+        val sizeModifier = if (text != null) {
+            Modifier.height(38.dp).defaultMinSize(minWidth = 38.dp)
+        } else {
+            Modifier.size(38.dp)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .then(sizeModifier)
+                .appPressScale(interactionSource)
+                .clip(plateShape)
+                .background(Color.White)
+                .border(1.8.dp, io.legado.app.ui.theme.SignalDesign.p3rNavy, plateShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                )
+                .semantics {
+                    if (contentDescription != null && text != null) {
+                        this.contentDescription = contentDescription
+                    }
+                }
+                .then(if (text != null) Modifier.padding(horizontal = 12.dp) else Modifier),
+        ) {
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = resolvedTint,
+                    style = LegadoTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            } else {
+                AppIcon(
+                    imageVector = imageVector,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(20.dp),
+                    tint = resolvedTint,
+                )
+            }
+        }
+        return
+    }
     val useUnifiedCircle = LocalUnifiedTopBarCircleButtons.current
     if (useUnifiedCircle || (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported())) {
         // ColorOS 16 顶栏圆形按钮：

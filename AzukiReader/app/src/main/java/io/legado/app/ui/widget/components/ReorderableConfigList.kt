@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -81,6 +82,7 @@ fun ReorderableConfigList(
     Column(modifier = modifier.fillMaxWidth()) {
         LazyColumn(
             state = listState,
+            contentPadding = PaddingValues(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.weight(1f, fill = false),
         ) {
@@ -125,7 +127,7 @@ fun ReorderableConfigList(
             onConfirm = { onConfirm(entries) },
             dismissText = stringResource(R.string.cancel),
             confirmText = stringResource(R.string.action_save),
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
     }
 }

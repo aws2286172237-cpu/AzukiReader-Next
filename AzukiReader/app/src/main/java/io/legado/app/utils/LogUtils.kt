@@ -5,7 +5,6 @@ package io.legado.app.utils
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
-import android.webkit.WebSettings
 import io.legado.app.BuildConfig
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
@@ -15,6 +14,8 @@ import org.koin.core.context.GlobalContext
 import splitties.init.appCtx
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.FileHandler
 import java.util.logging.Level
 import java.util.logging.LogRecord
@@ -31,6 +32,8 @@ object LogUtils {
         get() = GlobalContext.get().get<OtherSettingsGateway>()
 
     fun init(context: Context) {
+        val enabled = otherSettingsGateway.currentSettings.recordLog
+        logger.level = if (enabled) Level.INFO else Level.WARNING
         fileHandler = createFileHandler(context)?.also {
             logger.addHandler(it)
         }
@@ -92,13 +95,12 @@ object LogUtils {
         }
     }
 
+    private val dateFormats = ConcurrentHashMap<String, ThreadLocal<SimpleDateFormat>>()
+
     fun upLevel() {
-        val level = if (otherSettingsGateway.currentSettings.recordLog) {
-            Level.INFO
-        } else {
-            Level.OFF
-        }
-        fileHandler?.level = level
+        val enabled = otherSettingsGateway.currentSettings.recordLog
+        logger.level = if (enabled) Level.INFO else Level.WARNING
+        fileHandler?.level = if (enabled) Level.INFO else Level.OFF
     }
 
     /**
@@ -106,12 +108,14 @@ object LogUtils {
      */
     @SuppressLint("SimpleDateFormat")
     fun getCurrentDateStr(pattern: String): String {
-        val date = Date()
-        val sdf = SimpleDateFormat(pattern)
-        return sdf.format(date)
+        val threadLocal = dateFormats.getOrPut(pattern) {
+            ThreadLocal.withInitial { SimpleDateFormat(pattern, Locale.US) }
+        }
+        return threadLocal.get()!!.format(Date())
     }
 
     fun logDeviceInfo() {
+        if (!otherSettingsGateway.currentSettings.recordLog) return
         d("DeviceInfo") {
             buildString {
                 kotlin.runCatching {
@@ -121,11 +125,7 @@ object LogUtils {
                     append("MODEL=").append(Build.MODEL).append("\n")
                     append("SDK_INT=").append(Build.VERSION.SDK_INT).append("\n")
                     append("RELEASE=").append(Build.VERSION.RELEASE).append("\n")
-                    val userAgent = try {
-                        WebSettings.getDefaultUserAgent(appCtx)
-                    } catch (e: Throwable) {
-                        e.toString()
-                    }
+                    val userAgent = System.getProperty("http.agent") ?: "uninitialized"
                     append("WebViewUserAgent=").append(userAgent).append("\n")
                     append("packageName=").append(appCtx.packageName).append("\n")
                     append("heapSize=").append(Runtime.getRuntime().maxMemory()).append("\n")

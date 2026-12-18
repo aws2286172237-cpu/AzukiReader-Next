@@ -73,6 +73,17 @@ fun GlassMediumFlexibleTopAppBar(
     // 「档案风格」的顶栏只在 Material + 暖纸组合下生效；
     // Miuix / COUI / Mochi 引擎始终拥有自己的顶栏（含 HyperOS 4 玻璃顶栏与 COUI 顶栏），
     // 不再被 appTheme == "wenku8" 提前短路。
+    if (LegadoTheme.isSignal) {
+        io.legado.app.ui.theme.P3rTopBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            bottomContent = bottomContent,
+        )
+        return
+    }
     if (LegadoTheme.isWenku8 && !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(
             title, modifier, subtitle, navigationIcon, actions, bottomContent, archiveCode,
@@ -287,9 +298,10 @@ object GlassTopAppBarDefaults {
 
         val isWenku8Archive = composeEngine == ComposeEngine.Material &&
             configuration.theme.appTheme == "wenku8"
+        val isSignalP3r = LegadoTheme.isSignal
         val flatUi = io.legado.app.ui.theme.LocalFlatUiEnabled.current
 
-        return if (isWenku8Archive) {
+        return if (isWenku8Archive || isSignalP3r) {
             val behavior = TopAppBarDefaults.pinnedScrollBehavior()
             remember(behavior) { M3GlassScrollBehavior(behavior) }
         } else if (composeEngine == ComposeEngine.Miuix) {

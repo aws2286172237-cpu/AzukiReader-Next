@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -138,23 +139,35 @@ fun ExploreLayoutPickerStrip(
         ) {
             ExploreLayoutStyle.entries.forEach { style ->
                 val selected = style == selectedStyle
+                val isSignal = SignalDesign.enabled
+                val itemShape = if (isSignal) SignalDesign.shapes.small else RoundedCornerShape(14.dp)
                 val bgColor = when {
+                    isSignal && selected -> Color.White
+                    isSignal -> Color(0xFF061B5C)
                     selected -> LegadoTheme.colorScheme.primary.copy(alpha = if (flatUi) 0.14f else 0.16f)
                     flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.045f)
                     else -> LegadoTheme.colorScheme.onSheetContent
                 }
-                val contentColor = if (selected) {
-                    LegadoTheme.colorScheme.primary
-                } else {
-                    LegadoTheme.colorScheme.onSurface
+                val contentColor = when {
+                    isSignal && selected -> SignalDesign.p3rNavy
+                    isSignal -> SignalDesign.p3rCyan
+                    selected -> LegadoTheme.colorScheme.primary
+                    else -> LegadoTheme.colorScheme.onSurface
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = itemShape,
                     color = bgColor,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(itemShape)
+                        .then(
+                            if (isSignal) Modifier.border(
+                                width = if (selected) 1.8.dp else 1.2.dp,
+                                color = if (selected) SignalDesign.scarlet else SignalDesign.p3rCyan.copy(alpha = 0.65f),
+                                shape = itemShape,
+                            ) else Modifier
+                        )
                         .clickable { onSelectStyle(style) },
                 ) {
                     Column(
@@ -237,7 +250,13 @@ private fun ExploreCoverBox(
     sharedCoverKey: String? = null,
 ) {
     val flatUi = LocalFlatUiEnabled.current
-    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val isSignal = SignalDesign.enabled
+    val shape = remember(cornerRadius, isSignal) {
+        if (isSignal) androidx.compose.foundation.shape.CutCornerShape(
+            topEnd = cornerRadius.coerceAtMost(12.dp),
+            bottomStart = (cornerRadius * 0.5f).coerceAtLeast(4.dp),
+        ) else RoundedCornerShape(cornerRadius)
+    }
     val effectiveShadow = if (flatUi) 0.dp else shadowElevation
     val interactionSource = remember { MutableInteractionSource() }
     val clickableEnabled = onClick != null || onLongClick != null
@@ -249,7 +268,14 @@ private fun ExploreCoverBox(
                 else Modifier
             )
             .clip(shape)
-            .background(LegadoTheme.colorScheme.surfaceContainerLow)
+            .background(if (isSignal) SignalDesign.p3rNavy else LegadoTheme.colorScheme.surfaceContainerLow)
+            .then(
+                if (isSignal) Modifier.border(
+                    width = if (rankBadgeHighlight) 2.dp else 1.5.dp,
+                    color = if (rankBadgeHighlight) SignalDesign.p3rCyan else SignalDesign.p3rCobalt.copy(alpha = 0.72f),
+                    shape = shape,
+                ) else Modifier
+            )
             .then(
                 if (clickableEnabled) {
                     Modifier.combinedClickable(
@@ -261,6 +287,8 @@ private fun ExploreCoverBox(
                 } else Modifier
             ),
     ) {
+        val activeSharedCoverKey =
+            if (sharedTransitionScope != null && animatedVisibilityScope != null) sharedCoverKey else null
         BookCoverImage(
             name = book.name,
             author = book.author,
@@ -269,23 +297,32 @@ private fun ExploreCoverBox(
             sourceOrigin = book.origin,
             bookUrl = book.bookUrl,
             contentScale = ContentScale.Crop,
-            sharedCoverKey = sharedCoverKey,
+            sharedCoverKey = activeSharedCoverKey,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
-            showLoadingPlaceholder = sharedCoverKey == null,
+            showLoadingPlaceholder = activeSharedCoverKey == null,
         )
         if (!rankBadgeText.isNullOrBlank()) {
-            val badgeBg = if (rankBadgeHighlight) {
-                Color(0xFFE05263)
-            } else {
-                Color.Black.copy(alpha = 0.56f)
+            val badgeBg = when {
+                isSignal && rankBadgeHighlight -> Color.White
+                isSignal -> SignalDesign.p3rNavy.copy(alpha = 0.90f)
+                rankBadgeHighlight -> Color(0xFFE05263)
+                else -> Color.Black.copy(alpha = 0.56f)
             }
+            val badgeShape = if (isSignal) SignalDesign.badge else RoundedCornerShape(6.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(5.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(badgeShape)
                     .background(badgeBg)
+                    .then(
+                        if (isSignal) Modifier.border(
+                            1.4.dp,
+                            if (rankBadgeHighlight) SignalDesign.scarlet else SignalDesign.p3rCyan,
+                            badgeShape,
+                        ) else Modifier
+                    )
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -294,9 +331,13 @@ private fun ExploreCoverBox(
                     style = LegadoTheme.typography.labelSmall.copy(
                         fontSize = 10.sp,
                         lineHeight = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Black,
                     ),
-                    color = Color.White,
+                    color = when {
+                        isSignal && rankBadgeHighlight -> SignalDesign.scarlet
+                        isSignal -> SignalDesign.p3rCyan
+                        else -> Color.White
+                    },
                     maxLines = 1,
                 )
             }
@@ -1014,7 +1055,7 @@ fun ExploreFocusCarouselView(
         }
     }
 
-    val rankAccentColor = Color(0xFFE05263)
+    val rankAccentColor = if (SignalDesign.enabled) SignalDesign.p3rCobalt else Color(0xFFE05263)
     val isPureWhiteLight = !LegadoTheme.isDark &&
         LocalAppUiConfiguration.current.theme.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
     // 两段式流畅上滑状态机：
@@ -1194,19 +1235,25 @@ fun ExploreFocusCarouselView(
                             )
                         }
                     }
+                    val isSignalBadge = SignalDesign.enabled
+                    val topBadgeShape = if (isSignalBadge) SignalDesign.badge else CircleShape
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(LegadoTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                            .clip(topBadgeShape)
+                            .background(if (isSignalBadge) SignalDesign.p3rNavy else LegadoTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                            .then(
+                                if (isSignalBadge) Modifier.border(1.2.dp, SignalDesign.p3rCyan, topBadgeShape)
+                                else Modifier
+                            )
                             .padding(horizontal = 10.dp, vertical = 3.dp),
                     ) {
                         AppText(
                             text = "TOP $safeCount",
                             style = LegadoTheme.typography.labelMedium.copy(
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = if (isSignalBadge) FontWeight.Black else FontWeight.SemiBold,
                             ),
-                            color = LegadoTheme.colorScheme.onSurfaceVariant,
+                            color = if (isSignalBadge) SignalDesign.p3rCyan else LegadoTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                     }
@@ -1952,10 +1999,20 @@ fun ExplorePosterGridView(
             key = { index, item -> "poster_${index}_${item.book.bookUrl}" },
         ) { index, item ->
             val book = item.book
+            val isSignal = SignalDesign.enabled
             val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:poster:$index")
+            val posterShape = if (isSignal) SignalDesign.shapes.small else RoundedCornerShape(10.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        if (isSignal) Modifier
+                            .clip(posterShape)
+                            .background(Color(0xEB072372))
+                            .border(1.4.dp, SignalDesign.p3rCyan.copy(alpha = 0.72f), posterShape)
+                            .padding(4.dp)
+                        else Modifier
+                    )
                     .combinedClickable(
                         enabled = isInteractive,
                         onClick = { onBookClick(book, sharedKey) },
@@ -1966,7 +2023,9 @@ fun ExplorePosterGridView(
                     book = book,
                     shelfState = item.shelfState,
                     cornerRadius = 10.dp,
-                    shadowElevation = if (flatUi) 0.dp else 4.dp,
+                    shadowElevation = if (flatUi || isSignal) 0.dp else 4.dp,
+                    rankBadgeText = if (isSignal) "%02d".format(index + 1) else null,
+                    rankBadgeHighlight = isSignal && index < 3,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(2f / 3f),
@@ -1978,10 +2037,11 @@ fun ExplorePosterGridView(
                 AppText(
                     text = book.name,
                     style = LegadoTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    fontWeight = FontWeight.Medium,
-                    color = LegadoTheme.colorScheme.onSurface,
+                    fontWeight = if (isSignal) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSignal) Color.White else LegadoTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (isSignal) Modifier.padding(horizontal = 2.dp, vertical = 1.dp) else Modifier,
                 )
             }
         }
@@ -2001,20 +2061,31 @@ private fun ExploreMetaPill(
     compact: Boolean = false,
     accent: Boolean = false,
 ) {
-    val bgColor = if (accent) {
-        LegadoTheme.colorScheme.primary.copy(alpha = 0.12f)
-    } else {
-        LegadoTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    val isSignal = SignalDesign.enabled
+    val pillShape = if (isSignal) SignalDesign.badge else CircleShape
+    val bgColor = when {
+        isSignal && accent -> Color.White
+        isSignal -> SignalDesign.p3rNavy
+        accent -> LegadoTheme.colorScheme.primary.copy(alpha = 0.12f)
+        else -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     }
-    val textColor = if (accent) {
-        LegadoTheme.colorScheme.primary
-    } else {
-        LegadoTheme.colorScheme.onSurfaceVariant
+    val textColor = when {
+        isSignal && accent -> SignalDesign.p3rNavy
+        isSignal -> SignalDesign.p3rCyan
+        accent -> LegadoTheme.colorScheme.primary
+        else -> LegadoTheme.colorScheme.onSurfaceVariant
     }
     Row(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(pillShape)
             .background(bgColor)
+            .then(
+                if (isSignal) Modifier.border(
+                    1.2.dp,
+                    if (accent) SignalDesign.scarlet else SignalDesign.p3rCyan.copy(alpha = 0.72f),
+                    pillShape,
+                ) else Modifier
+            )
             .padding(
                 horizontal = if (compact) 7.dp else 9.dp,
                 vertical = if (compact) 2.5.dp else 3.5.dp,

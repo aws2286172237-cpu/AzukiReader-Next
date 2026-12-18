@@ -170,14 +170,15 @@ fun Modifier.appPressScale(
 ): Modifier {
     if (!enabled) return this
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = AppMotion.pressSpring(),
         label = "appPressScale",
     )
     return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        val s = scaleState.value
+        scaleX = s
+        scaleY = s
     }
 }
 

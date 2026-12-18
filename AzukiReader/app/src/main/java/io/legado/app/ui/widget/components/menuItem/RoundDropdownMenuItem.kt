@@ -42,6 +42,7 @@ import com.itos.coui.menu.CouiMenuDefaults
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppContentColor
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.core.designsystem.wenku8.effects.wenku8Press
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -223,9 +224,10 @@ fun RoundDropdownMenuItem(
             }
         }
         ComposeEngine.Material -> {
+            val isSignal = LegadoTheme.isSignal
             val legadoColorScheme = LegadoTheme.colorScheme
-            val selectedContentColor = legadoColorScheme.primary
-            val defaultContentColor = legadoColorScheme.onSurface
+            val selectedContentColor = if (isSignal) SignalDesign.p3rNavy else legadoColorScheme.primary
+            val defaultContentColor = if (isSignal) Color.White else legadoColorScheme.onSurface
             val contentColor = if (enabled) {
                 when {
                     hasCustomContentColor -> color
@@ -239,7 +241,11 @@ fun RoundDropdownMenuItem(
                     else -> defaultContentColor.copy(alpha = 0.38f)
                 }
             }
-            val containerColor = legadoColorScheme.surface
+            val containerColor = when {
+                isSignal && isSelected -> Color.White
+                isSignal -> Color(0xFF0A2468)
+                else -> legadoColorScheme.surface
+            }
 
             Surface(
                 onClick = onClick,
@@ -247,7 +253,7 @@ fun RoundDropdownMenuItem(
                     .padding(horizontal = 8.dp)
                     .fillMaxWidth(),
                 enabled = enabled,
-                shape = MaterialTheme.shapes.small,
+                shape = if (isSignal) SignalDesign.shapes.small else MaterialTheme.shapes.small,
                 color = containerColor,
                 contentColor = contentColor,
                 interactionSource = interaction
@@ -260,7 +266,15 @@ fun RoundDropdownMenuItem(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (leadingIcon != null) {
-                        leadingIcon()
+                        CompositionLocalProvider(
+                            LocalContentColor provides if (isSignal && !isSelected && !hasCustomContentColor) {
+                                SignalDesign.p3rCyan
+                            } else {
+                                contentColor
+                            }
+                        ) {
+                            leadingIcon()
+                        }
                         Spacer(Modifier.width(12.dp))
                     }
 
@@ -301,10 +315,11 @@ fun MenuItemIcon(
     contentDescription: String? = null,
     tint: Color = Color.Unspecified
 ) {
+    val resolvedTint = if (tint == Color.Unspecified) LocalContentColor.current else tint
     AppIcon(
         imageVector = imageVector,
         contentDescription = contentDescription,
         modifier = modifier.size(18.dp),
-        tint = tint
+        tint = resolvedTint
     )
 }

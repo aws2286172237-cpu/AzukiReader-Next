@@ -226,6 +226,10 @@ class App : Application(), SingletonImageLoader.Factory {
             launch { installGmsTlsProvider(appCtx) }
             //初始化封面
             BookCover.toString()
+            // 自愈检查：确保仅启用一个桌面入口，避免切换图标后出现双图标
+            io.legado.app.help.LauncherIconHelp.reconcileEnabledLauncher(
+                get<AppShellSettingsGateway>().currentSettings.launcherIcon
+            )
             //清除过期数据
             appDb.cacheDao.clearDeadline(System.currentTimeMillis())
             if (getPrefBoolean(PreferKey.autoClearExpired, true)) {
@@ -381,7 +385,7 @@ class App : Application(), SingletonImageLoader.Factory {
 
     companion object {
         init {
-            if (BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG && System.getProperty("azuki.coroutines.debug") == "on") {
                 System.setProperty("kotlinx.coroutines.debug", "on")
             }
         }

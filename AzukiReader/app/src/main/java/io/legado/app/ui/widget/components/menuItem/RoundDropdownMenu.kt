@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.isSpecified
 import com.itos.coui.menu.CouiMenuDefaults
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
@@ -214,24 +215,28 @@ fun RoundDropdownMenu(
             }
         }
         else -> {
+            val isSignal = LegadoTheme.isSignal
             val colorScheme = rememberOpaqueColorScheme()
             val resolvedContainerColor = when {
+                isSignal -> SignalDesign.p3rNavy
                 flatUi -> LegadoTheme.colorScheme.surface
                 globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = menuGlassAlpha)
                 engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }
-            val glassBorder = if (globalGlassActive) {
-                BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark))
-            } else null
+            val glassBorder = when {
+                isSignal -> BorderStroke(1.5.dp, SignalDesign.p3rCyan.copy(alpha = 0.85f))
+                globalGlassActive -> BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark))
+                else -> null
+            }
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
-                shape = shape,
-                tonalElevation = if (flatUi || globalGlassActive) 0.dp else 3.dp,
-                shadowElevation = if (flatUi) 0.dp else if (globalGlassActive) 8.dp else shadowElevation,
+                shape = if (isSignal) SignalDesign.cover else shape,
+                tonalElevation = if (isSignal || flatUi || globalGlassActive) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else if (isSignal || globalGlassActive) 10.dp else shadowElevation,
                 border = glassBorder,
                 containerColor = resolvedContainerColor,
             ) {

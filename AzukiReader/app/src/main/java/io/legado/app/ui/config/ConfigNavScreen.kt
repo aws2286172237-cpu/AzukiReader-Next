@@ -55,6 +55,27 @@ fun ConfigNavScreen(
     onSearchSettings: () -> Unit,
     onNavigateToPerformance: () -> Unit = {},
 ) {
+    if (io.legado.app.ui.theme.SignalDesign.enabled) {
+        P3rSettingsScreen(
+            onBackClick = onBackClick,
+            onNavigateToOther = onNavigateToOther,
+            onNavigateToRead = onNavigateToRead,
+            onNavigateToManga = onNavigateToManga,
+            onNavigateToReadAloud = onNavigateToReadAloud,
+            onNavigateToCover = onNavigateToCover,
+            onNavigateToTheme = onNavigateToTheme,
+            onNavigateToBackup = onNavigateToBackup,
+            onNavigateToAi = onNavigateToAi,
+            onNavigateToDownloadCache = onNavigateToDownloadCache,
+            onNavigateToTranslation = onNavigateToTranslation,
+            onNavigateToLab = onNavigateToLab,
+            onNavigateToPrivate = onNavigateToPrivate,
+            onNavigateToBubble = onNavigateToBubble,
+            onSearchSettings = onSearchSettings,
+            onNavigateToPerformance = onNavigateToPerformance,
+        )
+        return
+    }
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
 
     AppScaffold(

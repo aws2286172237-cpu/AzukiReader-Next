@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -62,6 +63,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.main.bookCoverSharedElementKey
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
+import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.theme.appPressScale
 import io.legado.app.ui.theme.resolveFlatBarSurfaceColor
 import io.legado.app.ui.theme.resolvePageSurfaceBackgroundColor
@@ -617,7 +619,11 @@ fun ExplorePerspectiveFlowView(
                         val globalIndex = rowIndex * 3 + col
                         val book = item.book
                         val sharedKey = bookCoverSharedElementKey(book.bookUrl, "explore:pflow:$globalIndex")
-                        val cardShape = remember { RoundedCornerShape(10.dp) }
+                        val isSignal = SignalDesign.enabled
+                        val cardShape = remember(isSignal) {
+                            if (isSignal) androidx.compose.foundation.shape.CutCornerShape(topEnd = 10.dp, bottomStart = 5.dp)
+                            else RoundedCornerShape(10.dp)
+                        }
                         val interactionSource = remember { MutableInteractionSource() }
                         Column(
                             modifier = Modifier
@@ -641,13 +647,20 @@ fun ExplorePerspectiveFlowView(
                                                 elevation = 7.dp,
                                                 shape = cardShape,
                                                 clip = false,
-                                                ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.40f else 0.16f),
-                                                spotColor = Color.Black.copy(alpha = if (darkTheme) 0.45f else 0.20f),
+                                                ambientColor = (if (isSignal) SignalDesign.p3rCobalt else Color.Black).copy(alpha = if (darkTheme) 0.40f else 0.18f),
+                                                spotColor = (if (isSignal) SignalDesign.p3rNavy else Color.Black).copy(alpha = if (darkTheme) 0.45f else 0.22f),
                                             )
                                         } else Modifier
                                     )
                                     .clip(cardShape)
-                                    .background(LegadoTheme.colorScheme.surfaceContainerLow),
+                                    .background(if (isSignal) SignalDesign.p3rNavy else LegadoTheme.colorScheme.surfaceContainerLow)
+                                    .then(
+                                        if (isSignal) Modifier.border(
+                                            width = 1.6.dp,
+                                            color = if (globalIndex % 2 == 0) SignalDesign.p3rCobalt else SignalDesign.p3rCyan.copy(alpha = 0.85f),
+                                            shape = cardShape,
+                                        ) else Modifier
+                                    ),
                             ) {
                                 BookCoverImage(
                                     name = book.name,

@@ -246,7 +246,7 @@ object LauncherIcons {
             value = "ic_launcher",
             label = "iconMain",
             resId = R.mipmap.ic_launcher,
-            component = ComponentName(appCtx, LauncherW::class.java)
+            component = ComponentName(appCtx, io.legado.app.ui.main.MainActivity::class.java)
         ),
         LauncherIconItem(
             value = "launcherw",

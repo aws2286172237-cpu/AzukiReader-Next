@@ -63,7 +63,7 @@ android {
         applicationId = "io.azukireader.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 32665
+        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 32666
         versionName = projectVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -111,6 +111,12 @@ android {
             isShrinkResources = false
             matchingFallbacks += listOf("release")
             versionNameSuffix = "-noR8"
+        }
+        create("perf") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
         getByName("debug") {
             applicationIdSuffix = ".debug"

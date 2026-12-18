@@ -101,9 +101,8 @@ private fun BaseCard(
     }
     val resolvedBorder = if (isSignal && !isTransparent) {
         border ?: BorderStroke(
-            1.dp,
-            if (LegadoTheme.isDark) SignalDesign.cyan.copy(alpha = 0.62f)
-            else SignalDesign.scarlet.copy(alpha = 0.48f),
+            1.4.dp,
+            SignalDesign.p3rCyan.copy(alpha = 0.68f),
         )
     } else if (LegadoTheme.isWenku8 && !isTransparent) {
         border ?: BorderStroke(.5.dp, LegadoTheme.colorScheme.outlineVariant)

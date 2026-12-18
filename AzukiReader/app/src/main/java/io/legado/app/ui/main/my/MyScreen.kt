@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -49,10 +50,9 @@ import io.legado.app.R
 import io.legado.app.ui.file.FileManageActivity
 import io.legado.app.ui.theme.LocalBottomOverlayPadding
 import io.legado.app.ui.theme.LocalFlatUiEnabled
-import io.legado.app.ui.theme.SignalBackdrop
+import io.legado.app.ui.theme.P3rCommuRow
+import io.legado.app.ui.theme.P3rOceanStageBackdrop
 import io.legado.app.ui.theme.SignalDesign
-import io.legado.app.ui.theme.SignalSlantedRow
-import io.legado.app.ui.theme.SignalValueRow
 import io.legado.app.ui.theme.adaptiveContentPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -131,140 +131,177 @@ fun MyScreen(
         contentWindowInsets = WindowInsets(0),
         alwaysDrawBehindBars = !flatUi,
         topBar = {
-            UnifiedTabTopBar(
-                title = stringResource(R.string.my),
-                showSearchBar = false,
-                scrollProgress = myScrollProgress,
-            )
+            if (!signalTheme) {
+                UnifiedTabTopBar(
+                    title = stringResource(R.string.my),
+                    showSearchBar = false,
+                    scrollProgress = myScrollProgress,
+                )
+            }
         },
     ) { padding ->
         if (signalTheme) {
-            // ── Signal P5×ZZZ：白底 + 左上红黑斜切装饰 + 红笔触大标题 + 斜切菜单行 ──
-            SignalBackdrop(
-                Modifier.fillMaxSize(),
+            // ── 1:1 Persona 3 Reload COMMU LIST (视频 3 00:25)：全屏深海蓝水波舞台 + -2.8° 倾斜双色列表条 ──
+            P3rOceanStageBackdrop(
+                modifier = Modifier.fillMaxSize(),
+                watermark = "PROFILE",
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .appVerticalScroll(scrollState)
+                        .statusBarsPadding()
                         .padding(
                             adaptiveContentPadding(
-                                top = padding.calculateTopPadding(),
-                                bottom = 120.dp.coerceAtLeast(LocalBottomOverlayPadding.current),
+                                top = 12.dp,
+                                bottom = 124.dp.coerceAtLeast(LocalBottomOverlayPadding.current),
                             )
                         ),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    // 红笔触标题：黑色描边大字 + scarlet 强调块
-                    Box(
-                        Modifier
+                    // 视频 3 00:25 顶部斜体纯白 LIST 标题 + 绯红箭头
+                    Row(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(
-                            stringResource(R.string.my),
-                            color = SignalDesign.scarlet,
-                            fontWeight = FontWeight.Black,
-                            fontSize = 38.sp,
-                            letterSpacing = (-1).sp,
-                            modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 14.dp),
-                        )
+                        Column {
+                            Text(
+                                text = "COMMU  //  LIST",
+                                color = SignalDesign.p3rCyan,
+                                fontWeight = FontWeight.Black,
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.4.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.my),
+                                color = Color.White,
+                                fontWeight = FontWeight.Black,
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                fontSize = 36.sp,
+                                letterSpacing = (-1).sp,
+                            )
+                        }
                         Box(
-                            Modifier
-                                .padding(start = 10.dp, top = 34.dp)
-                                .background(SignalDesign.ink)
-                                .fillMaxWidth(0.42f)
-                                .height(6.dp)
-                        )
+                            modifier = Modifier
+                                .background(SignalDesign.p3rNavy)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "SEES // 14",
+                                color = SignalDesign.p3rCyan,
+                                fontWeight = FontWeight.Black,
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
 
-                    // 分组 1：常用功能
-                    SignalSlantedRow(
+                    // 01 设置：首项纯白弹射 + 绯红/深蓝双阴影（1:1 视频 3 00:25 愚者 RANK 2）
+                    P3rCommuRow(
+                        index = 0,
                         label = stringResource(R.string.setting),
-                        description = "外观主题、阅读习惯、备份与隐私",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Settings, null, Modifier.width(22.dp)) },
+                        description = "P3R 动感菜单 · 主题配色、阅读、AI 与系统",
+                        selected = true,
+                        badge = "SYSTEM",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Settings, null, Modifier.width(20.dp)) },
                         onClick = onOpenSettings,
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 1,
                         label = stringResource(R.string.bookmark),
                         description = "查看收藏的全部书签与批注",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Bookmark, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Bookmark, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 2,
                         label = stringResource(R.string.read_record),
                         description = "最近阅读历史与时长统计",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.History, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.History, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenReadRecord) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 3,
                         label = stringResource(R.string.ai_chat),
                         description = "随身阅读问答与内容交流",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null, Modifier.width(22.dp)) },
+                        badge = "AI",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null, Modifier.width(20.dp)) },
                         onClick = onNavigateToChat,
                     )
-
-                    // 分组 2：书源与规则
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 4,
                         label = stringResource(R.string.book_source_manage),
                         description = stringResource(R.string.book_source_manage_desc),
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Source, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Source, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenBookSourceManage) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 5,
                         label = stringResource(R.string.replace_purify),
                         description = "过滤正文广告与替换错别字",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.FindReplace, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.FindReplace, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenReplaceRules) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 6,
                         label = stringResource(R.string.txt_toc_rule),
                         description = "本地 TXT 文件自动识别章节目录",
-                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.Rule, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.Rule, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 7,
                         label = stringResource(R.string.dict_rule),
                         description = "阅读时长按查词词典配置",
-                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.LibraryBooks, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.LibraryBooks, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenDictRule) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 8,
                         label = stringResource(R.string.highlight_tag_config),
                         description = "自定义正文划线与高亮标签颜色",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Sell, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Sell, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) },
                     )
-
-                    // 分组 3：传书与存储（Web 服务用值块行呈现开关状态）
-                    SignalValueRow(
+                    P3rCommuRow(
+                        index = 9,
                         label = stringResource(R.string.web_service),
-                        value = if (state.isWebServiceRun) "ON" else "OFF",
+                        description = if (state.isWebServiceRun) "局域网传书服务运行中 · 点击关闭" else "局域网网页传书与书源编辑 · 点击开启",
+                        selected = state.isWebServiceRun,
+                        badge = if (state.isWebServiceRun) "ON" else "OFF",
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Web, null, Modifier.width(20.dp)) },
                         onClick = { onIntent(MyIntent.ToggleWebService) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 10,
                         label = stringResource(R.string.cache_management),
                         description = "管理离线缓存章节与空间占用",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Download, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Download, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenBookCacheManage) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 11,
                         label = stringResource(R.string.file_manage),
                         description = "浏览和导入本地电子书文件",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Folder, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Folder, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.StartActivity(FileManageActivity::class.java)) },
                     )
-
-                    // 分组 4：应用信息
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 12,
                         label = stringResource(R.string.about),
                         description = "版本号与项目说明",
-                        icon = { androidx.compose.material3.Icon(Icons.Default.Info, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.Default.Info, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.OpenAbout) },
                     )
-                    SignalSlantedRow(
+                    P3rCommuRow(
+                        index = 13,
                         label = stringResource(R.string.exit),
                         description = "退出阅读器",
-                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ExitToApp, null, Modifier.width(22.dp)) },
+                        icon = { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ExitToApp, null, Modifier.width(20.dp)) },
                         onClick = { onNavigate(PrefClickEvent.ExitApp) },
                     )
                 }

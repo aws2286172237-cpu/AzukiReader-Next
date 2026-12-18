@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /**
  * 记录图书封面在全局坐标中的锚点信息，用于无缝 Morph 展开到阅读器、漫画或有声书界面。
@@ -98,6 +99,16 @@ object BookCoverMorphAnchors {
         leftBottomText: String? = null,
     ) {
         if (key.isNullOrBlank() || bounds.isEmpty) return
+        val prev = anchors[key]
+        if (prev != null &&
+            abs(prev.bounds.left - bounds.left) < 0.5f &&
+            abs(prev.bounds.top - bounds.top) < 0.5f &&
+            abs(prev.bounds.right - bounds.right) < 0.5f &&
+            abs(prev.bounds.bottom - bounds.bottom) < 0.5f &&
+            prev.coverPath == coverPath
+        ) {
+            return
+        }
         anchors[key] = BookCoverMorphAnchor(
             bounds = bounds,
             cornerRadiusPx = cornerRadiusPx,
@@ -111,9 +122,9 @@ object BookCoverMorphAnchors {
             leftBottomText = leftBottomText,
         )
         // 限制最大缓存容量，保留最近活跃的封面锚点
-        if (anchors.size > 80) {
-            val oldest = anchors.entries.minByOrNull { it.value.timestamp }?.key
-            if (oldest != null) anchors.remove(oldest)
+        if (anchors.size > 96) {
+            val victims = anchors.entries.sortedBy { it.value.timestamp }.take(24)
+            victims.forEach { anchors.remove(it.key) }
         }
     }
 

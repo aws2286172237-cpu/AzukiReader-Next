@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.LocalContentColor
 import io.legado.app.ui.theme.LegadoTheme
 
 /**
@@ -32,7 +33,7 @@ fun AppIcon(
     modifier: Modifier = Modifier,
     tint: Color = Color.Unspecified,
 ) {
-    val defaultTintColor = LegadoTheme.colorScheme.onSurface
+    val defaultTintColor = if (LegadoTheme.isSignal) LocalContentColor.current else LegadoTheme.colorScheme.onSurface
     val finalTint = tint.takeOrElse { defaultTintColor }
 
     val colorFilter = remember(finalTint) {

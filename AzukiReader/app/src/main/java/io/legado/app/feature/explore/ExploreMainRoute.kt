@@ -299,6 +299,7 @@ fun ExploreMainRoute(
                                     HorizontalPager(
                                         state = pagerState,
                                         modifier = Modifier.fillMaxSize(),
+                                        beyondViewportPageCount = 0,
                                         key = { index ->
                                             kinds.getOrNull(index)?.let(::exploreKindKey)
                                                 ?: "missing-kind:$index"
@@ -325,24 +326,18 @@ fun ExploreMainRoute(
                                             embeddedScrollBehavior = null,
                                             sourceName = selectedSource.name,
                                             onScrollProgressChanged = { progress ->
-                                                tabScrollProgressMap[page] = progress
+                                                val prev = tabScrollProgressMap[page] ?: 0f
+                                                if (kotlin.math.abs(prev - progress) >= 0.04f || progress == 0f || progress == 1f) {
+                                                    tabScrollProgressMap[page] = progress
+                                                }
                                             },
                                         )
                                     }
                                 }
                             }
 
-                            // 顶层玻璃吸顶栏：左搜索 / 右切源+更多（绝不撞字），上滑无残影并切为白色高斯柔焦磨砂 + 圆形按钮
-                            ExploreGlassStickyTopBar(
-                                title = stringResource(R.string.discovery),
-                                activeKindTitle = currentKind?.title,
-                                sourceName = selectedSource?.name,
-                                kinds = kinds,
-                                selectedTabIndex = pagerState.targetPage,
-                                collapseProgressProvider = collapseProgressProvider,
-                                flatUi = flatUi,
-                                hazeState = stickyHazeState,
-                                onSearchClick = {
+                            val onSearchSelectedSource = remember(selectedSource) {
+                                {
                                     selectedSource?.let { source ->
                                         onOpenSearch(
                                             SearchScope(
@@ -353,15 +348,35 @@ fun ExploreMainRoute(
                                             ).toString()
                                         )
                                     }
-                                },
-                                onSwitchModeClick = {
-                                    viewModel.onIntent(ExploreMainIntent.ShowContent(false))
-                                },
-                                onMoreClick = { sourceSheetVisible = true },
-                                onKindSheetClick = { kindSheetVisible = true },
-                                onTabSelected = { index ->
+                                    Unit
+                                }
+                            }
+                            val onSwitchExploreMode = remember(viewModel) {
+                                { viewModel.onIntent(ExploreMainIntent.ShowContent(false)) }
+                            }
+                            val onOpenSourceSheet = remember { { sourceSheetVisible = true } }
+                            val onOpenKindSheet = remember { { kindSheetVisible = true } }
+                            val onSelectExploreTab = remember(pagerState, scope) {
+                                { index: Int ->
                                     scope.launch { pagerState.animateScrollToPage(index) }
-                                },
+                                    Unit
+                                }
+                            }
+                            // 顶层玻璃吸顶栏：左搜索 / 右切源+更多（绝不撞字），上滑无残影并切为白色高斯柔焦磨砂 + 圆形按钮
+                            ExploreGlassStickyTopBar(
+                                title = stringResource(R.string.discovery),
+                                activeKindTitle = currentKind?.title,
+                                sourceName = selectedSource?.name,
+                                kinds = kinds,
+                                selectedTabIndex = pagerState.targetPage,
+                                collapseProgressProvider = collapseProgressProvider,
+                                flatUi = flatUi,
+                                hazeState = stickyHazeState,
+                                onSearchClick = onSearchSelectedSource,
+                                onSwitchModeClick = onSwitchExploreMode,
+                                onMoreClick = onOpenSourceSheet,
+                                onKindSheetClick = onOpenKindSheet,
+                                onTabSelected = onSelectExploreTab,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
                                     .zIndex(2f),
@@ -798,86 +813,95 @@ private fun SignalExploreStickyTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.White)
-            .drawWithCache {
-                // 左上黑斜切色块 + 红色斜线（drawWithCache 缓存）
-                val slash = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(size.width * 0.52f, 0f)
-                    lineTo(size.width * 0.44f, size.height * 0.62f)
-                    lineTo(0f, size.height * 0.62f)
-                    close()
-                }
-                val redA = Path().apply {
-                    moveTo(size.width * 0.47f, 0f)
-                    lineTo(size.width * 0.56f, 0f)
-                    lineTo(size.width * 0.48f, size.height * 0.62f)
-                    lineTo(size.width * 0.39f, size.height * 0.62f)
-                    close()
-                }
-                val redB = Path().apply {
-                    moveTo(size.width * 0.86f, 0f)
-                    lineTo(size.width * 0.95f, 0f)
-                    lineTo(size.width * 0.87f, size.height * 0.30f)
-                    lineTo(size.width * 0.78f, size.height * 0.30f)
-                    close()
-                }
-                onDrawBehind {
-                    drawPath(slash, SignalDesign.ink)
-                    drawPath(redA, SignalDesign.scarlet)
-                    drawPath(redB, SignalDesign.scarlet)
-                }
-            }
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xEE004CE0), Color(0xCC0036B0), Color(0x88002890))
+                )
+            )
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            val topBreath = 32.dp * (1f - collapseP)
+            val topBreath = 8.dp * (1f - collapseP)
             if (topBreath > 0.5.dp) {
                 Spacer(modifier = Modifier.height(topBreath))
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .padding(start = 14.dp, end = 12.dp),
+                    .height(54.dp)
+                    .padding(start = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     AppText(
-                        text = if (collapseP > 0.65f) {
-                            activeKindTitle?.takeIf { it.isNotBlank() } ?: title
-                        } else title,
-                        style = LegadoTheme.typography.headlineMedium.copy(
-                            fontSize = (28f - 8f * collapseP).sp,
-                            lineHeight = (34f - 9f * collapseP).sp,
-                            fontWeight = FontWeight.Black,
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "◀",
+                        style = LegadoTheme.typography.labelLarge,
+                        color = SignalDesign.scarlet,
+                        fontWeight = FontWeight.Black,
                     )
-                    if (!sourceName.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                    val titleShape = CutCornerShape(topEnd = 9.dp, bottomStart = 6.dp)
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer { rotationZ = -2.2f }
+                            .drawWithCache {
+                                val outline = titleShape.createOutline(size, layoutDirection, this)
+                                val shift = 3.dp.toPx()
+                                onDrawBehind {
+                                    translate(shift, shift) { drawOutline(outline, SignalDesign.p3rNavy) }
+                                    translate(shift * 0.5f, shift * 0.5f) { drawOutline(outline, SignalDesign.scarlet) }
+                                }
+                            }
+                            .clip(titleShape)
+                            .background(Color.White)
+                            .border(1.6.dp, SignalDesign.p3rNavy, titleShape)
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    ) {
                         AppText(
-                            text = sourceName,
-                            style = LegadoTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                            text = if (collapseP > 0.65f) {
+                                activeKindTitle?.takeIf { it.isNotBlank() } ?: title
+                            } else title,
+                            style = LegadoTheme.typography.headlineMedium.copy(
+                                fontSize = (20f - 3f * collapseP).sp,
+                                lineHeight = (24f - 3f * collapseP).sp,
+                                fontWeight = FontWeight.Black,
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                             ),
-                            color = SignalDesign.lime,
+                            color = SignalDesign.p3rNavy,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).padding(bottom = 3.dp),
                         )
+                    }
+                    if (!sourceName.isNullOrBlank()) {
+                        val srcShape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(srcShape)
+                                .background(SignalDesign.p3rNavy)
+                                .border(1.5.dp, SignalDesign.p3rCyan, srcShape)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            AppText(
+                                text = sourceName,
+                                style = LegadoTheme.typography.labelMedium.copy(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Black,
+                                ),
+                                color = SignalDesign.p3rCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SignalTopBarButton(AppIcons.Search, SignalDesign.scarlet, Color.White, onSearchClick)
-                    SignalTopBarButton(Icons.Filled.SwapHoriz, Color.White, SignalDesign.ink, onSwitchModeClick)
-                    SignalTopBarButton(AppIcons.MoreVert, SignalDesign.ink, SignalDesign.lime, onMoreClick)
+                    SignalTopBarButton(Icons.Filled.SwapHoriz, Color.White, SignalDesign.p3rNavy, onSwitchModeClick)
+                    SignalTopBarButton(AppIcons.MoreVert, Color.White, SignalDesign.p3rNavy, onMoreClick)
                 }
             }
             if (kinds.isNotEmpty()) {
@@ -888,6 +912,16 @@ private fun SignalExploreStickyTopBar(
                     onTabSelected = onTabSelected,
                 )
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            listOf(SignalDesign.p3rCyan, SignalDesign.p3rAzure, Color.Transparent)
+                        )
+                    )
+            )
         }
     }
 }
@@ -906,12 +940,12 @@ private fun SignalTopBarButton(
             .drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 onDrawBehind {
-                    translate(3.dp.toPx(), 3.dp.toPx()) { drawOutline(outline, SignalDesign.ink) }
+                    translate(3.dp.toPx(), 3.dp.toPx()) { drawOutline(outline, SignalDesign.p3rNavy) }
                 }
             }
             .clip(shape)
             .background(background)
-            .border(2.dp, SignalDesign.ink, shape)
+            .border(1.8.dp, SignalDesign.p3rNavy, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -940,7 +974,7 @@ private fun SignalExploreKindBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(46.dp)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -950,46 +984,62 @@ private fun SignalExploreKindBar(
             modifier = Modifier
                 .size(34.dp)
                 .clip(menuShape)
-                .background(SignalDesign.ink)
-                .border(2.dp, SignalDesign.ink, menuShape)
+                .background(SignalDesign.p3rNavy)
+                .border(1.6.dp, SignalDesign.p3rCyan, menuShape)
                 .clickable(onClick = onKindSheetClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
                 contentDescription = stringResource(R.string.select_or_search_category),
-                tint = SignalDesign.lime,
+                tint = SignalDesign.p3rCyan,
                 modifier = Modifier.size(18.dp),
             )
         }
         LazyRow(
             state = listState,
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(end = 4.dp),
+            contentPadding = PaddingValues(end = 6.dp),
         ) {
             itemsIndexed(
                 items = kinds,
                 key = { index, kind -> "signal_${index}_${kind.title}_${kind.url}" },
             ) { index, kind ->
                 val selected = index == selectedTabIndex
-                val shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp)
+                val shape = CutCornerShape(topEnd = 9.dp, bottomStart = 6.dp)
                 Box(
                     modifier = Modifier
-                        .height(32.dp)
+                        .height(33.dp)
+                        .graphicsLayer { rotationZ = if (selected) -2.4f else -1.2f }
+                        .then(
+                            if (selected) Modifier.drawWithCache {
+                                val outline = shape.createOutline(size, layoutDirection, this)
+                                val shift = 3.dp.toPx()
+                                onDrawBehind {
+                                    translate(shift, shift) { drawOutline(outline, SignalDesign.scarlet) }
+                                }
+                            } else Modifier
+                        )
                         .clip(shape)
-                        .background(if (selected) SignalDesign.ink else Color.White)
-                        .border(2.dp, SignalDesign.ink, shape)
+                        .background(if (selected) Color.White else Color(0xCC061C5E))
+                        .border(
+                            width = if (selected) 1.8.dp else 1.3.dp,
+                            color = if (selected) SignalDesign.p3rNavy else SignalDesign.p3rCyan.copy(alpha = 0.72f),
+                            shape = shape,
+                        )
                         .clickable { onTabSelected(index) }
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 13.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     AppText(
                         text = kind.title,
-                        style = LegadoTheme.typography.labelLarge,
+                        style = LegadoTheme.typography.labelLarge.copy(
+                            fontStyle = if (selected) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                        ),
                         fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
-                        color = if (selected) SignalDesign.lime else SignalDesign.ink,
+                        color = if (selected) SignalDesign.p3rNavy else SignalDesign.p3rCyan,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -74,6 +74,20 @@ fun SplicedColumnGroup(
     items: @Composable ColumnScope.() -> Unit,
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    if (LegadoTheme.isSignal) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (title.isNotBlank()) {
+                io.legado.app.ui.theme.P3rSectionHeader(title = title)
+            }
+            items()
+        }
+        return
+    }
     if (LegadoTheme.isWenku8) {
         Column(modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (title.isNotBlank()) AdaptiveTitle(text = title)

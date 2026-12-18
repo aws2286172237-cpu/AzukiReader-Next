@@ -32,6 +32,15 @@ fun AdaptiveSwitch(
     includeStateSemantics: Boolean = true
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    if (LegadoTheme.isSignal) {
+        io.legado.app.ui.theme.P3rAngularSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
     when (composeEngine) {
         ComposeEngine.Miuix -> {
             MiuixSwitch(
@@ -54,16 +63,25 @@ fun AdaptiveSwitch(
             AppCouiSwitch(checked, onCheckedChange, modifier, enabled, includeStateSemantics)
         }
         ComposeEngine.Material -> {
-            IconSwitch(
-                modifier = modifier,
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
-                checkedIcon = checkedIcon,
-                uncheckedIcon = uncheckedIcon,
-                showIcon = showIcon,
-                includeStateSemantics = includeStateSemantics
-            )
+            if (LegadoTheme.isSignal) {
+                io.legado.app.ui.theme.P3rAngularSwitch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    modifier = modifier.scale(0.92f),
+                    enabled = enabled,
+                )
+            } else {
+                IconSwitch(
+                    modifier = modifier,
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    enabled = enabled,
+                    checkedIcon = checkedIcon,
+                    uncheckedIcon = uncheckedIcon,
+                    showIcon = showIcon,
+                    includeStateSemantics = includeStateSemantics
+                )
+            }
         }
     }
 }
@@ -80,6 +98,15 @@ fun TinySwitch(
     includeStateSemantics: Boolean = true
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    if (LegadoTheme.isSignal) {
+        io.legado.app.ui.theme.P3rAngularSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
     when (composeEngine) {
         ComposeEngine.Miuix -> {
             MiuixSwitch(

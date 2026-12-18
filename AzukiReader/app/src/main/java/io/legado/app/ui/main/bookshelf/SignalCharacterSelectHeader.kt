@@ -2,6 +2,7 @@ package io.legado.app.ui.main.bookshelf
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,17 +20,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.P3rTagShape
 import io.legado.app.ui.theme.SignalDesign
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.image.cover.CoilBookCover
 import io.legado.app.ui.widget.components.text.AppText
 
-/** A compact story-select strip; each slot opens the same reader/detail callback as the shelf item. */
+/** P3R 沉浸深蓝「选择下一段故事」舞台条（位于 3D 书架下方，1:1 对齐视频 3 EQUIP/COMMU 风格）。 */
 @Composable
 internal fun SignalCharacterSelectHeader(
     books: List<BookUiItem>,
@@ -40,62 +43,70 @@ internal fun SignalCharacterSelectHeader(
 ) {
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if (LegadoTheme.isDark) SignalDesign.cyan.copy(alpha = 0.72f)
-            else SignalDesign.scarlet.copy(alpha = 0.62f),
-        ),
+        containerColor = Color(0xEB072372),
+        border = BorderStroke(1.8.dp, SignalDesign.p3rCyan.copy(alpha = 0.82f)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "NEW ERIDU  /  STORY SELECT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SignalDesign.cyan,
+                        text = "RELOAD  //  STORY SELECT",
+                        style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
+                        color = SignalDesign.p3rCyan,
+                        fontWeight = FontWeight.Black,
                         maxLines = 1,
                     )
                     Spacer(Modifier.height(3.dp))
-                    AppText(
-                        text = "选择下一段故事",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = LegadoTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Black,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer { rotationZ = -1.8f }
+                            .clip(P3rTagShape)
+                            .background(Color.White)
+                            .padding(horizontal = 9.dp, vertical = 2.dp),
+                    ) {
+                        AppText(
+                            text = "选择下一段故事",
+                            style = MaterialTheme.typography.titleMedium.copy(fontStyle = FontStyle.Italic),
+                            color = SignalDesign.p3rNavy,
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
+                        .graphicsLayer { rotationZ = -2f }
                         .clip(SignalDesign.cover)
                         .background(SignalDesign.scarlet)
+                        .border(1.4.dp, Color.White, SignalDesign.cover)
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                 ) {
                     AppText(
-                        text = "PHANTOM / INTER-KNOT",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "QUICK READ ▶",
+                        style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
                         color = Color.White,
+                        fontWeight = FontWeight.Black,
                         maxLines = 1,
                     )
                 }
             }
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                books.take(3).forEachIndexed { index, item ->
+                books.take(4).forEachIndexed { index, item ->
                     val locked = isLocked(item)
+                    val isFirst = index == 0
                     NormalCard(
-                        modifier = Modifier.width(92.dp),
+                        modifier = Modifier.width(94.dp),
                         onClick = { onBookClick(item) },
                         onLongClick = { onBookLongClick(item) },
-                        containerColor = LegadoTheme.colorScheme.surfaceContainer,
+                        containerColor = if (isFirst) Color.White else Color(0xFF041547),
                         border = BorderStroke(
-                            1.dp,
-                            if (index == 0) SignalDesign.scarlet.copy(alpha = 0.82f)
-                            else SignalDesign.cyan.copy(alpha = 0.62f),
+                            if (isFirst) 2.dp else 1.4.dp,
+                            if (isFirst) SignalDesign.scarlet else SignalDesign.p3rCyan.copy(alpha = 0.78f),
                         ),
                     ) {
                         Column(modifier = Modifier.padding(6.dp)) {
@@ -106,16 +117,16 @@ internal fun SignalCharacterSelectHeader(
                                 if (locked) {
                                     Box(
                                         modifier = Modifier
-                                            .width(74.dp)
-                                            .height(104.dp)
+                                            .width(76.dp)
+                                            .height(106.dp)
                                             .clip(SignalDesign.cover)
-                                            .background(LegadoTheme.colorScheme.surfaceContainerHighest),
+                                            .background(SignalDesign.p3rNavy),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         AppText(
                                             text = "SEALED",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = LegadoTheme.colorScheme.outline,
+                                            color = SignalDesign.p3rCyan,
                                         )
                                     }
                                 } else {
@@ -124,7 +135,7 @@ internal fun SignalCharacterSelectHeader(
                                         author = item.book.author,
                                         path = item.book.getDisplayCover(),
                                         radius = 3.dp,
-                                        modifier = Modifier.width(74.dp),
+                                        modifier = Modifier.width(76.dp),
                                         sourceOrigin = item.book.origin,
                                         bookUrl = item.book.bookUrl,
                                         preferCache = true,
@@ -135,13 +146,15 @@ internal fun SignalCharacterSelectHeader(
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .clip(SignalDesign.cover)
-                                        .background(if (index == 0) SignalDesign.scarlet else SignalDesign.lime)
+                                        .background(if (isFirst) SignalDesign.scarlet else SignalDesign.p3rNavy)
+                                        .border(1.2.dp, if (isFirst) Color.White else SignalDesign.p3rCyan, SignalDesign.cover)
                                         .padding(horizontal = 5.dp, vertical = 2.dp),
                                 ) {
                                     AppText(
                                         text = "0${index + 1}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (index == 0) Color.White else SignalDesign.ink,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontStyle = FontStyle.Italic),
+                                        color = if (isFirst) Color.White else SignalDesign.p3rCyan,
+                                        fontWeight = FontWeight.Black,
                                     )
                                 }
                             }
@@ -149,7 +162,8 @@ internal fun SignalCharacterSelectHeader(
                             AppText(
                                 text = if (locked) "CLASSIFIED" else item.book.name,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = LegadoTheme.colorScheme.onSurface,
+                                color = if (isFirst) SignalDesign.p3rNavy else Color.White,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

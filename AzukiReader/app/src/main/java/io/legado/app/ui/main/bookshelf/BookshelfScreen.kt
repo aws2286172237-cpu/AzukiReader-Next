@@ -948,15 +948,27 @@ fun BookshelfScreen(
     // （下拉头 + 顶栏区 + 状态栏条）填成同一 surface 色，整块连续、不再出现浅灰底 / 白色状态栏条分层。
     var mangaSurface by remember { mutableStateOf<Color?>(null) }
     var mangaBoxTopPx by remember { mutableFloatStateOf(0f) }
-    val mangaPullFillDp = with(LocalDensity.current) {
-        (mangaHeroTopPx - mangaBoxTopPx).coerceAtLeast(0f).toDp()
+    val density = LocalDensity.current
+    val mangaPullFillDp by remember(density) {
+        derivedStateOf {
+            with(density) { (mangaHeroTopPx - mangaBoxTopPx).coerceAtLeast(0f).toDp() }
+        }
     }
     // 顶栏内容浅色程度：块顶在状态栏下 24dp 内 → 1（封面在顶栏下），下移到 80dp 以外 → 0（顶栏落在页面底色上）。
-    val mangaHeroLightAtRest: Float = run {
-        val density = LocalDensity.current
-        val startPx = wineStatusBarPx + with(density) { 24.dp.toPx() }
-        val endPx = wineStatusBarPx + with(density) { 80.dp.toPx() }
-        1f - ((mangaHeroTopPx - startPx) / (endPx - startPx)).coerceIn(0f, 1f)
+    val mangaHeroLightAtRest by remember(wineStatusBarPx, density) {
+        derivedStateOf {
+            val startPx = wineStatusBarPx + with(density) { 24.dp.toPx() }
+            val endPx = wineStatusBarPx + with(density) { 80.dp.toPx() }
+            1f - ((mangaHeroTopPx - startPx) / (endPx - startPx)).coerceIn(0f, 1f)
+        }
+    }
+    val updateMangaHeroTop: (Float) -> Unit = remember {
+        { rawY ->
+            val clamped = kotlin.math.round(rawY.coerceAtLeast(mangaBoxTopPx))
+            if (kotlin.math.abs(mangaHeroTopPx - clamped) >= 1f) {
+                mangaHeroTopPx = clamped
+            }
+        }
     }
     AppScaffold(
         contentWindowInsets = WindowInsets(0),
@@ -1141,7 +1153,12 @@ fun BookshelfScreen(
         // 「见山大封面」：背景画在下拉刷新容器之外，下拉/上滑时整页底色保持连续，
         // 顶栏静止时直接透出底色，上滑后由全局 ColorOsProgressiveTopBackdrop 做毛玻璃。
         // 背景层按主屏横向 inset 反向出血，贴到屏幕物理边缘（曲面屏 / 两侧 cutout 机型不再露白边）。
-        Box(Modifier.fillMaxSize().onGloballyPositioned { mangaBoxTopPx = it.positionInWindow().y }) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned {
+            val top = kotlin.math.round(it.positionInWindow().y)
+            if (kotlin.math.abs(mangaBoxTopPx - top) >= 1f) {
+                mangaBoxTopPx = top
+            }
+        }) {
             if (wineImmersive) {
                 Box(
                     Modifier
@@ -1347,7 +1364,7 @@ fun BookshelfScreen(
                                 hideTopBar = hideStandaloneTopBar,
                                 catalogueTrailingActions = if (hideStandaloneTopBar) catalogueTrailingActions else null,
                                 onWineAuraChanged = { wineAura = it },
-                                onMangaHeroTopChanged = { mangaHeroTopPx = it },
+                                onMangaHeroTopChanged = updateMangaHeroTop,
                                 onMangaSurfaceChanged = { mangaSurface = it },
                             )
                         }
@@ -1447,7 +1464,7 @@ fun BookshelfScreen(
                                             hideTopBar = hideStandaloneTopBar,
                                             catalogueTrailingActions = if (hideStandaloneTopBar) catalogueTrailingActions else null,
                                 onWineAuraChanged = { wineAura = it },
-                                onMangaHeroTopChanged = { mangaHeroTopPx = it },
+                                onMangaHeroTopChanged = updateMangaHeroTop,
                                 onMangaSurfaceChanged = { mangaSurface = it },
                                         )
                                     }
@@ -2680,23 +2697,6 @@ fun BookshelfPage(
                         .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp),
                 ),
             ) {
-                if (isSignalTheme && !uiState.isSearch) {
-                    item(key = "signal-story-select") {
-                        SignalCharacterSelectHeader(
-                            books = displayBooks,
-                            isLocked = uiState::isBookLocked,
-                            onBookClick = { item ->
-                                if (uiState.isBookLocked(item)) {
-                                    onLockedBookClick(item.book.bookUrl)
-                                } else {
-                                    onBookClick(item.book, null)
-                                }
-                            },
-                            onBookLongClick = { item -> onBookLongClick(item.book, null) },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
                 if (showShelf) {
                     item(
                         key = "shelf-${showcaseStyle.key}-header"
@@ -2831,6 +2831,24 @@ fun BookshelfPage(
                         }
                     }
                 }
+                // Signal P3R 风格：将「选择下一段故事」下移到 3D 书架舞台之后（对齐图 2 排版：顶部直接展现 3D 书架，下方接故事选择与书籍列表）
+                if (isSignalTheme && !uiState.isSearch) {
+                    item(key = "signal-story-select") {
+                        SignalCharacterSelectHeader(
+                            books = displayBooks,
+                            isLocked = uiState::isBookLocked,
+                            onBookClick = { item ->
+                                if (uiState.isBookLocked(item)) {
+                                    onLockedBookClick(item.book.bookUrl)
+                                } else {
+                                    onBookClick(item.book, null)
+                                }
+                            },
+                            onBookLongClick = { item -> onBookLongClick(item.book, null) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 // 「书籍列表」标题 + 书目行：见山风格下位于首屏之下（书架项已撑满首屏），上滑可见。
                 item(key = "shelf-catalogue-heading") {
                     Wenku8ShelfCatalogueHeading(
@@ -2920,26 +2938,6 @@ fun BookshelfPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             showFastScroll = showFastScroll
         ) {
-            if (isSignalTheme && !uiState.isSearch) {
-                item(
-                    key = "signal-story-select",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    SignalCharacterSelectHeader(
-                        books = displayBooks,
-                        isLocked = uiState::isBookLocked,
-                        onBookClick = { item ->
-                            if (uiState.isBookLocked(item)) {
-                                onLockedBookClick(item.book.bookUrl)
-                            } else {
-                                onBookClick(item.book, null)
-                            }
-                        },
-                        onBookLongClick = { item -> onBookLongClick(item.book, null) },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
-                }
-            }
             if (discoveryLayout) {
                 item(
                     key = "wenku8-${showcaseStyle.key}-header",
@@ -3072,6 +3070,26 @@ fun BookshelfPage(
                             }
                         }
                     }
+                }
+            }
+            if (isSignalTheme && !uiState.isSearch) {
+                item(
+                    key = "signal-story-select",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    SignalCharacterSelectHeader(
+                        books = displayBooks,
+                        isLocked = uiState::isBookLocked,
+                        onBookClick = { item ->
+                            if (uiState.isBookLocked(item)) {
+                                onLockedBookClick(item.book.bookUrl)
+                            } else {
+                                onBookClick(item.book, null)
+                            }
+                        },
+                        onBookLongClick = { item -> onBookLongClick(item.book, null) },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
                 }
             }
             if (!hideCatalogueForShowcase) itemsIndexed(displayBooks, key = { _, item -> item.book.bookUrl }) { index, bookUi ->

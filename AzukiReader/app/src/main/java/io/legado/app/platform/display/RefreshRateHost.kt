@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
+import android.view.View
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -41,6 +43,7 @@ fun ApplyRefreshRate(target: Int, requestUnsupportedRate: Boolean = false) {
         val window = activity.window
         val originalMode = window.attributes.preferredDisplayModeId
         val originalRate = window.attributes.preferredRefreshRate
+        val originalViewFrameRate = if (Build.VERSION.SDK_INT >= 35) view.requestedFrameRate else 0f
         fun apply() {
             val display = view.display ?: return
             val mode = selectRefreshMode(display.supportedModes, display.mode, target)
@@ -53,7 +56,22 @@ fun ApplyRefreshRate(target: Int, requestUnsupportedRate: Boolean = false) {
                 attributes.preferredRefreshRate = rate
                 window.attributes = attributes
             }
+            if (Build.VERSION.SDK_INT >= 35) {
+                val desiredViewRate = if (rate > 0f) rate else View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+                if (view.requestedFrameRate != desiredViewRate) {
+                    view.requestedFrameRate = desiredViewRate
+                }
+            }
         }
+        val attachListener = if (view.display == null) {
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    apply()
+                    v.removeOnAttachStateChangeListener(this)
+                }
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            }.also { view.addOnAttachStateChangeListener(it) }
+        } else null
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) apply() }
         val manager = activity.getSystemService(DisplayManager::class.java)
         val listener = object : DisplayManager.DisplayListener {
@@ -65,11 +83,15 @@ fun ApplyRefreshRate(target: Int, requestUnsupportedRate: Boolean = false) {
         manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
         apply()
         onDispose {
+            attachListener?.let { view.removeOnAttachStateChangeListener(it) }
             lifecycle.removeObserver(observer)
             manager.unregisterDisplayListener(listener)
             window.attributes = window.attributes.apply {
                 preferredDisplayModeId = originalMode
                 preferredRefreshRate = originalRate
+            }
+            if (Build.VERSION.SDK_INT >= 35) {
+                view.requestedFrameRate = originalViewFrameRate
             }
         }
     }

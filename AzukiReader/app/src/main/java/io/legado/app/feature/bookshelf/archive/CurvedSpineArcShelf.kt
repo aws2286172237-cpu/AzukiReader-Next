@@ -213,40 +213,17 @@ fun CurvedSpineArcShelf(
                     orientation = Orientation.Horizontal,
                     onDragStopped = { v -> onDragStopped(v) },
                 ),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterStart,
         ) {
-            // 每侧最多渲染 9 本（总计最多 19 本），确保铺满全宽并呈现清晰弧形纵深内收感
-            val halfSpanSlots = 9
+            // 选中书固定排在最左侧第一位完整展示封面，后续书脊向右弧形纵深排开；滑过的上一本从左侧淡出隐藏
+            val rightSpanSlots = 14
             val lanes = remember(poolCenter, count, infiniteLoop) {
-                val raw = ((poolCenter - halfSpanSlots)..(poolCenter + halfSpanSlots + 1)).toList()
+                val raw = ((poolCenter - 1)..(poolCenter + rightSpanSlots)).toList()
                 if (infiniteLoop && count > 1) raw
                 else raw.filter { it in 0 until count }
             }
-            val centerHalfDp = coverWidth.value * 0.50f + 28f
-            fun rawArcXDp(dist: Float): Float {
-                val ad = abs(dist)
-                val sd = if (dist >= 0f) 1f else -1f
-                return if (ad <= 1f) {
-                    dist * centerHalfDp
-                } else {
-                    val k = ad - 1f
-                    val compressed = 28.5f * ((1f - 0.86f.pow(k)) / (1f - 0.86f))
-                    sd * (centerHalfDp + compressed)
-                }
-            }
-            // 关闭无限循环时动态平衡整组书架的水平重心：
-            // 默认第 1 本（focus = 0）打开正面靠左舒展展示，右侧完整顺排剩余书脊，不再出现左半屏大面积空洞与右侧截断
-            val viewportHalfDp = maxWidth.value * 0.5f
-            val nonLoopBalanceShiftDp = if (!infiniteLoop && count > 1) {
-                val leftEdge = (rawArcXDp(0f - focusAnim.value) - coverWidth.value * 0.50f)
-                    .coerceAtLeast(-(viewportHalfDp - 14f))
-                val rightEdge = (rawArcXDp((count - 1) - focusAnim.value) + baseSpineWidth.value * 0.65f)
-                    .coerceAtMost(viewportHalfDp - 14f)
-                val desiredShift = -((leftEdge + rightEdge) * 0.5f)
-                desiredShift.coerceIn(-(viewportHalfDp * 0.42f), viewportHalfDp * 0.42f)
-            } else {
-                0f
-            }
+            val firstBookLeftDp = 20f
+            val firstStepDp = coverWidth.value + 16f
 
             lanes.forEach { lane ->
                 key(lane) {
@@ -255,37 +232,48 @@ fun CurvedSpineArcShelf(
                     val spineColor = spinePalette[bookIdx % spinePalette.size]
                     val focusDistance = lane - focusAnim.value
                     val absDist = abs(focusDistance)
-                    val signDir = if (focusDistance >= 0f) 1f else -1f
 
-                    // 居中旋正权重（宽过渡区间，让相邻两本都能如「图二」同步 3D 侧转衔接）
                     val focusWeight = (1f - (absDist / 1.05f)).coerceIn(0f, 1f).let { t ->
                         t * t * (3f - 2f * t)
                     }
 
-                    // 弧形外展压缩 X 坐标 + 非循环水平居中平衡偏移
-                    val arcX = rawArcXDp(focusDistance) + nonLoopBalanceShiftDp
-
-                    // 纵深弧线缩放：正中 1.04x -> 两侧沿外凸弧面平滑退远收敛至 0.42x
-                    val normDist = (absDist / halfSpanSlots.toFloat()).coerceIn(0f, 1f)
-                    val depthScale = (0.92f * (1f - normDist * 0.56f)).coerceIn(0.40f, 0.94f) + 0.10f * focusWeight
-                    val arcY = normDist * normDist * 10f - focusWeight * 5f
-                    val arcAlpha = (1f - normDist.pow(2.2f) * 0.52f).coerceIn(0.40f, 1f)
-
-                    // 3D 外展偏航角（对齐参考图 2 凸弧）：
-                    // 左翼（signDir < 0）用负 rotationY 朝左外侧展开（近中心右缘更高更近）；
-                    // 右翼（signDir > 0）用正 rotationY 朝右外侧展开（近中心左缘更高更近）；正中平滑旋正到 0°。
-                    val flankTiltY = signDir * (20f + normDist * 28f)
-                    val turnRotY = if (focusWeight > 0.15f) {
-                        val turnProgress = ((focusWeight - 0.15f) / 0.85f).coerceIn(0f, 1f)
-                        flankTiltY * (1f - turnProgress)
+                    val arcX: Float
+                    val depthScale: Float
+                    val arcY: Float
+                    val arcAlpha: Float
+                    val turnRotY: Float
+                    if (focusDistance >= 0f) {
+                        arcX = if (focusDistance <= 1f) {
+                            firstBookLeftDp + focusDistance * firstStepDp
+                        } else {
+                            val k = focusDistance - 1f
+                            val compressed = 28.5f * ((1f - 0.88f.pow(k)) / (1f - 0.88f))
+                            firstBookLeftDp + firstStepDp + compressed
+                        }
+                        val normDist = (focusDistance / rightSpanSlots.toFloat()).coerceIn(0f, 1f)
+                        depthScale = (0.94f * (1f - normDist * 0.48f)).coerceIn(0.46f, 0.94f) + 0.08f * focusWeight
+                        arcY = normDist * normDist * 10f - focusWeight * 5f
+                        arcAlpha = (1f - normDist.pow(2.2f) * 0.48f).coerceIn(0.42f, 1f)
+                        val flankTiltY = 20f + normDist * 28f
+                        turnRotY = if (focusWeight > 0.15f) {
+                            val turnProgress = ((focusWeight - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                            flankTiltY * (1f - turnProgress)
+                        } else {
+                            flankTiltY
+                        }
                     } else {
-                        flankTiltY
+                        val exitP = (-focusDistance).coerceIn(0f, 1.2f)
+                        arcX = firstBookLeftDp - exitP * (coverWidth.value * 0.95f)
+                        depthScale = (1.02f - exitP * 0.12f).coerceIn(0.85f, 1.02f)
+                        arcY = exitP * 4f
+                        arcAlpha = (1f - exitP / 0.85f).coerceIn(0f, 1f)
+                        turnRotY = -exitP * 18f
                     }
 
                     // 平滑宽度插值：从书脊宽无缝过渡到完整封面宽
-                    val showCoverFace = focusWeight > 0.22f
-                    val animatedWidth = lerp(baseSpineWidth, coverWidth, focusWeight)
-                    val zOrder = 30f - absDist
+                    val showCoverFace = focusWeight > 0.22f || focusDistance < 0f
+                    val animatedWidth = if (focusDistance < 0f) coverWidth else lerp(baseSpineWidth, coverWidth, focusWeight)
+                    val zOrder = if (focusDistance < 0f) 32f + focusDistance else 30f - focusDistance
 
                     Box(
                         modifier = Modifier

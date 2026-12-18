@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ private const val IMAGE_COLOR_EXTRACT_SIZE_PX = 128
 private const val IMAGE_QUANTIZE_BITMAP_MAX_SIZE = 64
 private const val IMAGE_MAX_QUANTIZE_COLORS = 64
 private const val IMAGE_FALLBACK_SEED_COLOR = 0xFF4285F4.toInt()
+private val seedColorCache = LruCache<String, Color>(128)
 
 suspend fun ImageLoader.extractSeedColor(
     context: Context,
@@ -61,20 +63,28 @@ fun rememberImageSeedColor(
     configureRequest: ImageRequest.Builder.() -> Unit = {},
 ): Color? {
     val context = LocalContext.current
-    var seedColor by remember { mutableStateOf<Color?>(null) }
+    val cacheKey = remember(data, requestKey) { "$data|$requestKey" }
+    var seedColor by remember(cacheKey) {
+        mutableStateOf(if (data == null) null else seedColorCache.get(cacheKey))
+    }
 
-    LaunchedEffect(imageLoader, requestKey) {
+    LaunchedEffect(imageLoader, cacheKey) {
         if (data == null) {
             seedColor = null
-        } else {
-            val extracted = imageLoader.extractSeedColor(
-                context = context,
-                data = data,
-                configureRequest = configureRequest
-            )
-            if (extracted != null) {
-                seedColor = extracted
-            }
+            return@LaunchedEffect
+        }
+        seedColorCache.get(cacheKey)?.let { cached ->
+            seedColor = cached
+            return@LaunchedEffect
+        }
+        val extracted = imageLoader.extractSeedColor(
+            context = context,
+            data = data,
+            configureRequest = configureRequest
+        )
+        if (extracted != null) {
+            seedColorCache.put(cacheKey, extracted)
+            seedColor = extracted
         }
     }
     return seedColor

@@ -3,6 +3,7 @@ package io.legado.app.feature.bookshelf.archive
 import android.graphics.Bitmap
 import android.graphics.RuntimeShader
 import android.os.Build
+import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -71,6 +72,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -103,7 +105,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bumptech.glide.Glide
+import androidx.core.graphics.drawable.toBitmap
+import coil3.SingletonImageLoader
+import coil3.asDrawable
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import io.legado.app.feature.bookshelf.ring.RingBook
 import io.legado.app.ui.theme.LegadoTheme
 import kotlinx.coroutines.Dispatchers
@@ -425,21 +432,41 @@ private fun pigmentOf(bitmap: Bitmap): Color? {
     return Color(channels[0], channels[1], channels[2])
 }
 
+private val coverAuraCache = LruCache<String, Color>(128)
+
 /** 加载封面缩略图并提取主色（见山 prepareColor）。 */
 @Composable
 internal fun rememberCoverAura(coverUrl: String?): Color? {
     val context = LocalContext.current
-    var color by remember { mutableStateOf<Color?>(null) }
+    var color by remember(coverUrl) {
+        mutableStateOf(coverUrl?.takeIf { it.isNotBlank() }?.let { coverAuraCache.get(it) })
+    }
     LaunchedEffect(coverUrl) {
-        if (coverUrl.isNullOrBlank()) {
+        val key = coverUrl?.takeIf { it.isNotBlank() }
+        if (key == null) {
             color = null
             return@LaunchedEffect
         }
-        color = withContext(Dispatchers.IO) {
+        coverAuraCache.get(key)?.let { cached ->
+            color = cached
+            return@LaunchedEffect
+        }
+        val extracted = withContext(Dispatchers.IO) {
             runCatching {
-                val bitmap = Glide.with(context).asBitmap().load(coverUrl).submit(72, 72).get()
+                val request = ImageRequest.Builder(context)
+                    .data(key)
+                    .size(72, 72)
+                    .allowHardware(false)
+                    .build()
+                val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
+                    ?: return@runCatching null
+                val bitmap = result.image.asDrawable(context.resources).toBitmap(72, 72)
                 pigmentOf(bitmap)
             }.getOrNull()
+        }
+        if (extracted != null) {
+            coverAuraCache.put(key, extracted)
+            color = extracted
         }
     }
     return color
@@ -848,12 +875,12 @@ private const val HERO_SHARPEN_AGSL = """
     uniform float strength;
     half4 main(float2 p) {
         half4 c = content.eval(p);
-        half4 sum = half4(0.0);
-        for (int i = 0; i < 8; i++) {
-            float a = float(i) * 0.785398;
-            sum += content.eval(p + float2(cos(a), sin(a)) * radius);
-        }
-        half4 blur = sum * 0.125;
+        half4 blur = (
+            content.eval(p + float2(radius, 0.0)) +
+            content.eval(p - float2(radius, 0.0)) +
+            content.eval(p + float2(0.0, radius)) +
+            content.eval(p - float2(0.0, radius))
+        ) * 0.25;
         half3 rgb = clamp(c.rgb + (c.rgb - blur.rgb) * strength, half3(0.0), half3(1.0));
         return half4(rgb, c.a);
     }
@@ -936,9 +963,6 @@ fun MangaHeroShelf(
     val moreSize = with(density) { 12.dp.toSp() }
     val hotTitleSize = with(density) { 12.dp.toSp() }
 
-    val aura = rememberCoverAura(current.coverUrl)
-    LaunchedEffect(aura) { onAuraChanged(aura) }
-
     // 「书架」区色板：当前书封面取色（与简介页同一套），400ms 插值过渡；取色未就绪时退回当前主题。
     val fallbackScheme = MaterialTheme.colorScheme
     val scheme = heroTheme(current) ?: fallbackScheme
@@ -962,12 +986,16 @@ fun MangaHeroShelf(
             null
         } else null
     }
-    val heroRenderEffect = heroSharpen?.let {
-        android.graphics.RenderEffect.createRuntimeShaderEffect(it, "content").asComposeRenderEffect()
+    val heroRenderEffect = remember(heroSharpen) {
+        heroSharpen?.let {
+            android.graphics.RenderEffect.createRuntimeShaderEffect(it, "content").asComposeRenderEffect()
+        }
     }
-    val heroSharpenModifier = if (heroRenderEffect != null) {
-        Modifier.graphicsLayer { renderEffect = heroRenderEffect }
-    } else Modifier
+    val heroSharpenModifier = remember(heroRenderEffect) {
+        if (heroRenderEffect != null) {
+            Modifier.graphicsLayer { renderEffect = heroRenderEffect }
+        } else Modifier
+    }
 
     // 简介页同款渐变（按 hero 高度 H 定比例，与 BookInfoBackdrop 的 0.38 / 0.75 / 1.13 比例对齐）。
     val heroPx = with(density) { heroHeight.toPx() }
@@ -1007,23 +1035,26 @@ fun MangaHeroShelf(
                 // hero 底边以下已被 surface 完全覆盖，无需让封面再往下铺（否则 Crop 会按整块高放大、裁掉封面两侧）。
                 heroCover(book, Modifier.fillMaxWidth().height(heroHeight).then(heroSharpenModifier))
                 // 简介页 BookInfoBackdrop 同款：封面 → 封面取色 surface 的柔和渐变（无模糊、无压黑）。
+                val heroBackdropBrush = remember(pageSurface, fadeStartPx, bandTopPx, bandMidPx, bandEndPx, heroPx, tailStartPx, boxPx) {
+                    val h = boxPx.coerceAtLeast(1f)
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        (fadeStartPx / h).coerceIn(0f, 1f) to Color.Transparent,
+                        (bandTopPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.62f),
+                        (bandMidPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.78f),
+                        (bandEndPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.90f),
+                        (heroPx / h).coerceIn(0f, 1f) to pageSurface,
+                        (tailStartPx / h).coerceIn(0f, 1f) to pageSurface,
+                        1f to pageSurface.copy(alpha = 0f),
+                    )
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .drawBehind {
-                            val h = size.height.coerceAtLeast(1f)
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    (fadeStartPx / h).coerceIn(0f, 1f) to Color.Transparent,
-                                    (bandTopPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.62f),
-                                    (bandMidPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.78f),
-                                    (bandEndPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.90f),
-                                    (heroPx / h).coerceIn(0f, 1f) to pageSurface,
-                                    (tailStartPx / h).coerceIn(0f, 1f) to pageSurface,
-                                    1f to pageSurface.copy(alpha = 0f),
-                                )
-                            )
+                        .drawWithCache {
+                            onDrawBehind {
+                                drawRect(heroBackdropBrush)
+                            }
                         }
                 )
                 // 文字区随封面一起平移：书名、作者·进度、简介、页点都在页内，底对齐 hero 底边。

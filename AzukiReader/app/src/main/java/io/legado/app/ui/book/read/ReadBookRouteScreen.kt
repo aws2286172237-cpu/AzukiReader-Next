@@ -92,7 +92,9 @@ import io.legado.app.feature.reader.core.model.readerBackgroundAlpha
 import io.legado.app.feature.reader.core.transition.ReaderPageTurnSpeed
 import io.legado.app.feature.reader.core.transition.ReaderTransitionMode
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
+import io.legado.app.feature.reader.sharecard.ExcerptShareSheet
 import io.legado.app.help.IntentHelp
+import io.legado.app.utils.share
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
 import io.legado.app.model.translation.TranslationChapterStatus
@@ -811,7 +813,13 @@ fun ReadBookRouteScreen(
                             Modifier
                         }
                     )
-                    .layerBackdrop(menuBackdrop)
+                    .then(
+                        if (!readerFlatUi && (state.menuVisible || state.searchMenuVisible || state.activeSheet != null)) {
+                            Modifier.layerBackdrop(menuBackdrop)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .then(
                         if (selectionBackdrop != null) {
                             with(selectionBackdrop) { Modifier.recordReaderWhileSelecting(selectionMenuState) }
@@ -962,6 +970,11 @@ fun ReadBookRouteScreen(
             ) {
                 TranslationThinkingCapsule()
             }
+            ExcerptShareSheet(
+                payload = controller.excerptSharePayload,
+                onDismiss = controller::dismissExcerptShare,
+                onPlainShare = { payload -> controller.activity.share(payload.quote) },
+            )
             if (featureOverlaysInitialized) {
                 // 正文内新做的悬浮窗（分配角色 / 分配表 / AI 分配 / 背景音乐 / 听书下载）用底栏
                 // 同一份模糊与玻璃数据源；消费方是 CastSheetCard 里的 LocalCastSheetVisuals。

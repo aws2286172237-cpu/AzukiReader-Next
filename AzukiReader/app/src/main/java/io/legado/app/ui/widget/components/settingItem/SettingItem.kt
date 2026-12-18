@@ -226,6 +226,49 @@ fun SettingItem(
     }
 
     val flatUi = LocalFlatUiEnabled.current
+    if (LegadoTheme.isSignal) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            io.legado.app.ui.theme.P3rSettingRow(
+                title = title,
+                description = description,
+                option = option,
+                enabled = enabled,
+                leading = leading,
+                trailing = trailing,
+                onClick = if (hasAction) {
+                    {
+                        when {
+                            dropdownMenu != null -> showMenu = true
+                            isExpandable -> onExpandChange.invoke(!expanded)
+                            else -> onClick?.invoke()
+                        }
+                    }
+                } else null,
+                onLongClick = if (dropdownMenu != null || onLongClick != null) {
+                    {
+                        if (dropdownMenu != null) showMenu = true
+                        onLongClick?.invoke()
+                    }
+                } else null,
+            )
+            if (isExpandable) {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(expandFrom = Alignment.Top),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 8.dp, bottom = 8.dp, top = 4.dp)
+                    ) {
+                        expandContent.invoke(this)
+                    }
+                }
+            }
+        }
+        return
+    }
     SettingCard(
         modifier = modifier
             .fillMaxWidth()

@@ -31,9 +31,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -44,11 +46,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStore
 import io.legado.app.feature.bookshelf.archive.BookshelfShowcaseStyle
 import io.legado.app.ui.config.themeConfig.TagColorPair
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.resolveOverlayGlassTileColor
 import io.legado.app.ui.widget.components.divider.PillHeaderDivider
@@ -59,6 +63,8 @@ import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -484,6 +490,24 @@ fun BookshelfConfigSheet(
                 },
             )
 
+            val appShellGateway = koinInject<AppShellSettingsGateway>()
+            val shellScope = rememberCoroutineScope()
+            val hideBottomBarLabels =
+                LocalAppUiConfiguration.current.appShell.labelVisibilityMode == "unlabeled"
+            CompactSwitchSettingItem(
+                title = "隐藏底部导航栏文字",
+                description = "开启后主界面悬浮底栏仅显示图标",
+                checked = hideBottomBarLabels,
+                color = itemTileColor,
+                onCheckedChange = { hide ->
+                    shellScope.launch {
+                        appShellGateway.update {
+                            it.copy(labelVisibilityMode = if (hide) "unlabeled" else "auto")
+                        }
+                    }
+                },
+            )
+
             CompactSliderSettingItem(
                 title = stringResource(R.string.bookshelf_update_limit),
                 description = if (settings.bookshelfRefreshingLimit <= 0) {
@@ -554,23 +578,26 @@ private fun BookshelfShowcaseStyleSelector(
             ) {
                 rowOptions.forEach { (style, label) ->
                     val selected = style == selectedStyle
-                    val shape = RoundedCornerShape(14.dp)
-                    val bgColor = if (isGlobalGlassBlurActive()) {
-                        resolveOverlayGlassTileColor(selected = selected)
-                    } else if (selected) {
-                        LegadoTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    } else {
-                        LegadoTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                    val isSignal = io.legado.app.ui.theme.SignalDesign.enabled
+                    val shape = if (isSignal) io.legado.app.ui.theme.SignalDesign.shapes.small else RoundedCornerShape(14.dp)
+                    val bgColor = when {
+                        isSignal && selected -> Color.White
+                        isSignal -> Color(0xFF041547)
+                        isGlobalGlassBlurActive() -> resolveOverlayGlassTileColor(selected = selected)
+                        selected -> LegadoTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        else -> LegadoTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
                     }
-                    val borderColor = if (selected) {
-                        LegadoTheme.colorScheme.primary.copy(alpha = 0.65f)
-                    } else {
-                        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    val borderColor = when {
+                        isSignal && selected -> io.legado.app.ui.theme.SignalDesign.scarlet
+                        isSignal -> io.legado.app.ui.theme.SignalDesign.p3rCyan.copy(alpha = 0.68f)
+                        selected -> LegadoTheme.colorScheme.primary.copy(alpha = 0.65f)
+                        else -> LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                     }
-                    val textColor = if (selected) {
-                        LegadoTheme.colorScheme.primary
-                    } else {
-                        LegadoTheme.colorScheme.onSurfaceVariant
+                    val textColor = when {
+                        isSignal && selected -> io.legado.app.ui.theme.SignalDesign.p3rNavy
+                        isSignal -> io.legado.app.ui.theme.SignalDesign.p3rCyan
+                        selected -> LegadoTheme.colorScheme.primary
+                        else -> LegadoTheme.colorScheme.onSurfaceVariant
                     }
                     Box(
                         modifier = Modifier
@@ -578,7 +605,7 @@ private fun BookshelfShowcaseStyleSelector(
                             .height(40.dp)
                             .clip(shape)
                             .background(bgColor)
-                            .border(if (selected) 1.dp else 0.5.dp, borderColor, shape)
+                            .border(if (selected) 1.5.dp else 0.8.dp, borderColor, shape)
                             .clickable(role = Role.RadioButton) { onSelectStyle(style) },
                         contentAlignment = Alignment.Center,
                     ) {

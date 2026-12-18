@@ -820,7 +820,7 @@ private fun ChatMessageItem(
         if (isUser) {
             GlassCard(
                 containerColor = LegadoTheme.colorScheme.secondaryContainer,
-                border = if (isSignal) BorderStroke(1.dp, SignalDesign.scarlet) else null,
+                border = if (isSignal) BorderStroke(1.2.dp, SignalDesign.p3rCobalt) else null,
                 modifier = Modifier.fillMaxWidth(0.86f)
             ) {
                 Column(

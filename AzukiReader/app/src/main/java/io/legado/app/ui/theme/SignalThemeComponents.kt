@@ -1,7 +1,7 @@
 package io.legado.app.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,21 +13,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.legado.app.R
+import androidx.compose.ui.unit.sp
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.text.AppText
 
@@ -35,31 +35,36 @@ import io.legado.app.ui.widget.components.text.AppText
 internal fun SignalBackgroundDecoration() {
     val dark = LegadoTheme.isDark
     Box(modifier = Modifier.fillMaxSize()) {
-        Image(
-            painter = painterResource(R.drawable.p5_redline_accent),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .width(146.dp)
-                .height(158.dp)
-                .alpha(if (dark) 0.13f else 0.075f),
-        )
         Canvas(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopEnd)
                 .fillMaxWidth()
-                .height(28.dp),
+                .height(168.dp),
         ) {
+            val w = size.width
+            val h = size.height
+            // P3R 顶部右侧海蓝斜切光束与水波细线
+            val beam = Path().apply {
+                moveTo(w * 0.62f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, h * 0.72f)
+                lineTo(w * 0.48f, h * 0.72f)
+                close()
+            }
+            drawPath(
+                path = beam,
+                color = (if (dark) SignalDesign.p3rCyan else SignalDesign.p3rCobalt)
+                    .copy(alpha = if (dark) 0.12f else 0.06f),
+            )
             val step = 18.dp.toPx()
-            val stroke = 0.7.dp.toPx()
-            val count = (size.width / step).toInt() + 1
+            val stroke = 0.8.dp.toPx()
+            val count = (w / step).toInt() + 1
             repeat(count) { index ->
                 val x = index * step
                 drawLine(
-                    color = SignalDesign.cyan.copy(alpha = if (dark) 0.16f else 0.10f),
-                    start = androidx.compose.ui.geometry.Offset(x, 0f),
-                    end = androidx.compose.ui.geometry.Offset(x + size.height * 0.55f, size.height),
+                    color = SignalDesign.p3rCyan.copy(alpha = if (dark) 0.16f else 0.14f),
+                    start = Offset(x, 0f),
+                    end = Offset(x + 28.dp.toPx() * 0.55f, 28.dp.toPx()),
                     strokeWidth = stroke,
                 )
             }
@@ -72,10 +77,10 @@ internal fun SignalTopBarAccent() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(2.dp)
+            .height(2.5.dp)
             .background(
                 Brush.horizontalGradient(
-                    listOf(SignalDesign.scarlet, SignalDesign.cyan, SignalDesign.lime),
+                    listOf(SignalDesign.p3rNavy, SignalDesign.p3rCobalt, SignalDesign.p3rCyan),
                 ),
             ),
     )
@@ -86,57 +91,96 @@ internal fun SignalStylePreview(modifier: Modifier = Modifier) {
     val dark = LegadoTheme.isDark
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (dark) SignalDesign.cyan.copy(alpha = 0.8f) else SignalDesign.scarlet.copy(alpha = 0.72f),
+        containerColor = if (dark) SignalDesign.p3rNavy else Color.White,
+        border = BorderStroke(
+            1.5.dp,
+            if (dark) SignalDesign.p3rCyan.copy(alpha = 0.85f) else SignalDesign.p3rCobalt.copy(alpha = 0.82f),
         ),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(98.dp),
+                .height(104.dp)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            SignalDesign.p3rNavy,
+                            SignalDesign.p3rCobalt,
+                            SignalDesign.p3rAzure,
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(900f, 320f),
+                    ),
+                ),
         ) {
-            Image(
-                painter = painterResource(R.drawable.zzz_hall_keyvisual),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().alpha(if (dark) 0.34f else 0.23f),
-            )
+            // P3R 水波折射与斜切白光
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val shard = Path().apply {
+                    moveTo(w * 0.66f, 0f)
+                    lineTo(w * 0.84f, 0f)
+                    lineTo(w * 0.72f, h)
+                    lineTo(w * 0.54f, h)
+                    close()
+                }
+                drawPath(shard, Color.White.copy(alpha = 0.14f))
+                drawCircle(
+                    color = SignalDesign.p3rCyan.copy(alpha = 0.22f),
+                    radius = h * 0.72f,
+                    center = Offset(w * 0.86f, h * 0.5f),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+                drawLine(
+                    color = SignalDesign.p3rCyan.copy(alpha = 0.55f),
+                    start = Offset(0f, h - 2.dp.toPx()),
+                    end = Offset(w, h - 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (dark) 0.30f else 0.38f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "NEW ERIDU  /  INTER-KNOT 01",
+                        text = "DARK HOUR  //  BLUE SIGNAL",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SignalDesign.lime,
+                        color = SignalDesign.p3rCyan,
+                        fontWeight = FontWeight.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(5.dp))
+                    Spacer(Modifier.height(4.dp))
                     AppText(
-                        text = "PHANTOM SIGNAL",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = "RELOAD SIGNAL",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontStyle = FontStyle.Italic,
+                            letterSpacing = (-0.5).sp,
+                        ),
                         color = Color.White,
                         fontWeight = FontWeight.Black,
                     )
                     AppText(
-                        text = "P5 × ZZZ  ·  STORY SELECT",
+                        text = "P3R OCEAN BLUE  ·  UNIFIED UI",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = SignalDesign.p3rIce,
                     )
                 }
-                Image(
-                    painter = painterResource(R.drawable.p5r_official_logo),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.width(66.dp).height(52.dp).alpha(0.92f),
-                )
+                Box(
+                    modifier = Modifier
+                        .background(Color.White, SignalDesign.cover)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    AppText(
+                        text = "P3R",
+                        style = MaterialTheme.typography.titleMedium.copy(fontStyle = FontStyle.Italic),
+                        color = SignalDesign.p3rCobalt,
+                        fontWeight = FontWeight.Black,
+                    )
+                }
             }
         }
         Row(
@@ -144,10 +188,10 @@ internal fun SignalStylePreview(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SignalChip("PHANTOM", SignalDesign.scarlet, Color.White)
-            SignalChip("ROPELINE", SignalDesign.lime, SignalDesign.ink)
+            SignalChip("RELOAD", SignalDesign.p3rCobalt, Color.White)
+            SignalChip("SEES", SignalDesign.p3rCyan, SignalDesign.p3rNavy)
             AppText(
-                text = "阅读正文保留舒适纸色与原字号",
+                text = "全站深海蓝统一 · 正文保留舒适阅读",
                 style = MaterialTheme.typography.labelSmall,
                 color = LegadoTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -169,6 +213,7 @@ private fun SignalChip(label: String, background: Color, foreground: Color) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = foreground,
+            fontWeight = FontWeight.Black,
             maxLines = 1,
         )
     }
@@ -184,13 +229,13 @@ internal fun SignalChatNameplate(isUser: Boolean, assistantLabel: String = "") {
         Box(
             modifier = Modifier
                 .size(7.dp)
-                .background(if (isUser) SignalDesign.scarlet else SignalDesign.cyan, CircleShape),
+                .background(if (isUser) SignalDesign.p3rCobalt else SignalDesign.p3rCyan, CircleShape),
         )
-        val faction = if (isUser) "P5  /  PLAYER" else "ZZZ  /  INTER-KNOT"
+        val faction = if (isUser) "SEES  /  READER" else "RELOAD  /  NAVIGATOR"
         AppText(
             text = if (!isUser && assistantLabel.isNotBlank()) "$faction  ·  $assistantLabel" else faction,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isUser) SignalDesign.scarlet else LegadoTheme.colorScheme.secondary,
+            color = if (isUser) SignalDesign.p3rCobalt else LegadoTheme.colorScheme.secondary,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

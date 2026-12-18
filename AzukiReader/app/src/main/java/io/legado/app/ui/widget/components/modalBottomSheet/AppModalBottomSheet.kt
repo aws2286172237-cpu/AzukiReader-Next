@@ -391,28 +391,42 @@ fun AppModalBottomSheet(
                     motionScheme = if (LegadoTheme.isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
                     shapes = androidx.compose.material3.MaterialTheme.shapes
                 ) {
-                    val sheetShape = if (LegadoTheme.isWenku8) {
-                        androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-                    } else if (isMochi) {
-                        MochiModalTopShape
-                    } else {
-                        BottomSheetDefaults.ExpandedShape
+                    val isSignalSheet = LegadoTheme.isSignal
+                    val sheetShape = when {
+                        isSignalSheet -> androidx.compose.foundation.shape.CutCornerShape(topStart = 18.dp, topEnd = 28.dp)
+                        LegadoTheme.isWenku8 -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+                        isMochi -> MochiModalTopShape
+                        else -> BottomSheetDefaults.ExpandedShape
                     }
                     ModalBottomSheet(
                         onDismissRequest = onDismissRequest,
-                        modifier = if (wantGlassSheet) {
-                            Modifier.border(width = 1.dp, brush = videoGlassBorder, shape = sheetShape)
-                        } else {
-                            Modifier
+                        modifier = when {
+                            isSignalSheet -> Modifier.border(
+                                width = 2.dp,
+                                color = io.legado.app.ui.theme.SignalDesign.p3rCyan.copy(alpha = 0.85f),
+                                shape = sheetShape,
+                            )
+                            wantGlassSheet -> Modifier.border(width = 1.dp, brush = videoGlassBorder, shape = sheetShape)
+                            else -> Modifier
                         },
                         sheetState = sheetState,
                         shape = sheetShape,
-                        containerColor = sheetContainerColor,
-                        contentColor = sheetContentColor,
-                        tonalElevation = if (flatUi || wantGlassSheet) 0.dp else BottomSheetDefaults.Elevation,
-                        scrimColor = if (wantGlassSheet) glassScrimColor else BottomSheetDefaults.ScrimColor,
+                        containerColor = if (isSignalSheet) Color(0xFF061E6E) else sheetContainerColor,
+                        contentColor = if (isSignalSheet) Color.White else sheetContentColor,
+                        tonalElevation = if (isSignalSheet || flatUi || wantGlassSheet) 0.dp else BottomSheetDefaults.Elevation,
+                        scrimColor = if (isSignalSheet) Color(0xAA020921) else if (wantGlassSheet) glassScrimColor else BottomSheetDefaults.ScrimColor,
                         dragHandle = {
-                            if (isMochi) {
+                            if (isSignalSheet) {
+                                Box(
+                                    Modifier
+                                        .padding(top = 10.dp, bottom = 10.dp)
+                                        .size(width = 48.dp, height = 5.dp)
+                                        .background(
+                                            io.legado.app.ui.theme.SignalDesign.p3rCyan,
+                                            androidx.compose.foundation.shape.CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp),
+                                        )
+                                )
+                            } else if (isMochi) {
                                 Box(
                                     Modifier
                                         .padding(top = 6.dp, bottom = 13.dp)
@@ -472,16 +486,23 @@ fun AppModalBottomSheet(
                                         }
 
                                         if (!title.isNullOrEmpty()) {
-                                            Text(
-                                                text = title,
-                                                style = if (isMochi) MochiTheme.textStyles.navTitle
-                                                    else LegadoTheme.typography.titleMediumEmphasized,
-                                                color = sheetContentColor,
-                                                textAlign = TextAlign.Center,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 56.dp)
-                                            )
+                                            if (isSignalSheet) {
+                                                io.legado.app.ui.theme.P3rSectionHeader(
+                                                    title = title,
+                                                    modifier = Modifier.padding(horizontal = 44.dp),
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = title,
+                                                    style = if (isMochi) MochiTheme.textStyles.navTitle
+                                                        else LegadoTheme.typography.titleMediumEmphasized,
+                                                    color = sheetContentColor,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 56.dp)
+                                                )
+                                            }
                                         }
 
                                         if (endAction != null) {

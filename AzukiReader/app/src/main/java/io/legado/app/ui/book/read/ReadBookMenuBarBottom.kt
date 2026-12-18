@@ -133,8 +133,7 @@ internal fun MenuBottomBar(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
             )
-            .padding(top = 8.dp, bottom = contentBottomPadding)
-            .animateContentSize(),
+            .padding(top = 8.dp, bottom = contentBottomPadding),
     ) {
         if (state.menuConfig.showBrightnessView == "1") {
             BrightnessBar(

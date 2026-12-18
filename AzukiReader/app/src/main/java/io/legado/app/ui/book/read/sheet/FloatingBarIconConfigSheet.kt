@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read.sheet
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -109,6 +110,8 @@ private fun ButtonIconConfigSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
             ReorderableConfigList(

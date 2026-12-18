@@ -16,6 +16,9 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
@@ -57,6 +60,7 @@ import io.legado.app.feature.reader.legacy.LegacyReaderPaginationStyleFactory
 import io.legado.app.feature.reader.legacy.collectLegacyReaderPaginationBatch
 import io.legado.app.feature.reader.legacy.failureReasonFor
 import io.legado.app.feature.reader.legacy.paginateLegacyReaderChapterSafely
+import io.legado.app.feature.reader.sharecard.ExcerptSharePayload
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.help.TTS
@@ -152,6 +156,13 @@ class ReadBookController(
     // 本类未处理的 Effect 交给这个宿主注册的兜底回调
     var onUnhandledEffect: (ReadBookEffect) -> Unit = {}
     var onClose: (() -> Unit)? = null
+
+    var excerptSharePayload by mutableStateOf<ExcerptSharePayload?>(null)
+        private set
+
+    fun dismissExcerptShare() {
+        excerptSharePayload = null
+    }
 
     // 页面状态
     var pageChanged: Boolean = false
@@ -2414,7 +2425,20 @@ class ReadBookController(
         } else {
             when (item.id) {
                 R.id.menu_copy -> activity.sendToClip(selectedText)
-                R.id.menu_share_str -> activity.share(selectedText)
+                R.id.menu_share_str -> {
+                    val text = selectedText.trim()
+                    if (text.isNotEmpty()) {
+                        val book = ReadBook.book
+                        excerptSharePayload = ExcerptSharePayload(
+                            quote = text,
+                            bookName = book?.name.orEmpty(),
+                            author = book?.author.orEmpty(),
+                            chapterTitle = book?.durChapterTitle.orEmpty(),
+                            chapterIndex = book?.durChapterIndex ?: 0,
+                            totalChapters = book?.totalChapterNum ?: 0,
+                        )
+                    }
+                }
                 R.id.menu_browser -> {
                     runCatching {
                         val intent = if (selectedText.isAbsUrl()) {

@@ -354,6 +354,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
+                runCatching {
+                    db.query("PRAGMA cache_size = -8192").use { it.moveToFirst() }
+                    db.query("PRAGMA mmap_size = 67108864").use { it.moveToFirst() }
+                    db.query("PRAGMA temp_store = MEMORY").use { it.moveToFirst() }
+                    db.query("PRAGMA synchronous = NORMAL").use { it.moveToFirst() }
+                    db.query("PRAGMA busy_timeout = 5000").use { it.moveToFirst() }
+                }
                 // 伴生分组默认隐藏，仅「全部」默认显示；已有数据库不受影响，用户仍可在分组管理中手动开启
                 @Language("sql")
                 val insertBookGroupAllSql = """
@@ -453,22 +460,38 @@ abstract class AppDatabase : RoomDatabase() {
                     where not exists (select * from book_groups where groupId = ${BookGroup.IdError})
                 """.trimIndent()
                 db.execSQL(insertBookGroupErrorSql)
-                @Language("sql")
-                val upBookSourceLoginUiSql =
-                    "update book_sources set loginUi = null where loginUi = 'null'"
-                db.execSQL(upBookSourceLoginUiSql)
-                @Language("sql")
-                val upRssSourceLoginUiSql =
-                    "update rssSources set loginUi = null where loginUi = 'null'"
-                db.execSQL(upRssSourceLoginUiSql)
-                @Language("sql")
-                val upHttpTtsLoginUiSql =
-                    "update httpTTS set loginUi = null where loginUi = 'null'"
-                db.execSQL(upHttpTtsLoginUiSql)
-                @Language("sql")
-                val upHttpTtsConcurrentRateSql =
-                    "update httpTTS set concurrentRate = '0' where concurrentRate is null"
-                db.execSQL(upHttpTtsConcurrentRateSql)
+                db.query("select 1 from book_sources where loginUi = 'null' limit 1").use {
+                    if (it.moveToFirst()) {
+                        @Language("sql")
+                        val upBookSourceLoginUiSql =
+                            "update book_sources set loginUi = null where loginUi = 'null'"
+                        db.execSQL(upBookSourceLoginUiSql)
+                    }
+                }
+                db.query("select 1 from rssSources where loginUi = 'null' limit 1").use {
+                    if (it.moveToFirst()) {
+                        @Language("sql")
+                        val upRssSourceLoginUiSql =
+                            "update rssSources set loginUi = null where loginUi = 'null'"
+                        db.execSQL(upRssSourceLoginUiSql)
+                    }
+                }
+                db.query("select 1 from httpTTS where loginUi = 'null' limit 1").use {
+                    if (it.moveToFirst()) {
+                        @Language("sql")
+                        val upHttpTtsLoginUiSql =
+                            "update httpTTS set loginUi = null where loginUi = 'null'"
+                        db.execSQL(upHttpTtsLoginUiSql)
+                    }
+                }
+                db.query("select 1 from httpTTS where concurrentRate is null limit 1").use {
+                    if (it.moveToFirst()) {
+                        @Language("sql")
+                        val upHttpTtsConcurrentRateSql =
+                            "update httpTTS set concurrentRate = '0' where concurrentRate is null"
+                        db.execSQL(upHttpTtsConcurrentRateSql)
+                    }
+                }
                 db.query("select * from keyboardAssists order by serialNo").use {
                     if (it.count == 0) {
                         DefaultData.keyboardAssists.forEach { keyboardAssist ->

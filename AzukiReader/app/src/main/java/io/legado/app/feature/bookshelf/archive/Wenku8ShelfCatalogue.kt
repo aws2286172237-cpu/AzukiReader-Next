@@ -2,6 +2,7 @@ package io.legado.app.feature.bookshelf.archive
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -94,6 +95,56 @@ fun Wenku8ShelfCatalogueHeading(
     modifier: Modifier = Modifier,
     trailingActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    if (io.legado.app.ui.theme.SignalDesign.enabled) {
+        val label = stringResource(R.string.wenku8_catalogue) + (bookCountBadge?.let { " ($it)" } ?: "")
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (onToggleShelf != null) Modifier.clickable(role = Role.Button, onClick = onToggleShelf) else Modifier),
+            ) {
+                io.legado.app.ui.theme.P3rSectionHeader(title = label)
+            }
+            if (trailingActions != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    content = trailingActions,
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .clip(io.legado.app.ui.theme.P3rTagShape)
+                        .background(io.legado.app.ui.theme.SignalDesign.p3rNavy)
+                        .border(1.2.dp, io.legado.app.ui.theme.SignalDesign.p3rCyan, io.legado.app.ui.theme.P3rTagShape)
+                        .clickable(role = Role.Button, onClick = onSort)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = sortLabel,
+                        fontSize = 11.5.sp,
+                        color = io.legado.app.ui.theme.SignalDesign.p3rCyan,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Default.Sort,
+                        contentDescription = stringResource(R.string.wenku8_catalogue_sort),
+                        modifier = Modifier.size(14.dp),
+                        tint = io.legado.app.ui.theme.SignalDesign.p3rCyan,
+                    )
+                }
+            }
+        }
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -193,13 +244,25 @@ fun Wenku8ShelfCatalogueRow(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val flatUi = LocalFlatUiEnabled.current
+    val isSignal = io.legado.app.ui.theme.SignalDesign.enabled
     val safeCoverWidth = coverWidthDp.coerceIn(40.dp, 88.dp)
     val safeCoverHeight = safeCoverWidth * 1.38f
-    val coverShape = remember { RoundedCornerShape(8.dp) }
+    val coverShape = remember(isSignal) {
+        if (isSignal) io.legado.app.ui.theme.SignalDesign.shapes.small else RoundedCornerShape(8.dp)
+    }
 
     Column(
         modifier
             .fillMaxWidth()
+            .then(
+                if (isSignal) Modifier
+                    .padding(vertical = 4.dp)
+                    .clip(io.legado.app.ui.theme.P3rRowShape)
+                    .background(Color(0xEB072372))
+                    .border(1.4.dp, io.legado.app.ui.theme.SignalDesign.p3rCyan.copy(alpha = 0.65f), io.legado.app.ui.theme.P3rRowShape)
+                    .padding(horizontal = 10.dp)
+                else Modifier
+            )
             .archiveShelfReveal(
                 LocalArchiveReveal.current,
                 ((order + 2).coerceIn(0, 8) * .045f),

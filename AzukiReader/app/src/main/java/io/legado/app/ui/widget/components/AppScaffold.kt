@@ -119,7 +119,7 @@ fun AppScaffold(
     val hazeState = if (
         !flatUi &&
         !disableContentSampling &&
-        (hasBars || alwaysDrawBehindBars || globalGlassBlur || themeSettings.enableBlur)
+        (hasBars || alwaysDrawBehindBars)
     ) {
         remember { HazeState() }
     } else null
@@ -170,8 +170,9 @@ fun AppScaffold(
     // 扁平化无背景图模式：全页（顶栏 + 内容区 + 底栏）统一为干净的同一纯白色（深色为纯黑/深炭），
     // 彻底消除“灰一块白一块”的两色分层感。
     val flatPageColor = resolveFlatBarSurfaceColor()
+    val isSignalOcean = LegadoTheme.isSignal && !hasImageBg
     val containerColor = when {
-        hasImageBg -> Color.Transparent
+        hasImageBg || isSignalOcean -> Color.Transparent
         flatUi -> flatPageColor
         else -> LegadoTheme.colorScheme.background
     }
@@ -269,6 +270,12 @@ fun AppScaffold(
 
             ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
                 Box(modifier = modifier.fillMaxSize()) {
+                    if (isSignalOcean && !LocalAppBackgroundRendered.current) {
+                        io.legado.app.ui.theme.P3rOceanStageBackdrop(
+                            modifier = Modifier.fillMaxSize(),
+                            watermark = "RELOAD",
+                        )
+                    }
                     if (mochiBackdrop == null && !mochiScrollBlur && couiBackdrop == null &&
                         (!LocalAppBackgroundRendered.current || hazeState != null || topBarBackgroundBackdrop != null)
                     ) {

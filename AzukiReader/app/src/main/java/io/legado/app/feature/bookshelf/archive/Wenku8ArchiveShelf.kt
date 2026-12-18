@@ -174,17 +174,15 @@ fun Wenku8ArchiveShelf(
             val focusFootprint = spine * (1f - 0.26f) + cover * 0.88f
             // 选中书抽出时向左前方的位移（书壳被拉向读者），贴左 / 居中锚点都要把它算进去。
             val pullOffset = cover * .84f * ArchiveShelfGeometry.depthX
-            // 多本：选中书贴左（参考图 6），当前书固定在左侧、后面的书依次向右排，左侧不再露书脊；
-            // 单本：仍整体居中（参考图 3），书壳中心落在屏宽中点。
-            val anchorLeft = count > 1
+            // 选中书统一居中显示，左右两侧保留自然书脊纵深排列
+            val anchorLeft = false
             val leftAnchor = 20f + if (effects.shelf3d) pullOffset + (focusFootprint - footprint) * 0.35f else 0f
             val center = when {
                 anchorLeft -> leftAnchor
                 effects.shelf3d -> width / 2f - focusFootprint / 2f + pullOffset + (focusFootprint - footprint) * 0.35f
                 else -> (width - cover) / 2f
             }
-            // 贴左模式下，左侧 20dp 以内是「上一本」滑出画面的区域，整体裁掉，静止时左边缘不露书。
-            val clipLeftDp = if (anchorLeft) 20f else 0f
+            val clipLeftDp = 0f
             val clipLeftPx = clipLeftDp * density
             val radius = ceil((width / 2 + footprint + cover) / pitch).toInt()
             val lanes = remember(count, poolCenter, radius, infiniteLoop) {

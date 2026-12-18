@@ -252,14 +252,18 @@ fun ExploreShowScreen(
             else -> 20.dp
         }
         val activeCategoryTitle = state.selectedKindTitle ?: title
-        val openBook: (SearchBook, String?) -> Unit = { book, coverKey ->
-            onIntent(ExploreShowIntent.OpenBook(book, coverKey))
+        val openBook: (SearchBook, String?) -> Unit = remember(onIntent) {
+            { book, coverKey -> onIntent(ExploreShowIntent.OpenBook(book, coverKey)) }
         }
-        val openPreview: (SearchBook, String?) -> Unit = { book, coverKey ->
-            previewBook = book
-            previewSharedCoverKey = coverKey
+        val openPreview: (SearchBook, String?) -> Unit = remember {
+            { book, coverKey ->
+                previewBook = book
+                previewSharedCoverKey = coverKey
+            }
         }
-        val loadMoreCallback: () -> Unit = { onIntent(ExploreShowIntent.LoadMore) }
+        val loadMoreCallback: () -> Unit = remember(onIntent) {
+            { onIntent(ExploreShowIntent.LoadMore) }
+        }
         val footerSlot: @Composable () -> Unit = {
             ExploreShowLoadMoreFooter(
                 state = state,

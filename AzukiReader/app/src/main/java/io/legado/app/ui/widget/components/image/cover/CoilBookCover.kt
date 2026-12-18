@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.withSave
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import io.legado.app.core.ui.morph.BookCoverMorphAnchors
@@ -144,6 +145,7 @@ fun BookCoverImage(
     blankWhileLoading: Boolean = false,
 ) {
     val context = LocalContext.current
+    val imageLoader = remember(context) { SingletonImageLoader.get(context) }
     val isNight = LegadoTheme.isDark
     val coverSettings = LocalAppUiConfiguration.current.cover
 
@@ -215,7 +217,7 @@ fun BookCoverImage(
                     memoryCacheKey = customDefaultMemoryCacheKey,
                 ),
                 contentDescription = null,
-                imageLoader = koinInject(),
+                imageLoader = imageLoader,
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize()
             )
@@ -250,7 +252,7 @@ fun BookCoverImage(
                     configure = requestBuilder,
                 ),
                 contentDescription = null,
-                imageLoader = koinInject(),
+                imageLoader = imageLoader,
                 contentScale = contentScale,
                 modifier = Modifier.fillMaxSize().then(if (blankWhileLoading) Modifier else
                     Modifier.wenku8CoverArrival(finalPath,
@@ -369,26 +371,31 @@ fun CoilBookCover(
     Box(
         modifier = modifier
             .aspectRatio(5f / 7f)
-            .graphicsLayer {
-                alpha = if (BookCoverMorphAnchors.isOriginCoverHidden(sharedCoverKey)) 0f else 1f
-            }
-            .onGloballyPositioned { coordinates ->
+            .then(
                 if (sharedCoverKey != null) {
-                    BookCoverMorphAnchors.report(
-                        key = sharedCoverKey,
-                        bounds = coordinates.boundsInRoot(),
-                        cornerRadiusPx = with(coilDensity) { radius.toPx() },
-                        bookName = name,
-                        author = author,
-                        coverPath = finalPath ?: path,
-                        sourceOrigin = sourceOrigin,
-                        bookUrl = bookUrl,
-                        badgeText = badgeText,
-                        showBadgeDot = showBadgeDot,
-                        leftBottomText = leftBottomText,
-                    )
+                    Modifier
+                        .graphicsLayer {
+                            alpha = if (BookCoverMorphAnchors.isOriginCoverHidden(sharedCoverKey)) 0f else 1f
+                        }
+                        .onGloballyPositioned { coordinates ->
+                            BookCoverMorphAnchors.report(
+                                key = sharedCoverKey,
+                                bounds = coordinates.boundsInRoot(),
+                                cornerRadiusPx = with(coilDensity) { radius.toPx() },
+                                bookName = name,
+                                author = author,
+                                coverPath = finalPath ?: path,
+                                sourceOrigin = sourceOrigin,
+                                bookUrl = bookUrl,
+                                badgeText = badgeText,
+                                showBadgeDot = showBadgeDot,
+                                leftBottomText = leftBottomText,
+                            )
+                        }
+                } else {
+                    Modifier
                 }
-            }
+            )
             .then(
                 with(sharedTransitionScope) {
                     if (this != null && animatedVisibilityScope != null && sharedCoverKey != null) {

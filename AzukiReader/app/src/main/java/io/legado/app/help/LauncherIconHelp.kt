@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -32,7 +33,8 @@ object LauncherIconHelp {
     const val CUSTOM_ICON_VALUE = "custom"
 
     private val packageManager: PackageManager = appCtx.packageManager
-    private val componentNames = arrayListOf(
+    private val mainComponent = ComponentName(appCtx, MainActivity::class.java.name)
+    private val aliasComponents = arrayListOf(
         ComponentName(appCtx, LauncherW::class.java.name),
         ComponentName(appCtx, Launcher0::class.java.name),
         ComponentName(appCtx, Launcher1::class.java.name),
@@ -42,40 +44,83 @@ object LauncherIconHelp {
         ComponentName(appCtx, Launcher5::class.java.name),
         ComponentName(appCtx, Launcher6::class.java.name)
     )
+    private val allLauncherComponents = arrayListOf<ComponentName>().apply {
+        add(mainComponent)
+        addAll(aliasComponents)
+    }
+
+    private fun isEffectivelyEnabled(component: ComponentName): Boolean {
+        return when (packageManager.getComponentEnabledSetting(component)) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> false
+            else -> component == mainComponent
+        }
+    }
+
+    fun reconcileEnabledLauncher(savedIcon: String?) {
+        runCatching {
+            val enabled = allLauncherComponents.filter { isEffectivelyEnabled(it) }
+            if (enabled.size == 1) return
+            val targetIcon = savedIcon?.takeIf {
+                it.isNotBlank() && it != CUSTOM_ICON_VALUE
+            } ?: if (enabled.size == 1) {
+                enabled.first().className.substringAfterLast(".")
+            } else {
+                "ic_launcher"
+            }
+            changeIcon(targetIcon)
+        }
+    }
 
     fun changeIcon(icon: String?) {
         if (icon.isNullOrEmpty() || icon == CUSTOM_ICON_VALUE) return
-        var hasEnabled = false
-        componentNames.forEach {
-            if (icon.equals(it.className.substringAfterLast("."), true)) {
-                hasEnabled = true
-                //启用
-                packageManager.setComponentEnabledSetting(
-                    it,
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP
-                )
+        val targetComponent = aliasComponents.firstOrNull {
+            icon.equals(it.className.substringAfterLast("."), true)
+        } ?: mainComponent
+
+        val updates = ArrayList<Pair<ComponentName, Int>>(allLauncherComponents.size)
+        for (component in allLauncherComponents) {
+            val desiredState = if (component == targetComponent) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             } else {
-                //禁用
-                packageManager.setComponentEnabledSetting(
-                    it,
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP
-                )
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            val currentState = packageManager.getComponentEnabledSetting(component)
+            if (currentState != desiredState) {
+                updates.add(component to desiredState)
             }
         }
-        if (hasEnabled) {
-            packageManager.setComponentEnabledSetting(
-                ComponentName(appCtx, MainActivity::class.java.name),
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            )
+        if (updates.isEmpty()) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val settings = updates.map { (component, state) ->
+                PackageManager.ComponentEnabledSetting(
+                    component,
+                    state,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+            packageManager.setComponentEnabledSettings(settings)
         } else {
-            packageManager.setComponentEnabledSetting(
-                ComponentName(appCtx, MainActivity::class.java.name),
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            )
+            // 先禁用非目标入口，再启用目标入口，避免桌面同时出现两个图标
+            updates.filter { it.second == PackageManager.COMPONENT_ENABLED_STATE_DISABLED }
+                .forEach { (component, state) ->
+                    packageManager.setComponentEnabledSetting(
+                        component,
+                        state,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
+            updates.filter { it.second == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
+                .forEach { (component, state) ->
+                    packageManager.setComponentEnabledSetting(
+                        component,
+                        state,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                }
         }
     }
 

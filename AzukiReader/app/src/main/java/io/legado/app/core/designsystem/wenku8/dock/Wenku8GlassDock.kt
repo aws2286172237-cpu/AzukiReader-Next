@@ -90,6 +90,7 @@ fun Wenku8GlassDock(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
     reduceMotion: Boolean = false,
+    showLabel: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
@@ -250,15 +251,17 @@ fun Wenku8GlassDock(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, null, Modifier.size(20.dp), tint = color)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            item.label, Modifier.clearAndSetSemantics {}, color = color,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp, lineHeight = 13.sp,
-                                fontWeight = if (selectedIndex == index) FontWeight.Bold else FontWeight.Medium,
-                            ), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                        Icon(item.icon, null, Modifier.size(if (showLabel) 20.dp else 22.dp), tint = color)
+                        if (showLabel) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                item.label, Modifier.clearAndSetSemantics {}, color = color,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 11.sp, lineHeight = 13.sp,
+                                    fontWeight = if (selectedIndex == index) FontWeight.Bold else FontWeight.Medium,
+                                ), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Spacer(Modifier.height(3.dp))
                         Box(Modifier.width(12.dp).height(1.5.dp).background(scheme.onSurface.copy(alpha = proximity)))
                     }

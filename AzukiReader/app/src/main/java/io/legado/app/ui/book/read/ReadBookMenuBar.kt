@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -449,19 +450,23 @@ private fun ReadBookMenuSurface(
         readMenuTintColor(state.menuConfig) ?: colors.background
     }
     val bottomBarAlpha = if (flatUi) 0.96f else (state.menuConfig.readMenuBlurAlpha.coerceIn(76, 100) / 100f)
-    val bottomFadeBrush = Brush.verticalGradient(
-        0.0f to bottomTintColor.copy(alpha = 0f),
-        0.14f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.56f).coerceIn(0f, 1f)),
-        0.34f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.90f).coerceIn(0f, 1f)),
-        1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.97f).coerceIn(0f, 1f)),
-    )
+    val bottomFadeBrush = remember(bottomTintColor, bottomBarAlpha) {
+        Brush.verticalGradient(
+            0.0f to bottomTintColor.copy(alpha = 0f),
+            0.14f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.56f).coerceIn(0f, 1f)),
+            0.34f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.90f).coerceIn(0f, 1f)),
+            1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.97f).coerceIn(0f, 1f)),
+        )
+    }
     // 彻底避免 AnimatedVisibility 退场节点挂载 hazeEffect 引发 LayoutCoordinates isAttached 崩溃：
     // 顶栏/底栏及所有子面板统一使用纯 Compose 多层垂直渐变半透明背景，零崩溃且翻页更顺滑。
-    val expandedFadeBrush = Brush.verticalGradient(
-        0.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.58f).coerceIn(0f, 1f)),
-        0.16f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.88f).coerceIn(0f, 1f)),
-        1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.96f).coerceIn(0f, 1f)),
-    )
+    val expandedFadeBrush = remember(bottomTintColor, bottomBarAlpha) {
+        Brush.verticalGradient(
+            0.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.58f).coerceIn(0f, 1f)),
+            0.16f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.88f).coerceIn(0f, 1f)),
+            1.0f to bottomTintColor.copy(alpha = (bottomBarAlpha * 0.96f).coerceIn(0f, 1f)),
+        )
+    }
     val dialogBlurFillColor = bottomTintColor.copy(alpha = (bottomBarAlpha * 0.94f).coerceIn(0f, 1f))
 
     Surface(
@@ -507,7 +512,8 @@ private fun ReadBookMenuSurface(
         AnimatedContent(
             targetState = contentTarget,
             transitionSpec = {
-                fadeIn(tween(160)).togetherWith(fadeOut(tween(120))).using(null)
+                (fadeIn(tween(110, delayMillis = 55)) togetherWith fadeOut(tween(55)))
+                    .using(SizeTransform(clip = true) { _, _ -> tween(130) })
             },
             label = "ReadBookMenuRoute",
         ) { target ->

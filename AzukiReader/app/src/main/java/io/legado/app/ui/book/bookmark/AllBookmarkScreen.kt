@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,7 +30,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.feature.reader.sharecard.ExcerptSharePayload
+import io.legado.app.feature.reader.sharecard.ExcerptShareSheet
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.icon.AppIcon
+import io.legado.app.utils.share
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.theme.adaptiveHorizontalPadding
@@ -357,6 +364,8 @@ fun AllBookmarkScreen(
                     } else {
                         DetailList(
                             items = pageItems,
+                            bookName = selectedBook?.key?.name.orEmpty(),
+                            bookAuthor = selectedBook?.key?.author.orEmpty(),
                             listState = if (tab == BOOKMARK_TAB) bookmarkListState else noteListState,
                             topPadding = topPadding,
                             onIntent = onIntent,
@@ -458,11 +467,15 @@ private fun BookOverview(
 @Composable
 private fun DetailList(
     items: List<BookmarkDetailItemUi>,
+    bookName: String,
+    bookAuthor: String,
     listState: androidx.compose.foundation.lazy.LazyListState,
     topPadding: androidx.compose.ui.unit.Dp,
     onIntent: (AllBookmarkIntent) -> Unit,
 ) {
+    val context = LocalContext.current
     var editingBookmark by remember { mutableStateOf<Bookmark?>(null) }
+    var sharePayload by remember { mutableStateOf<ExcerptSharePayload?>(null) }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -489,18 +502,55 @@ private fun DetailList(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppText(
-                        text = item.chapterName.ifBlank {
-                            stringResource(
-                                R.string.feature_bookmarks_chapter_fallback,
-                                item.chapterIndex + 1
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppText(
+                            text = item.chapterName.ifBlank {
+                                stringResource(
+                                    R.string.feature_bookmarks_chapter_fallback,
+                                    item.chapterIndex + 1
+                                )
+                            },
+                            style = LegadoTheme.typography.labelLarge,
+                            color = LegadoTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                sharePayload = when (item) {
+                                    is BookmarkDetailItemUi.SavedBookmark -> ExcerptSharePayload(
+                                        quote = item.bookmark.bookText,
+                                        note = item.bookmark.content,
+                                        bookName = bookName.ifBlank { item.bookmark.bookName },
+                                        author = bookAuthor.ifBlank { item.bookmark.bookAuthor },
+                                        chapterTitle = item.chapterName,
+                                        chapterIndex = item.chapterIndex,
+                                        timestampMillis = item.bookmark.time,
+                                    )
+                                    is BookmarkDetailItemUi.Marking -> ExcerptSharePayload(
+                                        quote = item.selectedText,
+                                        note = item.marking.note,
+                                        bookName = bookName,
+                                        author = bookAuthor,
+                                        chapterTitle = item.chapterName,
+                                        chapterIndex = item.chapterIndex,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "分享书摘卡片",
+                                modifier = Modifier.size(18.dp),
+                                tint = LegadoTheme.colorScheme.onSurfaceVariant,
                             )
-                        },
-                        style = LegadoTheme.typography.labelLarge,
-                        color = LegadoTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                        }
+                    }
                     when (item) {
                         is BookmarkDetailItemUi.SavedBookmark -> {
                             AppText(
@@ -544,5 +594,10 @@ private fun DetailList(
         onDismiss = { editingBookmark = null },
         onSave = { onIntent(AllBookmarkIntent.UpdateBookmark(it)); editingBookmark = null },
         onDelete = { onIntent(AllBookmarkIntent.DeleteBookmark(it)); editingBookmark = null },
+    )
+    ExcerptShareSheet(
+        payload = sharePayload,
+        onDismiss = { sharePayload = null },
+        onPlainShare = { context.share(it.quote) },
     )
 }
