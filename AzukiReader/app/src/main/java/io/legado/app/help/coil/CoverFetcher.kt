@@ -17,6 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Call
+import okhttp3.Headers
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okio.Buffer
@@ -63,6 +66,99 @@ class CoverFetcher(
         fun clearFailCache() {
             failCache.clear()
         }
+
+        private const val DEFAULT_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+
+        private fun sanitizeUrlForOkHttp(raw: String): String {
+            val clean = raw.replace("\r", "").replace("\n", "").trim()
+            if (clean.toHttpUrlOrNull() != null) return clean
+            val encodedSpaces = clean.replace(" ", "%20")
+            if (encodedSpaces.toHttpUrlOrNull() != null) return encodedSpaces
+            val hashIndex = encodedSpaces.indexOf('#')
+            if (hashIndex > 0) {
+                val withoutFragment = encodedSpaces.substring(0, hashIndex)
+                if (withoutFragment.toHttpUrlOrNull() != null) return withoutFragment
+            }
+            return encodedSpaces
+        }
+
+        /**
+         * 从书源 key（可能带有 `#中文备注`）或封面 URL 提取合法 ASCII `scheme://host[:port]/`，
+         * 避免直接把含中文的 sourceKey 塞进 OkHttp Referer 触发 IllegalArgumentException。
+         */
+        private fun sanitizeAsciiOrigin(rawUrl: String?): String? {
+            val clean = rawUrl?.replace("\r", "")?.replace("\n", "")?.trim().orEmpty()
+            if (clean.isEmpty()) return null
+            val withoutFragment = clean.substringBefore('#')
+            val httpUrl = withoutFragment.toHttpUrlOrNull() ?: return null
+            val defaultPort = HttpUrl.defaultPort(httpUrl.scheme)
+            val portSuffix = if (httpUrl.port != defaultPort) ":${httpUrl.port}" else ""
+            return "${httpUrl.scheme}://${httpUrl.host}$portSuffix/"
+        }
+
+        private fun buildSafeHeaders(headers: Map<String, String>?): Headers {
+            val builder = Headers.Builder()
+            headers?.forEach { (rawKey, rawVal) ->
+                val key = rawKey.trim()
+                if (key.isEmpty() || key.any { it <= ' ' || it.code >= 0x7f || it == ':' }) {
+                    return@forEach
+                }
+                val value = rawVal.replace("\r", "").replace("\n", "").trim()
+                runCatching {
+                    builder.addUnsafeNonAscii(key, value)
+                }.onFailure {
+                    val asciiSafe = value.filter { it == '\t' || (it >= ' ' && it.code <= 0x7e) }
+                    runCatching { builder.add(key, asciiSafe) }
+                }
+            }
+            return builder.build()
+        }
+
+        private fun asciiMatch(bytes: ByteArray, offset: Int, token: String): Boolean {
+            if (offset < 0 || offset + token.length > bytes.size) return false
+            for (i in token.indices) {
+                if (bytes[offset + i] != token[i].code.toByte()) return false
+            }
+            return true
+        }
+
+        private fun hasImageMagic(bytes: ByteArray): Boolean {
+            val jpeg = bytes.size >= 3 &&
+                bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+            val png = bytes.size >= 4 &&
+                bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+            val gif = bytes.size >= 4 && asciiMatch(bytes, 0, "GIF8")
+            val webp = bytes.size >= 12 && asciiMatch(bytes, 0, "RIFF") && asciiMatch(bytes, 8, "WEBP")
+            val bmp = bytes.size >= 2 && asciiMatch(bytes, 0, "BM")
+            val isobmff = bytes.size >= 8 && asciiMatch(bytes, 4, "ftyp")
+            val ico = bytes.size >= 4 &&
+                bytes[0] == 0.toByte() && bytes[1] == 0.toByte() &&
+                bytes[2] == 1.toByte() && bytes[3] == 0.toByte()
+            return jpeg || png || gif || webp || bmp || isobmff || ico
+        }
+
+        private fun isLikelyNonImagePayload(
+            contentType: String?,
+            bytes: ByteArray,
+            skipDecode: Boolean,
+        ): Boolean {
+            if (bytes.isEmpty()) return true
+            if (!skipDecode) return false
+            if (hasImageMagic(bytes)) return false
+            val headLen = minOf(bytes.size, 256)
+            val head = String(bytes, 0, headLen, Charsets.US_ASCII).trimStart()
+            val ct = contentType?.lowercase().orEmpty()
+            if (ct.contains("svg") || head.startsWith("<svg", ignoreCase = true) ||
+                (head.startsWith("<?xml", ignoreCase = true) && head.contains("<svg", ignoreCase = true))
+            ) {
+                return false
+            }
+            if (ct.startsWith("text/html") || ct.startsWith("application/json") || ct.startsWith("text/plain")) {
+                return true
+            }
+            return head.startsWith("<!doctype", ignoreCase = true) || head.startsWith("<html", ignoreCase = true)
+        }
     }
 
     override suspend fun fetch(): FetchResult {
@@ -107,15 +203,17 @@ class CoverFetcher(
         // ===== 第二级：OkHttp HTTP 缓存（FORCE_CACHE 只读缓存，miss 返回 504，不碰网络）=====
         // 注意：WiFi 限制与失败冷却不能挡在本地缓存读取之前，
         // 否则某个 URL 一次失败后 5 分钟内连本地已有缓存都会被强制置灰。
+        val sanitizedUrl = sanitizeUrlForOkHttp(url)
+        val safeBaseHeaders = buildSafeHeaders(requestHeaders)
         var rawBytes: ByteArray? = null
         var fromCache = false
         try {
             withContext(Dispatchers.IO) {
                 val cacheRequest = Request.Builder()
-                    .url(url)
+                    .url(sanitizedUrl)
                     .tag(io.legado.app.data.entities.BaseSource::class.java, source)
                     .tag(ProgressUrlTag::class.java, ProgressUrlTag(progressUrl))
-                    .apply { requestHeaders?.forEach { (key, value) -> addHeader(key, value) } }
+                    .headers(safeBaseHeaders)
                     .cacheControl(CacheControl.FORCE_CACHE)
                     .build()
                 val cacheResponse = callFactory.newCall(cacheRequest).execute()
@@ -143,36 +241,25 @@ class CoverFetcher(
                 throw IOException("URL previously failed, skipping: $url")
             }
 
+            val skipDecode = ImageUtils.skipDecode(source, !isManga)
             rawBytes = try {
                 withContext(Dispatchers.IO) {
-                    fun buildHeaders(baseHeaders: Map<String, String>?, mode: Int): Map<String, String> {
+                    fun buildHeadersMap(
+                        baseHeaders: Map<String, String>?,
+                        refererOverride: String?,
+                        stripReferer: Boolean,
+                    ): Map<String, String> {
                         val map = LinkedHashMap<String, String>()
                         baseHeaders?.forEach { (k, v) -> map[k] = v }
-                        val hasAccept = map.keys.any { it.equals("Accept", ignoreCase = true) }
-                        if (!hasAccept) {
-                            map["Accept"] = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+                        if (map.keys.none { it.equals("Accept", ignoreCase = true) }) {
+                            map["Accept"] = DEFAULT_ACCEPT
                         }
-                        val refererKey = map.keys.firstOrNull { it.equals("Referer", ignoreCase = true) }
-                        when (mode) {
-                            0 -> {
-                                val sourceKey = source?.getKey()?.trim().orEmpty()
-                                if (refererKey == null && (sourceKey.startsWith("http://", true) || sourceKey.startsWith("https://", true))) {
-                                    map["Referer"] = sourceKey
-                                }
-                            }
-                            1 -> {
-                                // 二次重试：去掉可能被防盗链拦截的 Referer，或补上图片域名同源 Referer
-                                if (refererKey != null) {
-                                    map.remove(refererKey)
-                                } else {
-                                    val schemeEnd = url.indexOf("://")
-                                    if (schemeEnd > 0) {
-                                        val slash = url.indexOf('/', schemeEnd + 3)
-                                        val origin = if (slash > 0) url.substring(0, slash + 1) else "$url/"
-                                        map["Referer"] = origin
-                                    }
-                                }
-                            }
+                        val existingRefererKey = map.keys.firstOrNull { it.equals("Referer", ignoreCase = true) }
+                        if (stripReferer) {
+                            if (existingRefererKey != null) map.remove(existingRefererKey)
+                        } else if (refererOverride != null) {
+                            if (existingRefererKey != null) map.remove(existingRefererKey)
+                            map["Referer"] = refererOverride
                         }
                         return map
                     }
@@ -182,7 +269,7 @@ class CoverFetcher(
                             .url(targetUrl)
                             .tag(io.legado.app.data.entities.BaseSource::class.java, source)
                             .tag(ProgressUrlTag::class.java, ProgressUrlTag(progressUrl))
-                            .apply { headers.forEach { (key, value) -> addHeader(key, value) } }
+                            .headers(buildSafeHeaders(headers))
                             .tag(COVER_REQUEST_TAG)
                             .cacheControl(
                                 CacheControl.Builder()
@@ -193,35 +280,103 @@ class CoverFetcher(
                         return callFactory.newCall(req).execute()
                     }
 
-                    var response = executeAttempt(url, buildHeaders(requestHeaders, mode = 0))
-                    if (!response.isSuccessful && response.code in listOf(400, 403, 404)) {
-                        val retryCode = response.code
-                        response.close()
-                        val retryUrl = if (url.startsWith("http://", true) && retryCode != 404) {
-                            "https://" + url.substring(7)
-                        } else {
-                            url
+                    val initialReferer = requestHeaders?.entries
+                        ?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                        ?.value
+                    val sourceOriginReferer = sanitizeAsciiOrigin(source?.getKey())
+                    val targetOriginReferer = sanitizeAsciiOrigin(sanitizedUrl)
+
+                    val attempts = ArrayList<Pair<String, Map<String, String>>>(3)
+                    val seenAttempts = HashSet<Pair<String, String?>>()
+                    fun addAttempt(attemptUrl: String, headersMap: Map<String, String>) {
+                        val ref = headersMap.entries
+                            .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                            ?.value
+                        if (seenAttempts.add(attemptUrl to ref) && attempts.size < 3) {
+                            attempts.add(attemptUrl to headersMap)
                         }
-                        response = executeAttempt(retryUrl, buildHeaders(requestHeaders, mode = 1))
                     }
-                    val body = response.body
-                    if (!response.isSuccessful) {
-                        val code = response.code
-                        body.close()
-                        if (code == 429) {
-                            throw InterruptedIOException("HTTP 429 rate limited")
-                        }
-                        throw IOException("HTTP $code")
-                    }
-                    if (canStream) {
-                        streamedSource = ImageSource(
-                            source = body.source(),
-                            fileSystem = options.fileSystem,
-                        )
-                        null
+
+                    // Attempt 0: 遵循书源原始请求头（不盲目注入跨域 Referer）
+                    addAttempt(sanitizedUrl, buildHeadersMap(requestHeaders, refererOverride = null, stripReferer = false))
+
+                    // Attempt 1: 翻转 Referer（原带 Referer 则剥离，否则补合法 ASCII origin）
+                    if (initialReferer != null) {
+                        addAttempt(sanitizedUrl, buildHeadersMap(requestHeaders, refererOverride = null, stripReferer = true))
                     } else {
-                        body.use { it.bytes() }
+                        val fallbackReferer = sourceOriginReferer ?: targetOriginReferer
+                        if (fallbackReferer != null) {
+                            addAttempt(sanitizedUrl, buildHeadersMap(requestHeaders, refererOverride = fallbackReferer, stripReferer = false))
+                        }
                     }
+
+                    // Attempt 2: 目标图片同源 Referer 或 http/https 协议切换（无 Referer）
+                    if (attempts.size < 3 && targetOriginReferer != null && targetOriginReferer != sourceOriginReferer) {
+                        addAttempt(sanitizedUrl, buildHeadersMap(requestHeaders, refererOverride = targetOriginReferer, stripReferer = false))
+                    }
+                    if (attempts.size < 3) {
+                        val flippedSchemeUrl = when {
+                            sanitizedUrl.startsWith("http://", ignoreCase = true) ->
+                                "https://" + sanitizedUrl.substring(7)
+                            sanitizedUrl.startsWith("https://", ignoreCase = true) ->
+                                "http://" + sanitizedUrl.substring(8)
+                            else -> null
+                        }
+                        if (flippedSchemeUrl != null) {
+                            addAttempt(flippedSchemeUrl, buildHeadersMap(requestHeaders, refererOverride = null, stripReferer = true))
+                        }
+                    }
+
+                    var lastError: Exception = IOException("Cover fetch failed: $sanitizedUrl")
+                    var fetched: ByteArray? = null
+                    for ((attemptUrl, attemptHeaders) in attempts) {
+                        try {
+                            val response = executeAttempt(attemptUrl, attemptHeaders)
+                            val body = response.body
+                            val contentType = response.header("Content-Type")
+                            if (!response.isSuccessful) {
+                                val code = response.code
+                                body.close()
+                                if (code == 429) {
+                                    lastError = InterruptedIOException("HTTP 429 rate limited")
+                                    break
+                                }
+                                lastError = IOException("HTTP $code")
+                                continue
+                            }
+                            if (canStream) {
+                                if (contentType?.lowercase()?.startsWith("text/html") == true) {
+                                    body.close()
+                                    lastError = IOException("Non-image response ($contentType)")
+                                    continue
+                                }
+                                streamedSource = ImageSource(
+                                    source = body.source(),
+                                    fileSystem = options.fileSystem,
+                                )
+                                fetched = null
+                                break
+                            } else {
+                                val bytes = body.use { it.bytes() }
+                                if (isLikelyNonImagePayload(contentType, bytes, skipDecode)) {
+                                    lastError = IOException("Non-image response ($contentType)")
+                                    continue
+                                }
+                                fetched = bytes
+                                break
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: IOException) {
+                            lastError = e
+                        } catch (e: IllegalArgumentException) {
+                            lastError = e
+                        }
+                    }
+                    if (streamedSource == null && fetched == null) {
+                        throw lastError
+                    }
+                    fetched
                 }
             } catch (e: CancellationException) {
                 throw e

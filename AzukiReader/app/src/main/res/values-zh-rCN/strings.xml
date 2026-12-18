@@ -36,6 +36,8 @@
     <string name="predictive_back">预见性返回手势</string>
     <string name="navigation_animation">导航动画</string>
     <string name="navigation_animation_scale">缩放</string>
+    <string name="p5s_transition_title">P5S 动感斜切转场动画</string>
+    <string name="p5s_transition_summary">模仿女神异闻录5 乱战风格：页面切换时播放斜切撞色快切动效</string>
     <string name="text_animation_level">文字动画等级</string>
     <string name="text_animation_slide">滑动（默认）</string>
     <string name="text_animation_subtle">轻柔</string>

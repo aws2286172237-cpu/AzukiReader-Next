@@ -18,6 +18,7 @@ import io.legado.app.data.appDb
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import io.legado.app.utils.ImageUtils
 import io.legado.app.utils.isAbsUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +59,25 @@ class CoverInterceptor(
             synchronized(resolvedUrlCache) {
                 resolvedUrlCache.clear()
             }
+        }
+
+        private fun isValidCachedCover(file: File): Boolean {
+            if (!file.exists() || file.length() <= 0L) return false
+            return runCatching {
+                val buf = ByteArray(256)
+                val readCount = file.inputStream().use { it.read(buf) }
+                if (readCount <= 0) return false
+                val head = String(buf, 0, readCount, Charsets.US_ASCII).trimStart()
+                val isHtmlOrNonSvgXml = head.startsWith("<!DOCTYPE", ignoreCase = true) ||
+                    head.startsWith("<html", ignoreCase = true) ||
+                    (head.startsWith("<?xml", ignoreCase = true) && !head.contains("<svg", ignoreCase = true))
+                if (isHtmlOrNonSvgXml) {
+                    file.delete()
+                    false
+                } else {
+                    true
+                }
+            }.getOrDefault(false)
         }
     }
 
@@ -156,7 +176,18 @@ class CoverInterceptor(
         }
 
         if (data is String && data.isNotBlank()) {
-            val trimmedData = data.trim()
+            val trimmedData = data.replace("\r", "").replace("\n", "").trim()
+            if (trimmedData.isEmpty()) {
+                return boundedChain.proceed()
+            }
+            if (
+                trimmedData.startsWith("file:", true) ||
+                trimmedData.startsWith("content:", true) ||
+                trimmedData.startsWith("android.resource:", true) ||
+                (trimmedData.startsWith("/") && !trimmedData.startsWith("//") && withContext(Dispatchers.IO) { File(trimmedData).exists() })
+            ) {
+                return boundedChain.proceed()
+            }
             val normalizedData = if (trimmedData.startsWith("//")) "https:$trimmedData" else trimmedData
             // 本地封面缓存快速路径：命中就改写为本地文件，跳过 AnalyzeUrl 的书源规则调用
             // （部分书源的 headerRule/coverUrl 会执行 JS/Java 检查脚本，冷启动或重载封面时
@@ -174,18 +205,20 @@ class CoverInterceptor(
             val bookUrl = request.extras[CoverExtras.BookUrl]
             val preferCache = request.extras[CoverExtras.PreferCache] == true
             if (!isManga && !normalizedData.startsWith("data:", true)) {
-                val exactFile = CoverFileCache.read(normalizedData)
-                    ?: if (normalizedData != data) CoverFileCache.read(data) else null
-                val cachedFile = exactFile
-                    ?: bookUrl?.takeIf { preferCache }?.let { CoverFileCache.readByBookUrl(it) }
-                cachedFile?.let { file ->
-                    // 精确命中且带 bookUrl 时，顺手把本书别名指向这个文件，
-                    // 之后书源轮换 URL 也能靠别名命中，不必重新下载。
+                val cachedMatch = withContext(Dispatchers.IO) {
+                    val exactFile = (CoverFileCache.read(normalizedData)
+                        ?: if (normalizedData != data) CoverFileCache.read(data) else null)
+                        ?.takeIf(::isValidCachedCover)
+                    val resolvedFile = exactFile
+                        ?: bookUrl?.takeIf { preferCache }
+                            ?.let { CoverFileCache.readByBookUrl(it) }
+                            ?.takeIf(::isValidCachedCover)
                     if (exactFile != null && bookUrl != null) {
-                        withContext(Dispatchers.IO) {
-                            CoverFileCache.ensureAlias(bookUrl, file)
-                        }
+                        CoverFileCache.ensureAlias(bookUrl, exactFile)
                     }
+                    resolvedFile
+                }
+                cachedMatch?.let { file ->
                     val localRequest = request.newBuilder()
                         .data(file)
                         .build()
@@ -205,22 +238,63 @@ class CoverInterceptor(
                 resolvedUrlCache[cacheKey]
             }
 
-            val (finalUrl, headers) = cached ?: withContext(Dispatchers.IO) {
-                runCatching {
-                    AnalyzeUrl(
-                        normalizedData,
-                        baseUrl = source?.getKey().orEmpty(),
-                        source = source,
-                    ).getUrlAndHeaders()
-                }.getOrElse {
-                    normalizedData to emptyMap()
-                }
-            }.also { result ->
-                if (result.first.isNotBlank()) {
-                    synchronized(resolvedUrlCache) {
-                        resolvedUrlCache[cacheKey] = result
+            val (finalUrl, headers) = if (cached != null) {
+                cached
+            } else {
+                var resolveSucceeded = false
+                var postBytes: ByteArray? = null
+                val resolved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val analyzeUrl = AnalyzeUrl(
+                            normalizedData,
+                            baseUrl = source?.getKey().orEmpty(),
+                            source = source,
+                        )
+                        if (!isManga && !normalizedData.startsWith("data:", true) && analyzeUrl.isPost()) {
+                            runCatching {
+                                analyzeUrl.getResponseAwait().use { response ->
+                                    if (response.isSuccessful) {
+                                        val bytes = response.body.bytes()
+                                        if (bytes.isNotEmpty()) {
+                                            val decoded = if (ImageUtils.skipDecode(source, true)) {
+                                                bytes
+                                            } else {
+                                                ImageUtils.decode(analyzeUrl.url, bytes, true, source)
+                                            }
+                                            if (decoded != null && decoded.isNotEmpty()) {
+                                                if (bookUrl != null) {
+                                                    CoverFileCache.write(normalizedData, decoded, bookUrl)
+                                                }
+                                                postBytes = decoded
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (postBytes != null) {
+                            "" to emptyMap()
+                        } else {
+                            analyzeUrl.getUrlAndHeaders().also {
+                                resolveSucceeded = true
+                            }
+                        }
+                    }.getOrElse {
+                        normalizedData to emptyMap()
                     }
                 }
+                postBytes?.let { bytes ->
+                    val bytesRequest = request.newBuilder()
+                        .data(bytes)
+                        .build()
+                    return boundedChain.withRequest(bytesRequest).proceed()
+                }
+                if (resolveSucceeded && resolved.first.isNotBlank()) {
+                    synchronized(resolvedUrlCache) {
+                        resolvedUrlCache[cacheKey] = resolved
+                    }
+                }
+                resolved
             }
 
             val newRequest = request.newBuilder()

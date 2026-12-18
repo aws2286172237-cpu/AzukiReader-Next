@@ -37,6 +37,8 @@
     <string name="predictive_back">Predictive Back Gestures</string>
     <string name="navigation_animation">Navigation Animation</string>
     <string name="navigation_animation_scale">Scale</string>
+    <string name="p5s_transition_title">P5S Slash Transition</string>
+    <string name="p5s_transition_summary">Persona 5 Strikers inspired diagonal slash page transition</string>
     <string name="text_animation_level">Text animation level</string>
     <string name="text_animation_slide">Slide (default)</string>
     <string name="text_animation_subtle">Subtle</string>

@@ -435,8 +435,8 @@ fun ThemeConfigScreen(
                     }
                     SearchableSetting("theme.p5s_transition") {
                         SwitchSettingItem(
-                            title = "P5S 动感斜切转场动画",
-                            description = "模仿女神异闻录5 乱战风格：页面切换时播放斜切撞色快切动效",
+                            title = stringResource(R.string.p5s_transition_title),
+                            description = stringResource(R.string.p5s_transition_summary),
                             checked = appShell.navigationAnimationStyle == NavigationAnimationStyle.P5s,
                             onCheckedChange = { enabled ->
                                 onIntent(
