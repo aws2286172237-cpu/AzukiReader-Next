@@ -422,7 +422,6 @@ fun ThemeConfigScreen(
                                     NavigationAnimationStyle.Default -> stringResource(R.string.text_default)
                                     NavigationAnimationStyle.Miuix -> "Miuix"
                                     NavigationAnimationStyle.Scale -> stringResource(R.string.navigation_animation_scale)
-                                    NavigationAnimationStyle.P5s -> "P5S 动感斜切"
                                 }
                             }.toTypedArray(),
                             entryValues = styles.map { it.storedValue }.toTypedArray(),
@@ -430,21 +429,6 @@ fun ThemeConfigScreen(
                                 onIntent(ThemeConfigIntent.SetNavigationAnimationStyle(
                                     NavigationAnimationStyle.fromStoredValue(it)
                                 ))
-                            }
-                        )
-                    }
-                    SearchableSetting("theme.p5s_transition") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.p5s_transition_title),
-                            description = stringResource(R.string.p5s_transition_summary),
-                            checked = appShell.navigationAnimationStyle == NavigationAnimationStyle.P5s,
-                            onCheckedChange = { enabled ->
-                                onIntent(
-                                    ThemeConfigIntent.SetNavigationAnimationStyle(
-                                        if (enabled) NavigationAnimationStyle.P5s
-                                        else NavigationAnimationStyle.Miuix
-                                    )
-                                )
                             }
                         )
                     }

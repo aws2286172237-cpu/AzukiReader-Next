@@ -88,6 +88,14 @@ fun SplicedColumnGroup(
         }
         return
     }
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkSplicedGroup(
+            title = title,
+            modifier = modifier,
+            items = items,
+        )
+        return
+    }
     if (LegadoTheme.isWenku8) {
         Column(modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (title.isNotBlank()) AdaptiveTitle(text = title)

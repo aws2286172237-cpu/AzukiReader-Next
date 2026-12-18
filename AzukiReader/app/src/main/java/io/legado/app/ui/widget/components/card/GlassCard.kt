@@ -102,7 +102,7 @@ private fun BaseCard(
         else -> cornerRadius
     }
     val resolvedBorder = if (isEInk && !isTransparent) {
-        border ?: BorderStroke(1.dp, LegadoTheme.colorScheme.outline)
+        border ?: BorderStroke(1.1.dp, io.legado.app.ui.theme.EinkDesign.border(LegadoTheme.isDark))
     } else if (isSignal && !isTransparent) {
         border ?: BorderStroke(
             1.4.dp,
@@ -136,12 +136,12 @@ private fun BaseCard(
     val interactions = remember { MutableInteractionSource() }
     val clickableModifier = if (onClick != null || onLongClick != null) {
         modifier
-            .wenku8Press(interactions)
-            .appPressScale(interactions, enabled = !LegadoTheme.isWenku8)
+            .then(if (!isEInk) Modifier.wenku8Press(interactions) else Modifier)
+            .appPressScale(interactions, enabled = !LegadoTheme.isWenku8 && !isEInk)
             .clip(resolvedShape)
             .combinedClickable(
                 interactionSource = interactions,
-                indication = if (LegadoTheme.isWenku8) null else androidx.compose.foundation.LocalIndication.current,
+                indication = if (LegadoTheme.isWenku8 || isEInk) null else androidx.compose.foundation.LocalIndication.current,
                 onClick = { onClick?.invoke() },
                 onLongClick = onLongClick
             )
@@ -166,7 +166,7 @@ private fun BaseCard(
     } else 1f
     val finalContainerColor = when {
         isTransparent -> Color.Transparent
-        isEInk && isNeutralCardColor -> LegadoTheme.colorScheme.surfaceContainer
+        isEInk && isNeutralCardColor -> io.legado.app.ui.theme.EinkDesign.paper(LegadoTheme.isDark)
         flatUi && isNeutralCardColor -> Color.Transparent
         !flatUi && hasImageBg && isNeutralCardColor -> {
             val baseSurface = if (LegadoTheme.isDark) Color(0xFF1C1C1E) else Color.White
@@ -184,7 +184,7 @@ private fun BaseCard(
         color = finalContainerColor,
         contentColor = contentColor ?: LegadoTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        shadowElevation = if (flatUi) 0.dp else elevation,
+        shadowElevation = if (flatUi || isEInk) 0.dp else elevation,
         border = finalBorder
     ) {
         BaseCardContent(

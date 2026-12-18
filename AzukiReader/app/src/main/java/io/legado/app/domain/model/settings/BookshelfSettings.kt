@@ -8,6 +8,7 @@ data class BookshelfSettings(
     val hideEmptyGroups: Boolean = true,
     val wenku8ShowArchiveShelf: Boolean = true,
     val wenku8ArchiveShelfBookCount: Int = 12,
+    val showEinkQuickResume: Boolean = true,
     /** 3D 轮播是否无限循环：关闭时按实际藏书数量摆几本，翻到头即止。 */
     val bookshelfInfiniteLoop: Boolean = false,
     /** Recent opened/read first: sort 0 = durChapterTime, order 1 = descending. */

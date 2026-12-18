@@ -287,6 +287,7 @@ fun MainScreen(
         bookshelfScrollToTopRequest++
     }
 
+    val isEInk = LegadoTheme.isEInk
     val wenku8PageMotion = LegadoTheme.isWenku8
     fun handleMainDestinationClick(index: Int, destination: MainDestination) {
         if (
@@ -298,7 +299,7 @@ fun MainScreen(
             return
         }
         coroutineScope.launch {
-            if (wenku8PageMotion) {
+            if (isEInk || wenku8PageMotion) {
                 pagerState.requestScrollToPage(index)
             } else {
                 val current = pagerState.currentPage
@@ -331,9 +332,9 @@ fun MainScreen(
     val isUnlabeled = labelVisibilityMode == "unlabeled"
     val engine = LegadoTheme.composeEngine
     val isCoui = engine == ComposeEngine.Coui
-    // 扁平化：强制贴底底栏，连 COUI 的强制悬浮一起覆盖。
+    // 扁平化 / 墨水屏：强制贴底底栏，连 COUI 的强制悬浮一起覆盖。
     val flatUi = LocalFlatUiEnabled.current
-    val useFloatingBottomBar = !flatUi && shouldUseHomePlaybackCapsule(
+    val useFloatingBottomBar = !flatUi && !isEInk && shouldUseHomePlaybackCapsule(
         onMainRoute = true, showBottomView = mainUiState.showBottomView,
         useFloatingBottomBar = true,
         useRail = useRail,
@@ -684,7 +685,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    if (!wenku8PageMotion) {
+                                    if (!isEInk && !wenku8PageMotion) {
                                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                                             .let { kotlin.math.abs(it).coerceIn(0f, 1f) }
                                         val s = 1f - 0.018f * pageOffset

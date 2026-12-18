@@ -28,6 +28,15 @@ fun GlassSmallTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkSubTopBar(
+            title = title,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            modifier = modifier,
+        )
+        return
+    }
     if (LegadoTheme.composeEngine != ComposeEngine.Miuix) {
         GlassTopAppBar(
             title = title,

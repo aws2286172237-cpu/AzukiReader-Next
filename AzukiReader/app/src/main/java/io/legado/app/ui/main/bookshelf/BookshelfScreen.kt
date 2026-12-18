@@ -933,7 +933,7 @@ fun BookshelfScreen(
     // 「见山大封面」：仅该风格把整页背景换成「封面主色 → 底色」的渐变（见山 shelfTint 的 --sky/--aura/--fade）。
     // 顶栏、底栏、上滑全局模糊全部沿用仓库原有逻辑，不做任何改动。
     val showcaseStyleState by BookshelfShowcaseStore.style.collectAsStateWithLifecycle()
-    val wineImmersive = showcaseStyleState == BookshelfShowcaseStyle.WineRedBigCover
+    val wineImmersive = showcaseStyleState == BookshelfShowcaseStyle.WineRedBigCover && !LegadoTheme.isEInk
     val wineDark = LegadoTheme.isDark
     var wineAura by remember { mutableStateOf<Color?>(null) }
     val wineTint by animateColorAsState(
@@ -1691,15 +1691,16 @@ private fun BookshelfTopBar(
     val searchFirst = uiState.settings.bookshelfSearchActionDirectToSearch
     val exitEditModeDescription = stringResource(R.string.cancel_select)
     val isDark = LegadoTheme.isDark
+    val isEInk = LegadoTheme.isEInk
     val flatUi = LocalFlatUiEnabled.current
     val themeSettings = LocalAppUiConfiguration.current.theme
     val hasImageBg = themeSettings.hasBackgroundImage(isDark)
     val isPureWhiteLight = !isDark && themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
     val hazeState = LocalHazeState.current
-    val effectiveProgress = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f)
+    val effectiveProgress = if (flatUi || isEInk) 0f else scrollProgress.coerceIn(0f, 1f)
     // 内容色进度与毛玻璃进度解耦：深色封面静止时内容直接用浅色（progress = 1），毛玻璃仍跟滚动走；
     // 漫画书架下拉时 lightContentAtRest 随位移降到 0，内容色平滑回到深色。
-    val contentProgress = if (flatUi) effectiveProgress else maxOf(lightContentAtRest, effectiveProgress)
+    val contentProgress = if (flatUi || isEInk) effectiveProgress else maxOf(lightContentAtRest, effectiveProgress)
     val searchPillBg = when {
         hasImageBg -> (if (isDark) Color(0xFF1C1C1E) else Color.White).copy(alpha = if (flatUi) 0.54f else 0.72f)
         flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.055f)
@@ -1734,7 +1735,24 @@ private fun BookshelfTopBar(
     // - 第 2 行（固定 44dp，padding start 20dp）：左对齐「书架」大标题 + 可选副标题，与书签/发现/首页/订阅像素级重合；
     // - 进入内联搜索态时展开圆角搜索输入框。
     Box(modifier = Modifier.fillMaxWidth()) {
-        if (flatUi) {
+        if (isEInk) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(io.legado.app.ui.theme.EinkDesign.paper(isDark))
+            )
+            if (scrollProgress > 0.05f) {
+                androidx.compose.material3.HorizontalDivider(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    thickness = if (flatUi) 0.5.dp else 1.25.dp,
+                    color = if (flatUi) {
+                        io.legado.app.ui.theme.EinkDesign.hairline(isDark)
+                    } else {
+                        io.legado.app.ui.theme.EinkDesign.border(isDark)
+                    },
+                )
+            }
+        } else if (flatUi) {
             if (!hasImageBg) {
                 Box(
                     modifier = Modifier
@@ -2415,6 +2433,7 @@ fun BookshelfPage(
             showcaseStyle == BookshelfShowcaseStyle.MangaHero
         val useRichCarouselShelf = showcaseStyle == BookshelfShowcaseStyle.CoverFlowFlip ||
             showcaseStyle == BookshelfShowcaseStyle.TurbineBookDial
+        val isEInkTheme = LegadoTheme.isEInk
         val anyTopShelfEnabled = uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch
         // 「见山大封面」：列表视图下书架撑满首屏，「书籍列表」标题与书目行下移到首屏之下，上滑可见；
         // 网格视图下书架下方的「书籍列表」标题 + 双排网格整块隐藏（编辑模式除外）。
@@ -2849,7 +2868,28 @@ fun BookshelfPage(
                         )
                     }
                 }
-                // 「书籍列表」标题 + 书目行：见山风格下位于首屏之下（书架项已撑满首屏），上滑可见。
+                if (isEInkTheme && uiState.settings.showEinkQuickResume && !uiState.isSearch && displayBooks.isNotEmpty()) {
+                item(key = "eink-quick-resume") {
+                    val topItem = displayBooks.first()
+                    val topBook = topItem.book
+                    val locked = uiState.isBookLocked(topItem)
+                    val total = topBook.totalChapterNum.coerceAtLeast(1)
+                    val pct = ((topBook.durChapterIndex + 1f) / total).coerceIn(0f, 1f)
+                    val pctLabel = "${(pct * 100).toInt()}% (${topBook.durChapterIndex + 1}/$total)"
+                    io.legado.app.ui.theme.EinkBookshelfQuickResumeCard(
+                        bookName = if (locked) catalogueTitle else topBook.name,
+                        author = if (locked) "" else topBook.author,
+                        chapterTitle = if (locked) "" else topBook.durChapterTitle.orEmpty(),
+                        progressText = pctLabel,
+                        progressRatio = pct,
+                        cover = { coverMod -> archiveCover(0, coverMod, null, false) },
+                        onResume = { openArchive(0, false, null) },
+                        onBookInfo = { openArchive(0, true, null) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+            // 「书籍列表」标题 + 书目行：见山风格下位于首屏之下（书架项已撑满首屏），上滑可见。
                 item(key = "shelf-catalogue-heading") {
                     Wenku8ShelfCatalogueHeading(
                         showShelf = showShelf,
@@ -2938,6 +2978,30 @@ fun BookshelfPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             showFastScroll = showFastScroll
         ) {
+            if (isEInkTheme && uiState.settings.showEinkQuickResume && !uiState.isSearch && displayBooks.isNotEmpty()) {
+                item(
+                    key = "eink-grid-quick-resume",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    val topItem = displayBooks.first()
+                    val topBook = topItem.book
+                    val locked = uiState.isBookLocked(topItem)
+                    val total = topBook.totalChapterNum.coerceAtLeast(1)
+                    val pct = ((topBook.durChapterIndex + 1f) / total).coerceIn(0f, 1f)
+                    val pctLabel = "${(pct * 100).toInt()}% (${topBook.durChapterIndex + 1}/$total)"
+                    io.legado.app.ui.theme.EinkBookshelfQuickResumeCard(
+                        bookName = if (locked) catalogueTitle else topBook.name,
+                        author = if (locked) "" else topBook.author,
+                        chapterTitle = if (locked) "" else topBook.durChapterTitle.orEmpty(),
+                        progressText = pctLabel,
+                        progressRatio = pct,
+                        cover = { coverMod -> archiveCover(0, coverMod, null, false) },
+                        onResume = { openArchive(0, false, null) },
+                        onBookInfo = { openArchive(0, true, null) },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
             if (discoveryLayout) {
                 item(
                     key = "wenku8-${showcaseStyle.key}-header",

@@ -217,6 +217,22 @@ fun UnifiedTabTopBar(
     var searchExpanded by rememberSaveable(title) { mutableStateOf(false) }
     val showInlineSearch = showSearchBar && (searchExpanded || searchQuery.isNotEmpty())
 
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkTabTopBar(
+            title = title,
+            subtitle = subtitle,
+            searchQuery = searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            searchPlaceholder = searchPlaceholder,
+            showSearchBar = showSearchBar,
+            searchLeadingInActions = searchLeadingInActions,
+            onSearchSubmit = onSearchSubmit,
+            actions = actions,
+            modifier = modifier,
+        )
+        return
+    }
+
     if (LegadoTheme.isSignal && !showInlineSearch) {
         io.legado.app.ui.theme.P3rTopBar(
             title = title,

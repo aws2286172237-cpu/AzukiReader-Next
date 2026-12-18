@@ -115,6 +115,16 @@ fun BookshelfConfigSheet(
                 },
             )
 
+            CompactSwitchSettingItem(
+                title = "显示「正在阅读」",
+                description = "墨水屏模式下在书架顶部显示快速续读卡片",
+                checked = settings.showEinkQuickResume,
+                color = itemTileColor,
+                onCheckedChange = { value ->
+                    onUpdate { it.copy(showEinkQuickResume = value) }
+                },
+            )
+
             AnimatedVisibility(visible = settings.wenku8ShowArchiveShelf) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),

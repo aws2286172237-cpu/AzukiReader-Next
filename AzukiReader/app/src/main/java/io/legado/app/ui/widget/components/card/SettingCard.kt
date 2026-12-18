@@ -36,7 +36,9 @@ fun SettingCard(
 ) {
     val composeEngine = LegadoTheme.composeEngine
     val flatUi = LocalFlatUiEnabled.current
+    val einkGrouped = io.legado.app.ui.theme.LocalEinkSettingsGroup.current
     if (flatUi ||
+        einkGrouped ||
         (composeEngine == ComposeEngine.Mochi && LocalMochiSettingsGroup.current) ||
         (composeEngine == ComposeEngine.Coui && LocalCouiSettingsGroup.current != null)
     ) {
@@ -44,7 +46,7 @@ fun SettingCard(
             modifier = modifier.then(
                 onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier
             ),
-            color = if (flatUi) Color.Transparent else (colors?.containerColor ?: Color.Transparent),
+            color = if (flatUi || einkGrouped) Color.Transparent else (colors?.containerColor ?: Color.Transparent),
             contentColor = colors?.contentColor ?: LegadoTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,

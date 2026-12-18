@@ -398,6 +398,7 @@ fun AppModalBottomSheet(
                 ) {
                     val isSignalSheet = LegadoTheme.isSignal
                     val sheetShape = when {
+                        isEInk -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
                         isSignalSheet -> androidx.compose.foundation.shape.CutCornerShape(topStart = 18.dp, topEnd = 28.dp)
                         LegadoTheme.isWenku8 -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
                         isMochi -> MochiModalTopShape
@@ -406,11 +407,6 @@ fun AppModalBottomSheet(
                     ModalBottomSheet(
                         onDismissRequest = onDismissRequest,
                         modifier = when {
-                            isEInk -> Modifier.border(
-                                width = 1.dp,
-                                color = LegadoTheme.colorScheme.outline,
-                                shape = sheetShape,
-                            )
                             isSignalSheet -> Modifier.border(
                                 width = 2.dp,
                                 color = io.legado.app.ui.theme.SignalDesign.p3rCyan.copy(alpha = 0.85f),
@@ -423,10 +419,28 @@ fun AppModalBottomSheet(
                         shape = sheetShape,
                         containerColor = if (isSignalSheet) Color(0xFF061E6E) else sheetContainerColor,
                         contentColor = if (isSignalSheet) Color.White else sheetContentColor,
-                        tonalElevation = if (isSignalSheet || flatUi || wantGlassSheet) 0.dp else BottomSheetDefaults.Elevation,
+                        tonalElevation = if (isEInk || isSignalSheet || flatUi || wantGlassSheet) 0.dp else BottomSheetDefaults.Elevation,
                         scrimColor = if (isSignalSheet) Color(0xAA020921) else if (wantGlassSheet) glassScrimColor else BottomSheetDefaults.ScrimColor,
                         dragHandle = {
-                            if (isSignalSheet) {
+                            if (isEInk) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    if (!flatUi) {
+                                        androidx.compose.material3.HorizontalDivider(
+                                            thickness = 1.25.dp,
+                                            color = io.legado.app.ui.theme.EinkDesign.border(isDark),
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .padding(top = 10.dp, bottom = 10.dp)
+                                            .size(width = 44.dp, height = if (flatUi) 3.dp else 4.dp)
+                                            .background(io.legado.app.ui.theme.EinkDesign.ink(isDark))
+                                    )
+                                }
+                            } else if (isSignalSheet) {
                                 Box(
                                     Modifier
                                         .padding(top = 10.dp, bottom = 10.dp)

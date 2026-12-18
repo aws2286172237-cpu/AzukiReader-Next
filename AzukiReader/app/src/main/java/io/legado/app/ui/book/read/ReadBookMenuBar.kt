@@ -189,11 +189,13 @@ fun ReadBookMenuBar(
 
         // Vertical brightness bar (right or left side)
         val flatUi = LocalFlatUiEnabled.current
+        val isEInk = LegadoTheme.isEInk
+        val solidMenuChrome = flatUi || isEInk
         val brightnessMode = state.menuConfig.showBrightnessView
         val brightnessVwPos = state.menuConfig.brightnessVwPos
         val brightnessIsLeft = brightnessVwPos == "0"
-        val brightnessShape = RoundedCornerShape(if (LegadoTheme.isWenku8) 20.dp else 40.dp)
-        val useBrightnessHaze = !flatUi && readMenuBottomBarHazeEnabled(
+        val brightnessShape = RoundedCornerShape(if (isEInk) 4.dp else if (LegadoTheme.isWenku8) 20.dp else 40.dp)
+        val useBrightnessHaze = !solidMenuChrome && readMenuBottomBarHazeEnabled(
             hazeState = hazeState,
             menuConfig = state.menuConfig,
             isFloating = false,
@@ -228,7 +230,7 @@ fun ReadBookMenuBar(
             ) {
                 Surface(
                     shape = brightnessShape,
-                    color = if (flatUi) {
+                    color = if (solidMenuChrome) {
                         menuColors.background.copy(alpha = 1f)
                     } else {
                         menuColors.background.copy(
@@ -238,7 +240,7 @@ fun ReadBookMenuBar(
                     contentColor = LegadoTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
-                    border = null,
+                    border = if (isEInk) androidx.compose.foundation.BorderStroke(1.2.dp, io.legado.app.ui.theme.EinkDesign.border(LegadoTheme.isDark)) else null,
                 ) {
                     BrightnessBar(
                         brightness = state.menuConfig.readBrightness,
@@ -391,6 +393,8 @@ private fun ReadBookMenuSurface(
         560.dp
     }
     val flatUi = LocalFlatUiEnabled.current
+    val isEInk = LegadoTheme.isEInk
+    val solidMenuChrome = flatUi || isEInk
     // 统一满宽通栏方正底栏：取消大圆角悬浮胶囊外壳与外边距留缝，贴齐屏幕左右与底部
     val isFloating = false
     val isMainFullWidthBar = !expanded
@@ -419,8 +423,8 @@ private fun ReadBookMenuSurface(
         targetValue = if (expanded) 20.dp else 0.dp,
         label = "ReadBookMenuCorner",
     )
-    val corner = if (LegadoTheme.isWenku8) 12.dp else lerp(bottomTopCorner, 28.dp, morphProgress)
-    val bottomCorner = if (LegadoTheme.isWenku8) 12.dp else lerp(0.dp, 28.dp, morphProgress)
+    val corner = if (isEInk) 4.dp else if (LegadoTheme.isWenku8) 12.dp else lerp(bottomTopCorner, 28.dp, morphProgress)
+    val bottomCorner = if (isEInk) 4.dp else if (LegadoTheme.isWenku8) 12.dp else lerp(0.dp, 28.dp, morphProgress)
     val surfaceShape: Shape = if (expanded) {
         RoundedCornerShape(
             topStart = corner,
@@ -444,12 +448,12 @@ private fun ReadBookMenuSurface(
     // 用 systemBars + displayCutout（= safeDrawing 去掉 IME）：面板永远不因键盘避让。
     val surfaceWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
 
-    val bottomTintColor = if (flatUi) {
+    val bottomTintColor = if (solidMenuChrome) {
         colors.background
     } else {
         readMenuTintColor(state.menuConfig) ?: colors.background
     }
-    val bottomBarAlpha = if (flatUi) 0.96f else (state.menuConfig.readMenuBlurAlpha.coerceIn(76, 100) / 100f)
+    val bottomBarAlpha = if (solidMenuChrome) 1f else (state.menuConfig.readMenuBlurAlpha.coerceIn(76, 100) / 100f)
     val bottomFadeBrush = remember(bottomTintColor, bottomBarAlpha) {
         Brush.verticalGradient(
             0.0f to bottomTintColor.copy(alpha = 0f),
@@ -494,7 +498,7 @@ private fun ReadBookMenuSurface(
             }
             .then(
                 when {
-                    flatUi -> Modifier
+                    solidMenuChrome -> Modifier
                     isMainFullWidthBar -> Modifier
                         .background(bottomFadeBrush)
                         .padding(top = 16.dp)
@@ -503,11 +507,11 @@ private fun ReadBookMenuSurface(
                 }
             ),
         shape = surfaceShape,
-        color = if (flatUi) colors.background else Color.Transparent,
+        color = if (solidMenuChrome) colors.background else Color.Transparent,
         contentColor = colors.content,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = null,
+        border = if (isEInk) androidx.compose.foundation.BorderStroke(1.25.dp, io.legado.app.ui.theme.EinkDesign.border(LegadoTheme.isDark)) else null,
     ) {
         AnimatedContent(
             targetState = contentTarget,
@@ -919,7 +923,7 @@ private fun Modifier.readMenuBottomBarHazeEffect(
 
 @Composable
 private fun readMenuColors(readBarStyle: Int): ReadMenuColors {
-    if (LegadoTheme.isWenku8) return ReadMenuColors(LegadoTheme.colorScheme.surface, LegadoTheme.colorScheme.onSurface)
+    if (LegadoTheme.isWenku8 || LegadoTheme.isEInk) return ReadMenuColors(LegadoTheme.colorScheme.surface, LegadoTheme.colorScheme.onSurface)
     val themeBackground = LegadoTheme.colorScheme.surfaceContainerHigh
     val themeContent = LegadoTheme.colorScheme.onSurface
     return when (readBarStyle) {

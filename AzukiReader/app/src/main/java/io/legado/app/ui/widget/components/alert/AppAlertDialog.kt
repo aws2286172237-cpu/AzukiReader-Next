@@ -222,27 +222,37 @@ fun AppAlertDialog(
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
             if (show) {
-                val dialogShape = if (LocalAppUiConfiguration.current.theme.appTheme == "wenku8")
-                    androidx.compose.foundation.shape.RoundedCornerShape(4.dp) else AlertDialogDefaults.shape
+                val isEInk = LegadoTheme.isEInk
+                val dialogShape = when {
+                    isEInk -> androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+                    LocalAppUiConfiguration.current.theme.appTheme == "wenku8" ->
+                        androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                    else -> AlertDialogDefaults.shape
+                }
                 val hasRealBlur = canHardwareWindowBlur && userBlurDp > 0.5.dp
                 val dialogContainerColor = when {
+                    isEInk -> io.legado.app.ui.theme.EinkDesign.paper(isDark)
                     flatUi -> LegadoTheme.colorScheme.surface
                     globalGlassActive -> resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasRealBlur, isDark = isDark)
                     else -> LegadoTheme.colorScheme.surfaceContainer
                 }
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = if (globalGlassActive) {
-                        modifier.border(width = 1.dp, brush = videoGlassBorder, shape = dialogShape)
-                    } else {
-                        modifier
+                    modifier = when {
+                        isEInk && !flatUi -> modifier.border(
+                            width = 1.25.dp,
+                            color = io.legado.app.ui.theme.EinkDesign.border(isDark),
+                            shape = dialogShape,
+                        )
+                        globalGlassActive -> modifier.border(width = 1.dp, brush = videoGlassBorder, shape = dialogShape)
+                        else -> modifier
                     },
                     shape = dialogShape,
                     containerColor = dialogContainerColor,
-                    iconContentColor = LegadoTheme.colorScheme.primary,
-                    titleContentColor = LegadoTheme.colorScheme.onSurface,
-                    textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                    tonalElevation = if (flatUi || globalGlassActive) 0.dp else AlertDialogDefaults.TonalElevation,
+                    iconContentColor = if (isEInk) io.legado.app.ui.theme.EinkDesign.ink(isDark) else LegadoTheme.colorScheme.primary,
+                    titleContentColor = if (isEInk) io.legado.app.ui.theme.EinkDesign.ink(isDark) else LegadoTheme.colorScheme.onSurface,
+                    textContentColor = if (isEInk) io.legado.app.ui.theme.EinkDesign.inkSecondary(isDark) else LegadoTheme.colorScheme.onSurfaceVariant,
+                    tonalElevation = if (isEInk || flatUi || globalGlassActive) 0.dp else AlertDialogDefaults.TonalElevation,
                     title = title?.let { { ProvideAppDensity { Text(text = it) } } },
                     text = {
                         ApplyDialogWindowGlassBlur(

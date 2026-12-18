@@ -256,10 +256,16 @@ fun BookInfoScreen(
         loadCoverOnlyOnWifi = state.loadCoverOnlyOnWifi,
     )
 
+    val isEInk = LegadoTheme.isEInk
+    val effectiveBackdropStyle = if (isEInk) {
+        BookInfoBackdropStyle(showCover = false, blurCover = false, applySeedOverlay = false)
+    } else {
+        backdropStyle
+    }
     // 完整保留根据封面自动取色调整背景与主题色
     io.legado.app.core.designsystem.wenku8.effects.Wenku8RevealScope(state.book?.bookUrl, ready = state.book != null) {
     BookInfoColorTheme(theme = bookColorTheme.takeIf {
-        canApplyCoverTheme && backdropStyle?.showCover == true && !LegadoTheme.isWenku8
+        canApplyCoverTheme && effectiveBackdropStyle?.showCover == true && !LegadoTheme.isWenku8 && !isEInk
     }) {
         BookInfoScreenContent(
             state = state,
@@ -269,7 +275,7 @@ fun BookInfoScreen(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
             sharedCoverKey = sharedCoverKey,
-            backdropStyle = backdropStyle,
+            backdropStyle = effectiveBackdropStyle,
             usesDefaultCover = usesDefaultCover,
             onOpenExplore = onOpenExplore,
             onNetworkCoverLoadError = { failedCoverPath ->
@@ -359,15 +365,30 @@ private fun BookInfoScreenContent(
         floatingActionButton = {
             // 未验证时不提供"直接开始阅读"的入口，避免绕过验证
             if (!state.privateLocked) {
+                val fabBg = if (LegadoTheme.isEInk) {
+                    io.legado.app.ui.theme.EinkDesign.ink(LegadoTheme.isDark)
+                } else {
+                    LegadoTheme.colorScheme.primaryContainer
+                }
+                val fabFg = if (LegadoTheme.isEInk) {
+                    io.legado.app.ui.theme.EinkDesign.paper(LegadoTheme.isDark)
+                } else {
+                    LegadoTheme.colorScheme.onPrimaryContainer
+                }
                 ExtendedFloatingActionButton(
                     onClick = { onIntent(BookInfoIntent.ReadClick) },
                     modifier = Modifier.semantics {
                         contentDescription = readingLabel
                     },
-                    containerColor = LegadoTheme.colorScheme.primaryContainer,
-                    contentColor = LegadoTheme.colorScheme.onPrimaryContainer,
-                    icon = { AppIcon(Icons.Default.Book, null) },
-                    text = { AppText(stringResource(R.string.reading)) },
+                    containerColor = fabBg,
+                    contentColor = fabFg,
+                    elevation = if (LegadoTheme.isEInk) {
+                        androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+                    } else {
+                        androidx.compose.material3.FloatingActionButtonDefaults.elevation()
+                    },
+                    icon = { AppIcon(Icons.Default.Book, null, tint = fabFg) },
+                    text = { AppText(stringResource(R.string.reading), color = fabFg) },
                 )
             }
         },
@@ -773,6 +794,14 @@ private fun BookInfoTransparentTopAppBar(
     onMenuAction: (BookInfoMenuAction) -> Unit,
     onBackPressed: () -> Unit,
 ) {
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkSubTopBar(
+            title = stringResource(R.string.book_info),
+            navigationIcon = { TopBarNavigationButton(onClick = onBackPressed) },
+            actions = { BookInfoTopBarActions(state, onMenuAction) },
+        )
+        return
+    }
     if (LegadoTheme.isWenku8) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(
             title = stringResource(R.string.book_info),
@@ -987,7 +1016,7 @@ private fun BookInfoBackdrop(
     usesDefaultCover: Boolean,
     onNetworkCoverLoadError: (String?) -> Unit,
 ) {
-    if (LegadoTheme.isWenku8) return
+    if (LegadoTheme.isWenku8 || LegadoTheme.isEInk) return
     val backdropState = remember(
         book.name,
         book.author,

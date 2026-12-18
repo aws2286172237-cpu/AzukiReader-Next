@@ -9,11 +9,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -32,7 +29,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,9 +75,6 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     if (!motionEnabled) return androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
     if (initialState !is NavigationPageScene || targetState !is NavigationPageScene) return null
     val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
-    if (style == NavigationAnimationStyle.P5s) {
-        return p5sSlashTransform(forward, direction)
-    }
     if (wenku8) {
         return comfortablePageTransform(forward)
     }
@@ -90,27 +83,6 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
         NavigationAnimationStyle.Miuix -> sidePushTransform(forward, direction, swipeEdge != null)
         NavigationAnimationStyle.Scale -> if (forward) sidePushTransform(true, direction, false)
             else scaleTransform(direction, swipeEdge)
-        NavigationAnimationStyle.P5s -> p5sSlashTransform(forward, direction)
-    }
-}
-
-private val P5sFastEasing = CubicBezierEasing(0.18f, 0.90f, 0.22f, 1.0f)
-
-private fun p5sSlashTransform(forward: Boolean, direction: Int): ContentTransform {
-    val dur = 260
-    return if (forward) {
-        (slideInHorizontally(tween(dur, easing = P5sFastEasing)) { width -> direction * width } +
-            scaleIn(tween(dur, easing = P5sFastEasing), initialScale = 0.94f) +
-            fadeIn(tween(140, easing = FastOutSlowInEasing))) togetherWith
-            (slideOutHorizontally(tween(dur, easing = P5sFastEasing)) { width -> (-direction * width * 0.28f).roundToInt() } +
-                scaleOut(tween(dur, easing = P5sFastEasing), targetScale = 0.92f) +
-                fadeOut(tween(180, easing = FastOutSlowInEasing)))
-    } else {
-        (slideInHorizontally(tween(dur, easing = P5sFastEasing)) { width -> (-direction * width * 0.22f).roundToInt() } +
-            scaleIn(tween(dur, easing = P5sFastEasing), initialScale = 0.95f) +
-            fadeIn(tween(140, easing = FastOutSlowInEasing))) togetherWith
-            (slideOutHorizontally(tween(dur, easing = P5sFastEasing)) { width -> direction * width } +
-                fadeOut(tween(200, easing = FastOutSlowInEasing)))
     }
 }
 
@@ -178,12 +150,7 @@ internal data class NavigationPageScene(
 ) : Scene<NavKey> by scene {
     override val content: @Composable () -> Unit = {
         val style = LocalAppUiConfiguration.current.appShell.navigationAnimationStyle
-        if (style == NavigationAnimationStyle.P5s) {
-            Box(
-                Modifier.fillMaxSize().p5sTransitionSlashOverlay(),
-                propagateMinConstraints = true,
-            ) { scene.content() }
-        } else if (LegadoTheme.isWenku8) {
+        if (LegadoTheme.isWenku8) {
             io.legado.app.core.designsystem.wenku8.effects.Wenku8SceneMotion(
                 LocalNavAnimatedContentScope.current.transition,
             ) { scene.content() }
@@ -192,7 +159,6 @@ internal data class NavigationPageScene(
                 NavigationAnimationStyle.Default -> Modifier
                 NavigationAnimationStyle.Miuix -> Modifier.fillMaxSize().sidePushSurface(displayLeft)
                 NavigationAnimationStyle.Scale -> Modifier.fillMaxSize().scalePageCorners()
-                NavigationAnimationStyle.P5s -> Modifier.fillMaxSize().p5sTransitionSlashOverlay()
             }
             Box(modifier, propagateMinConstraints = true) { scene.content() }
         }
@@ -260,41 +226,4 @@ private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
                 drawRect(Color.Black, alpha = scrimAlpha * easedCoverage)
             }
         }
-}
-
-@Composable
-private fun Modifier.p5sTransitionSlashOverlay(): Modifier {
-    val slashProgress = LocalNavAnimatedContentScope.current.transition.animateFloat(
-        transitionSpec = { tween(260, easing = P5sFastEasing) },
-        label = "p5s-slash-overlay",
-    ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
-    val scarlet = Color(0xFFE50914)
-    val ink = Color(0xFF0E0E11)
-    val cyan = Color(0xFF00D8FF)
-    val slashPath = remember { Path() }
-    return drawWithContent {
-        drawContent()
-        val p = slashProgress.value.coerceIn(0f, 1f)
-        if (p <= 0.005f || size.width <= 0f || size.height <= 0f) return@drawWithContent
-        val w = size.width
-        val h = size.height
-        val slant = w * 0.24f
-        val sweepX = w * (1.25f - 1.55f * (1f - p))
-        val bandAlpha = (kotlin.math.sin(p * Math.PI.toFloat()) * 0.92f).coerceIn(0f, 0.92f)
-
-        fun drawBand(offsetX: Float, bandW: Float, color: Color, alphaScale: Float = 1f) {
-            slashPath.reset()
-            slashPath.moveTo(sweepX + offsetX, 0f)
-            slashPath.lineTo(sweepX + offsetX + bandW, 0f)
-            slashPath.lineTo(sweepX + offsetX + bandW - slant, h)
-            slashPath.lineTo(sweepX + offsetX - slant, h)
-            slashPath.close()
-            drawPath(slashPath, color.copy(alpha = (bandAlpha * alphaScale).coerceIn(0f, 1f)))
-        }
-
-        drawBand(-w * 0.05f, w * 0.14f, ink, 0.85f)
-        drawBand(w * 0.06f, w * 0.12f, scarlet, 0.92f)
-        drawBand(w * 0.16f, w * 0.025f, Color.White, 0.95f)
-        drawBand(w * 0.185f, w * 0.03f, cyan, 0.85f)
-    }
 }

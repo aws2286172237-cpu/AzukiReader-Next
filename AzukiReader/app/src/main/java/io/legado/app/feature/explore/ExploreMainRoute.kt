@@ -431,6 +431,22 @@ private fun ExploreGlassStickyTopBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LegadoTheme.isEInk) {
+        EinkExploreStickyTopBar(
+            title = title,
+            sourceName = sourceName,
+            kinds = kinds,
+            selectedTabIndex = selectedTabIndex,
+            flatUi = flatUi,
+            onSearchClick = onSearchClick,
+            onSwitchModeClick = onSwitchModeClick,
+            onMoreClick = onMoreClick,
+            onKindSheetClick = onKindSheetClick,
+            onTabSelected = onTabSelected,
+            modifier = modifier,
+        )
+        return
+    }
     if (SignalDesign.enabled) {
         SignalExploreStickyTopBar(
             title = title,
@@ -789,6 +805,199 @@ private fun ExploreTopBarCircleButton(
             contentDescription = contentDescription,
             tint = LegadoTheme.colorScheme.onSurface,
             modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun EinkExploreStickyTopBar(
+    title: String,
+    sourceName: String?,
+    kinds: List<ExploreKind>,
+    selectedTabIndex: Int,
+    flatUi: Boolean,
+    onSearchClick: () -> Unit,
+    onSwitchModeClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    onKindSheetClick: () -> Unit,
+    onTabSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = LegadoTheme.isDark
+    val paper = io.legado.app.ui.theme.EinkDesign.paper(dark)
+    val paperAlt = io.legado.app.ui.theme.EinkDesign.paperAlt(dark)
+    val ink = io.legado.app.ui.theme.EinkDesign.ink(dark)
+    val border = io.legado.app.ui.theme.EinkDesign.border(dark)
+    val hairline = io.legado.app.ui.theme.EinkDesign.hairline(dark)
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex in kinds.indices) {
+            listState.animateScrollToItem(selectedTabIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(paper)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(20.dp)
+                        .background(ink)
+                )
+                AppText(
+                    text = title,
+                    style = LegadoTheme.typography.headlineSmall.copy(
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Black,
+                    ),
+                    color = ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!sourceName.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .then(
+                                if (flatUi) Modifier.background(
+                                    paperAlt,
+                                    androidx.compose.foundation.shape.RoundedCornerShape(3.dp),
+                                ) else Modifier.border(
+                                    1.dp,
+                                    border,
+                                    androidx.compose.foundation.shape.RoundedCornerShape(3.dp),
+                                )
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        AppText(
+                            text = sourceName,
+                            style = LegadoTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TopBarActionButton(
+                    onClick = onSearchClick,
+                    imageVector = AppIcons.Search,
+                    contentDescription = stringResource(R.string.search),
+                )
+                TopBarActionButton(
+                    onClick = onSwitchModeClick,
+                    imageVector = Icons.Filled.SwapHoriz,
+                    contentDescription = stringResource(R.string.explore_source_list),
+                )
+                TopBarActionButton(
+                    onClick = onMoreClick,
+                    imageVector = AppIcons.MoreVert,
+                    contentDescription = stringResource(R.string.explore_select_source),
+                )
+            }
+        }
+        if (kinds.isNotEmpty()) {
+            val chipShape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(chipShape)
+                        .background(if (flatUi) paperAlt else paper)
+                        .then(
+                            if (flatUi) Modifier
+                            else Modifier.border(1.dp, border, chipShape)
+                        )
+                        .clickable(onClick = onKindSheetClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                        contentDescription = stringResource(R.string.select_or_search_category),
+                        tint = ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                LazyRow(
+                    state = listState,
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    contentPadding = PaddingValues(end = 4.dp),
+                ) {
+                    itemsIndexed(
+                        items = kinds,
+                        key = { index, kind -> "eink_${index}_${kind.title}_${kind.url}" },
+                    ) { index, kind ->
+                        val selected = index == selectedTabIndex
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(chipShape)
+                                .background(
+                                    when {
+                                        selected -> ink
+                                        flatUi -> Color.Transparent
+                                        else -> paper
+                                    }
+                                )
+                                .then(
+                                    when {
+                                        selected -> Modifier
+                                        flatUi -> Modifier
+                                        else -> Modifier.border(1.dp, hairline, chipShape)
+                                    }
+                                )
+                                .clickable { onTabSelected(index) }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AppText(
+                                text = kind.title,
+                                style = LegadoTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Black else FontWeight.Medium,
+                                color = if (selected) paper else ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+        androidx.compose.material3.HorizontalDivider(
+            thickness = if (flatUi) 0.5.dp else 1.25.dp,
+            color = if (flatUi) hairline else border,
         )
     }
 }

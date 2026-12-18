@@ -92,41 +92,47 @@ internal fun MenuTitleBar(
 ) {
 
     val flatUi = LocalFlatUiEnabled.current
+    val isEInk = LegadoTheme.isEInk
+    val solidMenuChrome = flatUi || isEInk
     val isSliderDragging = LocalSliderDragState.current?.isDragging == true
-    val topBarSurfaceAlpha = if (flatUi) 96 else state.menuConfig.readMenuBlurAlpha.coerceIn(72, 100)
-    val dragTopBarAlpha = if (flatUi) 96 else topBarSurfaceAlpha.coerceAtMost(35)
+    val topBarSurfaceAlpha = if (solidMenuChrome) 100 else state.menuConfig.readMenuBlurAlpha.coerceIn(72, 100)
+    val dragTopBarAlpha = if (solidMenuChrome) 100 else topBarSurfaceAlpha.coerceAtMost(35)
     val animatedTopBarAlpha by animateFloatAsState(
         targetValue = if (isSliderDragging) dragTopBarAlpha.toFloat() else topBarSurfaceAlpha.toFloat(),
         animationSpec = tween(durationMillis = 200),
         label = "ReadMenuTopBarAlpha",
     )
     val topBarAlpha = (animatedTopBarAlpha / 100f).coerceIn(0f, 1f)
-    val useTopBarBlur = !flatUi && hazeState != null
+    val useTopBarBlur = !solidMenuChrome && hazeState != null
     val topBarVisualState = ReaderMenuVisualState(
         effect = if (useTopBarBlur) ReaderMenuEffect.Haze else ReaderMenuEffect.None,
         tintStyle = ReaderMenuTintStyle.Gradient,
-        styleEnabled = !flatUi,
-        tintAllowed = !flatUi,
+        styleEnabled = !solidMenuChrome,
+        tintAllowed = !solidMenuChrome,
         tintFill = true,
     )
-    val topBarTintColor = if (flatUi) {
+    val topBarTintColor = if (solidMenuChrome) {
         colors.background
     } else {
         readMenuTintColor(state.menuConfig)
             .takeIf { topBarVisualState.useTint }
             ?: colors.background
     }
-    val topBarFadeBrush = Brush.verticalGradient(
-        0.0f to topBarTintColor.copy(alpha = (topBarAlpha * 0.96f).coerceIn(0f, 1f)),
-        0.72f to topBarTintColor.copy(alpha = (topBarAlpha * 0.88f).coerceIn(0f, 1f)),
-        0.90f to topBarTintColor.copy(alpha = (topBarAlpha * 0.45f).coerceIn(0f, 1f)),
-        1.0f to topBarTintColor.copy(alpha = 0f),
-    )
+    val topBarFadeBrush = if (isEInk) {
+        Brush.verticalGradient(0f to colors.background, 1f to colors.background)
+    } else {
+        Brush.verticalGradient(
+            0.0f to topBarTintColor.copy(alpha = (topBarAlpha * 0.96f).coerceIn(0f, 1f)),
+            0.72f to topBarTintColor.copy(alpha = (topBarAlpha * 0.88f).coerceIn(0f, 1f)),
+            0.90f to topBarTintColor.copy(alpha = (topBarAlpha * 0.45f).coerceIn(0f, 1f)),
+            1.0f to topBarTintColor.copy(alpha = 0f),
+        )
+    }
     val titleTextColor = readMenuTextColor(state.menuConfig)
     val labelStyle = LegadoTheme.typography.labelSmallEmphasized.copy(
-        shadow = menuTextShadow
+        shadow = if (isEInk) null else menuTextShadow
     )
-    val useTitleCapsule = !LegadoTheme.isWenku8 && state.menuConfig.readMenuTopBarTitleCapsule
+    val useTitleCapsule = !LegadoTheme.isWenku8 && !isEInk && state.menuConfig.readMenuTopBarTitleCapsule
 
     // 顶栏满宽通栏方正布局：去掉 AnimatedVisibility 内部节点上的 hazeEffect（避免退场 isAttached 崩溃），
     // 用纯 Compose 多层垂直渐变半透明背景无缝融入阅读正文
@@ -134,6 +140,16 @@ internal fun MenuTitleBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(topBarFadeBrush)
+            .then(
+                if (isEInk) Modifier.drawBehind {
+                    drawLine(
+                        color = colors.content,
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = 1.25.dp.toPx(),
+                    )
+                } else Modifier
+            )
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal

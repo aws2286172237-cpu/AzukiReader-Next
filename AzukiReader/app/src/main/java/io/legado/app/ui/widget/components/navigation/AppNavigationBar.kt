@@ -39,6 +39,8 @@ import io.legado.app.core.designsystem.wenku8.Wenku8Design
 import io.legado.app.core.designsystem.wenku8.Wenku8NavigationBar
 import io.legado.app.core.designsystem.wenku8.Wenku8NavigationItem
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.EinkNavigationBar
+import io.legado.app.ui.theme.EinkNavigationBarItem
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -65,6 +67,10 @@ fun AppNavigationBar(
     content: @Composable RowScope.() -> Unit
 ) {
     val configuration = LocalAppUiConfiguration.current
+    if (LegadoTheme.isEInk) {
+        EinkNavigationBar(modifier, content)
+        return
+    }
     if (LegadoTheme.isWenku8) {
         Wenku8NavigationBar(modifier, content)
         return
@@ -184,6 +190,17 @@ fun RowScope.AppNavigationBarItem(
     m3AlwaysShowLabel: Boolean = true,
     useCustomIcon: Boolean = false,
 ) {
+    if (LegadoTheme.isEInk) {
+        EinkNavigationBarItem(
+            selected = selected,
+            onClick = onClick,
+            labelString = labelString,
+            showLabel = m3ShowLabel && (m3AlwaysShowLabel || selected),
+            icon = m3Icon,
+            modifier = modifier,
+        )
+        return
+    }
     if (io.legado.app.ui.theme.SignalDesign.enabled) {
         SignalNavItem(
             selected = selected,

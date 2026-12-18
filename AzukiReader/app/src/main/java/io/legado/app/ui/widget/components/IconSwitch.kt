@@ -32,6 +32,15 @@ fun AdaptiveSwitch(
     includeStateSemantics: Boolean = true
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled,
+        )
+        return
+    }
     if (LegadoTheme.isSignal) {
         io.legado.app.ui.theme.P3rAngularSwitch(
             checked = checked,
@@ -98,6 +107,15 @@ fun TinySwitch(
     includeStateSemantics: Boolean = true
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier.scale(0.88f),
+            enabled = enabled,
+        )
+        return
+    }
     if (LegadoTheme.isSignal) {
         io.legado.app.ui.theme.P3rAngularSwitch(
             checked = checked,

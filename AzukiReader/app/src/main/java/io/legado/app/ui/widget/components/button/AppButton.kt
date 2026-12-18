@@ -26,6 +26,27 @@ fun PrimaryButton(
     enabled: Boolean = true,
     text: String
 ) {
+    if (LegadoTheme.isEInk) {
+        val dark = LegadoTheme.isDark
+        val ink = io.legado.app.ui.theme.EinkDesign.ink(dark)
+        val paper = io.legado.app.ui.theme.EinkDesign.paper(dark)
+        Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = RoundedCornerShape(4.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = ink,
+                contentColor = paper,
+                disabledContainerColor = ink.copy(alpha = 0.35f),
+                disabledContentColor = paper,
+            ),
+            elevation = androidx.compose.material3.ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        ) {
+            Text(text = text, style = LegadoTheme.typography.labelLarge)
+        }
+        return
+    }
     val interactions = remember { MutableInteractionSource() }
     when (composeEngine) {
         ComposeEngine.Miuix -> {
@@ -62,6 +83,27 @@ fun SecondaryButton(
     enabled: Boolean = true,
     text: String
 ) {
+    if (LegadoTheme.isEInk) {
+        val dark = LegadoTheme.isDark
+        val flatUi = io.legado.app.ui.theme.LocalFlatUiEnabled.current
+        val ink = io.legado.app.ui.theme.EinkDesign.ink(dark)
+        val paper = io.legado.app.ui.theme.EinkDesign.paper(dark)
+        val border = io.legado.app.ui.theme.EinkDesign.border(dark)
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = RoundedCornerShape(4.dp),
+            border = if (flatUi) null else androidx.compose.foundation.BorderStroke(1.dp, border),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                containerColor = if (flatUi) io.legado.app.ui.theme.EinkDesign.paperAlt(dark) else paper,
+                contentColor = ink,
+            ),
+        ) {
+            Text(text = text, style = LegadoTheme.typography.labelLarge)
+        }
+        return
+    }
     val interactions = remember { MutableInteractionSource() }
     when (composeEngine) {
         ComposeEngine.Miuix -> {

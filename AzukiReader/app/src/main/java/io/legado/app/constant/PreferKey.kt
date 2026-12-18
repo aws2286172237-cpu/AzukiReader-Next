@@ -75,6 +75,7 @@ object PreferKey {
     const val bookshelfLayout = "bookshelfLayout"
     const val wenku8ShowArchiveShelf = "wenku8ShowArchiveShelf"
     const val wenku8ArchiveShelfBookCount = "wenku8ArchiveShelfBookCount"
+    const val showEinkQuickResume = "showEinkQuickResume"
 
     /** 书架 3D 轮播是否无限循环；默认关闭，按实际藏书数量显示。 */
     const val bookshelfInfiniteLoop = "bookshelfInfiniteLoop"

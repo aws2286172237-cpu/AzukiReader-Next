@@ -119,11 +119,11 @@ class ThemeConfigViewModel(
                             appShellSettingsGateway.update { it.copy(composeEngine = "material") }
                         }
                         ThemeResolver.COMPOSE_ENGINE_EINK -> {
-                            // 墨水瓶（E-Ink 高对比纸墨）：零模糊纯平高对比黑白，省电护眼。
+                            // 墨水屏（E-Ink 全套黑白电纸书）：零模糊高对比黑白纸墨 + 印刷线框（flatUi=false 保留线框与纯白 Docked 底栏）
                             themeSettingsGateway.update {
                                 it.copy(
                                     appTheme = ThemeResolver.APP_THEME_EINK,
-                                    flatUiEnabled = true,
+                                    flatUiEnabled = false,
                                     globalGlassBlurEnabled = false,
                                     enableBlur = false,
                                     enableProgressiveBlur = false,

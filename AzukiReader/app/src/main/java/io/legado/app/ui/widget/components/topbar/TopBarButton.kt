@@ -267,6 +267,61 @@ private fun TopBarButton(
     iconTint: Color = Color.Unspecified,
 ) {
     val engine = LegadoTheme.composeEngine
+    if (LegadoTheme.isEInk) {
+        val dark = LegadoTheme.isDark
+        val flatUi = LocalFlatUiEnabled.current
+        val ink = io.legado.app.ui.theme.EinkDesign.ink(dark)
+        val paper = io.legado.app.ui.theme.EinkDesign.paper(dark)
+        val resolvedTint = if (iconTint == Color.Unspecified) ink else iconTint
+        val plateShape = RoundedCornerShape(4.dp)
+        val sizeModifier = if (text != null) {
+            Modifier.height(36.dp).defaultMinSize(minWidth = 36.dp)
+        } else {
+            Modifier.size(36.dp)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .then(sizeModifier)
+                .clip(plateShape)
+                .background(if (flatUi) Color.Transparent else paper)
+                .then(
+                    if (flatUi) Modifier
+                    else Modifier.border(1.1.dp, io.legado.app.ui.theme.EinkDesign.border(dark), plateShape)
+                )
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                )
+                .semantics {
+                    if (contentDescription != null && text != null) {
+                        this.contentDescription = contentDescription
+                    }
+                }
+                .then(if (text != null) Modifier.padding(horizontal = 10.dp) else Modifier),
+        ) {
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = resolvedTint,
+                    style = LegadoTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+            } else {
+                AppIcon(
+                    imageVector = imageVector,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(19.dp),
+                    tint = resolvedTint,
+                )
+            }
+        }
+        return
+    }
     if (LegadoTheme.isSignal) {
         val plateShape = androidx.compose.foundation.shape.CutCornerShape(topEnd = 9.dp, bottomStart = 6.dp)
         val interactionSource = remember { MutableInteractionSource() }

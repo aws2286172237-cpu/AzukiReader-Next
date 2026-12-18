@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.createFontFamilyResolver
@@ -477,6 +478,7 @@ fun MaterialThemeWrapper(
     val colorScheme = themeColors.colorScheme
     val isWenku8 = themeSettings.appTheme == Wenku8Design.ThemeValue
     val isSignal = LegadoTheme.isSignal
+    val isEInk = themeSettings.appTheme == ThemeResolver.APP_THEME_EINK && !isSignal
 
     val materialTypography = remember(customFontFamily, isWenku8) {
         val base = Typography()
@@ -500,10 +502,11 @@ fun MaterialThemeWrapper(
         }
     }
 
-    val resolvedTypography = remember(materialTypography, isWenku8, isSignal, customFontFamily) {
+    val resolvedTypography = remember(materialTypography, isWenku8, isSignal, isEInk, customFontFamily) {
         when {
             isWenku8 -> Wenku8Design.typography(materialTypography, customFontFamily)
             isSignal -> SignalDesign.typography(materialTypography)
+            isEInk -> EinkDesign.typography(materialTypography)
             else -> materialTypography
         }
     }
@@ -514,6 +517,7 @@ fun MaterialThemeWrapper(
         shapes = when {
             isWenku8 -> Wenku8Design.shapes
             isSignal -> SignalDesign.shapes
+            isEInk -> EinkDesign.shapes
             else -> Shapes()
         }
     ) {
@@ -570,6 +574,7 @@ internal fun UnifiedEngineThemeHost(
     val isMochi = engine == ComposeEngine.Mochi
     val isWenku8 = engine == ComposeEngine.Material && themeSettings.appTheme == Wenku8Design.ThemeValue
     val isSignal = LegadoTheme.isSignal
+    val isEInk = themeSettings.appTheme == ThemeResolver.APP_THEME_EINK && !isSignal
 
     // --- 1. Miuix ThemeController & TextStyles（仅提供 Miuix locals，零布局节点） ---
     val isPureWhiteTheme = themeSettings.appTheme == ThemeResolver.APP_THEME_PURE_WHITE
@@ -858,6 +863,7 @@ internal fun UnifiedEngineThemeHost(
             shapes = when {
                 isWenku8 -> Wenku8Design.shapes
                 isSignal -> SignalDesign.shapes
+                isEInk -> EinkDesign.shapes
                 else -> Shapes()
             },
         ) {
@@ -883,10 +889,18 @@ internal fun UnifiedEngineThemeHost(
                         } else {
                             Modifier
                         }
+                        val einkModifier = if (isEInk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Modifier.graphicsLayer {
+                                renderEffect = EinkDesign.einkScreenRenderEffect
+                            }
+                        } else {
+                            Modifier
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(mochiSheetModifier),
+                                .then(mochiSheetModifier)
+                                .then(einkModifier),
                             propagateMinConstraints = true,
                         ) {
                             AppBackground(darkTheme = darkTheme, enabled = applyBackground) {

@@ -169,7 +169,7 @@ fun SearchScreen(
     val latestQuery by rememberUpdatedState(state.query)
     // The fixed archive header never sets a collapsing height limit. Attaching an
     // enter-always connection would consume upward drags before the list sees them.
-    val scrollBehavior = if (LegadoTheme.isWenku8) null else when (LegadoTheme.composeEngine) {
+    val scrollBehavior = if (LegadoTheme.isWenku8 || LegadoTheme.isEInk) null else when (LegadoTheme.composeEngine) {
         ComposeEngine.Miuix, ComposeEngine.Coui -> {
             GlassTopAppBarDefaults.defaultScrollBehavior()
         }

@@ -140,7 +140,8 @@ object ThemeResolver {
         engine: ComposeEngine,
         preference: Boolean,
         flatUiEnabled: Boolean = false,
-    ): Boolean = !flatUiEnabled && (engine == ComposeEngine.Coui || preference)
+        isEInk: Boolean = false,
+    ): Boolean = !flatUiEnabled && !isEInk && (engine == ComposeEngine.Coui || preference)
 
     @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     internal fun isCouiSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE

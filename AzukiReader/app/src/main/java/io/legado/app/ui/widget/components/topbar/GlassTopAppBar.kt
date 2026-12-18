@@ -35,6 +35,15 @@ fun GlassTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    if (LegadoTheme.isEInk) {
+        io.legado.app.ui.theme.EinkSubTopBar(
+            title = title,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            modifier = modifier,
+        )
+        return
+    }
     // 同上：只有 Material + 暖纸才走 Wenku8 档案顶栏，其余引擎始终走各自原生顶栏。
     if (LegadoTheme.isWenku8 && !io.legado.app.ui.theme.isMiuixHyperOs4Enabled()) {
         io.legado.app.core.designsystem.wenku8.chrome.Wenku8TopBar(title, modifier, navigationIcon = navigationIcon, actions = actions)

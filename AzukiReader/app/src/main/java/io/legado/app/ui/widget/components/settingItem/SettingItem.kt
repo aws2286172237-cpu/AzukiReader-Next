@@ -127,7 +127,7 @@ fun SettingItem(
         .then(if (!isCoui || hasAction) {
             Modifier.combinedClickable(
                 interactionSource = interactionSource,
-                indication = if (isCoui || LegadoTheme.isWenku8) null else LocalIndication.current,
+                indication = if (isCoui || LegadoTheme.isWenku8 || LegadoTheme.isEInk) null else LocalIndication.current,
                 enabled = enabled,
                 role = semanticRole,
                 onClick = {
@@ -269,6 +269,7 @@ fun SettingItem(
         }
         return
     }
+    val isEInkGrouped = io.legado.app.ui.theme.LocalEinkSettingsGroup.current
     SettingCard(
         modifier = modifier
             .fillMaxWidth()
@@ -279,7 +280,7 @@ fun SettingItem(
             ),
         cornerRadius = if (flatUi) 0.dp else cornerRadius,
         colors = CardDefaults.cardColors(
-            containerColor = if (flatUi) {
+            containerColor = if (flatUi || isEInkGrouped) {
                 Color.Transparent
             } else {
                 color ?: if (LegadoTheme.isWenku8) MaterialTheme.colorScheme.surface
@@ -337,11 +338,15 @@ fun SettingItem(
                     }
                 }
             }
-            if (flatUi) {
+            if (flatUi || isEInkGrouped) {
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    thickness = 0.5.dp,
-                    color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                    modifier = Modifier.padding(horizontal = if (isEInkGrouped && !flatUi) 0.dp else 16.dp),
+                    thickness = if (isEInkGrouped && !flatUi) 0.8.dp else 0.5.dp,
+                    color = if (isEInkGrouped) {
+                        io.legado.app.ui.theme.EinkDesign.hairline(LegadoTheme.isDark)
+                    } else {
+                        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    },
                 )
             }
         }

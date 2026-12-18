@@ -6,8 +6,10 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -126,14 +128,33 @@ fun BookshelfGridItem(
         }
         return
     }
+    val isEInk = LegadoTheme.isEInk
+    val flatUi = io.legado.app.ui.theme.LocalFlatUiEnabled.current
     val interactions = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .wenku8Press(interactions)
+            .then(if (!isEInk) Modifier.wenku8Press(interactions) else Modifier)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .then(if (isSelected) Modifier.background(LegadoTheme.colorScheme.secondaryContainer) else Modifier)
-            .combinedClickable(interactionSource = interactions, indication = if (LegadoTheme.isWenku8) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+            .clip(RoundedCornerShape(if (isEInk) 3.dp else 4.dp))
+            .then(
+                if (isSelected) {
+                    Modifier.background(LegadoTheme.colorScheme.secondaryContainer)
+                } else Modifier
+            )
+            .then(
+                if (isEInk && (!flatUi || isSelected)) {
+                    Modifier.border(
+                        width = if (isSelected) 1.6.dp else 0.8.dp,
+                        color = if (isSelected) {
+                            io.legado.app.ui.theme.EinkDesign.ink(LegadoTheme.isDark)
+                        } else {
+                            io.legado.app.ui.theme.EinkDesign.hairline(LegadoTheme.isDark)
+                        },
+                        shape = RoundedCornerShape(3.dp),
+                    )
+                } else Modifier
+            )
+            .combinedClickable(interactionSource = interactions, indication = if (LegadoTheme.isWenku8 || isEInk) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .bookshelfItemSemantics(accessibilityLabel ?: title, isSelected)
     ) {
         Column(
@@ -145,30 +166,50 @@ fun BookshelfGridItem(
                     else Modifier.fillMaxWidth()
                 )
         ) {
-            BookshelfItemCover(coverShadow = coverShadow, cover = cover) {
+            BookshelfItemCover(coverShadow = coverShadow && !isEInk, cover = cover) {
                 if (gridStyle == 1) {
-                    AppText(
-                        text = title,
-                        style = (if (titleSmallFont) LegadoTheme.typography.labelSmall else LegadoTheme.typography.labelMedium).copy(
-                            color = Color.White,
-                            shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), blurRadius = 4f)
-                        ),
-                        textAlign = if (LegadoTheme.isWenku8) TextAlign.Start else if (titleCenter) TextAlign.Center else TextAlign.Start,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.7f)
+                    if (isEInk) {
+                        val ink = io.legado.app.ui.theme.EinkDesign.ink(LegadoTheme.isDark)
+                        val paper = io.legado.app.ui.theme.EinkDesign.paper(LegadoTheme.isDark)
+                        AppText(
+                            text = title,
+                            style = (if (titleSmallFont) LegadoTheme.typography.labelSmall else LegadoTheme.typography.labelMedium).copy(
+                                color = paper,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            textAlign = TextAlign.Start,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .background(ink)
+                                .padding(horizontal = 5.dp, vertical = 4.dp),
+                        )
+                    } else {
+                        AppText(
+                            text = title,
+                            style = (if (titleSmallFont) LegadoTheme.typography.labelSmall else LegadoTheme.typography.labelMedium).copy(
+                                color = Color.White,
+                                shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), blurRadius = 4f)
+                            ),
+                            textAlign = if (LegadoTheme.isWenku8) TextAlign.Start else if (titleCenter) TextAlign.Center else TextAlign.Start,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.7f)
+                                        )
                                     )
                                 )
-                            )
-                            .padding(all = 4.dp)
-                    )
+                                .padding(all = 4.dp)
+                        )
+                    }
                 }
             }
             if (LegadoTheme.isWenku8) androidx.compose.material3.HorizontalDivider(
@@ -222,6 +263,8 @@ fun BookshelfListItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?
 ) {
+    val isEInk = LegadoTheme.isEInk
+    val flatUi = io.legado.app.ui.theme.LocalFlatUiEnabled.current
     val cardColor =
         if (LegadoTheme.isDark) settings.bookshelfCardColorDark else settings.bookshelfCardColor
     Column {
@@ -230,10 +273,22 @@ fun BookshelfListItem(
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .bookshelfItemSemantics(accessibilityLabel ?: title, isSelected),
-            cornerRadius = 8.dp,
-            containerColor = if (isSelected) LegadoTheme.colorScheme.secondaryContainer else if (cardColor != 0) Color(
-                cardColor
-            ) else LegadoTheme.colorScheme.cardContainer,
+            cornerRadius = if (isEInk) 3.dp else 8.dp,
+            border = if (isEInk && (!flatUi || isSelected)) {
+                BorderStroke(
+                    width = if (isSelected) 1.8.dp else 1.dp,
+                    color = io.legado.app.ui.theme.EinkDesign.border(LegadoTheme.isDark),
+                )
+            } else null,
+            containerColor = if (isEInk) {
+                if (isSelected) LegadoTheme.colorScheme.secondaryContainer else io.legado.app.ui.theme.EinkDesign.paper(LegadoTheme.isDark)
+            } else if (isSelected) {
+                LegadoTheme.colorScheme.secondaryContainer
+            } else if (cardColor != 0) {
+                Color(cardColor)
+            } else {
+                LegadoTheme.colorScheme.cardContainer
+            },
             onClick = onClick,
             onLongClick = onLongClick
         ) {
@@ -316,13 +371,17 @@ private fun BookshelfItemCover(
     cover: @Composable (Modifier) -> Unit,
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
 ) {
+    val isEInk = LegadoTheme.isEInk
+    val flatUi = io.legado.app.ui.theme.LocalFlatUiEnabled.current
+    val coverShape = RoundedCornerShape(if (isEInk) 2.dp else 4.dp)
     Box(
         modifier = Modifier
             .padding(4.dp)
             .fillMaxWidth()
             .aspectRatio(5f / 7f)
-            .then(if (coverShadow && !SignalDesign.enabled) Modifier.shadow(4.dp, RoundedCornerShape(4.dp)) else Modifier)
-            .clip(if (SignalDesign.enabled) SignalDesign.cover else RoundedCornerShape(4.dp))
+            .then(if (coverShadow && !SignalDesign.enabled && !isEInk) Modifier.shadow(4.dp, coverShape) else Modifier)
+            .clip(if (SignalDesign.enabled) SignalDesign.cover else coverShape)
+            .then(if (isEInk && !flatUi) Modifier.border(1.dp, io.legado.app.ui.theme.EinkDesign.border(LegadoTheme.isDark), coverShape) else Modifier)
     ) {
         cover(Modifier.fillMaxSize())
         overlay()

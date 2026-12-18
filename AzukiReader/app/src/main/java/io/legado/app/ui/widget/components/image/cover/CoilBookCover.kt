@@ -147,6 +147,9 @@ fun BookCoverImage(
     val context = LocalContext.current
     val imageLoader = remember(context) { SingletonImageLoader.get(context) }
     val isNight = LegadoTheme.isDark
+    val isEInk = LegadoTheme.isEInk
+    val einkColorFilter = if (isEInk) io.legado.app.ui.theme.EinkDesign.einkCoverColorFilter else null
+    val effectiveCrossfade = showLoadingPlaceholder && !isEInk
     val coverSettings = LocalAppUiConfiguration.current.cover
 
     val useDefault = (!ignoreUseDefaultCover && coverSettings.useDefaultCover) ||
@@ -213,12 +216,13 @@ fun BookCoverImage(
                     data = randomPath,
                     sourceOrigin = null,
                     loadOnlyWifi = false,
-                    crossfade = showLoadingPlaceholder,
+                    crossfade = effectiveCrossfade,
                     memoryCacheKey = customDefaultMemoryCacheKey,
                 ),
                 contentDescription = null,
                 imageLoader = imageLoader,
                 contentScale = contentScale,
+                colorFilter = einkColorFilter,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -241,7 +245,7 @@ fun BookCoverImage(
                     data = finalPath,
                     sourceOrigin = sourceOrigin,
                     loadOnlyWifi = coverSettings.loadOnlyOnWifi,
-                    crossfade = showLoadingPlaceholder,
+                    crossfade = effectiveCrossfade,
                     memoryCacheKey = coverMemoryCacheKey(
                         sharedCoverKey = sharedCoverKey,
                         explicitKey = memoryCacheKey,
@@ -254,6 +258,7 @@ fun BookCoverImage(
                 contentDescription = null,
                 imageLoader = imageLoader,
                 contentScale = contentScale,
+                colorFilter = einkColorFilter,
                 modifier = Modifier.fillMaxSize().then(if (blankWhileLoading) Modifier else
                     Modifier.wenku8CoverArrival(finalPath,
                         ready = isOnlineCoverLoaded, shared = sharedCoverKey != null)),
