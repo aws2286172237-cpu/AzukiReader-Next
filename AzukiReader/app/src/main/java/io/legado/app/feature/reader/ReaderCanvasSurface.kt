@@ -2195,7 +2195,7 @@ private fun pullBookmark(offset: Offset, height: Float, density: Float, mode: Re
 private class ReaderScrollBoundaryReached : CancellationException()
 
 /** 旧 `ReadView.longPressTimeout`：长按判定的固定阈值（不是平台 `longPressTimeout`）。 */
-private const val LONG_PRESS_TIMEOUT_MILLIS = 600L
+private const val LONG_PRESS_TIMEOUT_MILLIS = 420L
 
 /** 旧 `TextColumn.selectedPaint`（`#63858585`）：选区/搜索命中是压在字形上的 39% 灰块。 */
 private val legacySelectionFill = Color(0x63858585)

@@ -483,6 +483,27 @@ private fun DetailList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(items, key = { it.stableId }, contentType = { it::class }) { item ->
+            val buildSharePayload: () -> ExcerptSharePayload = {
+                when (item) {
+                    is BookmarkDetailItemUi.SavedBookmark -> ExcerptSharePayload(
+                        quote = item.bookmark.bookText,
+                        note = item.bookmark.content,
+                        bookName = bookName.ifBlank { item.bookmark.bookName },
+                        author = bookAuthor.ifBlank { item.bookmark.bookAuthor },
+                        chapterTitle = item.chapterName,
+                        chapterIndex = item.chapterIndex,
+                        timestampMillis = item.bookmark.time,
+                    )
+                    is BookmarkDetailItemUi.Marking -> ExcerptSharePayload(
+                        quote = item.selectedText,
+                        note = item.marking.note,
+                        bookName = bookName,
+                        author = bookAuthor,
+                        chapterTitle = item.chapterName,
+                        chapterIndex = item.chapterIndex,
+                    )
+                }
+            }
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -490,10 +511,14 @@ private fun DetailList(
                 cornerRadius = 14.dp,
                 containerColor = LegadoTheme.colorScheme.surfaceContainer,
                 onClick = {
-                    if (item is BookmarkDetailItemUi.SavedBookmark) editingBookmark = item.bookmark
+                    if (item is BookmarkDetailItemUi.SavedBookmark) {
+                        editingBookmark = item.bookmark
+                    } else {
+                        sharePayload = buildSharePayload()
+                    }
                 },
                 onLongClick = {
-                    if (item is BookmarkDetailItemUi.SavedBookmark) editingBookmark = item.bookmark
+                    sharePayload = buildSharePayload()
                 }
             ) {
                 Column(
@@ -520,27 +545,7 @@ private fun DetailList(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(
-                            onClick = {
-                                sharePayload = when (item) {
-                                    is BookmarkDetailItemUi.SavedBookmark -> ExcerptSharePayload(
-                                        quote = item.bookmark.bookText,
-                                        note = item.bookmark.content,
-                                        bookName = bookName.ifBlank { item.bookmark.bookName },
-                                        author = bookAuthor.ifBlank { item.bookmark.bookAuthor },
-                                        chapterTitle = item.chapterName,
-                                        chapterIndex = item.chapterIndex,
-                                        timestampMillis = item.bookmark.time,
-                                    )
-                                    is BookmarkDetailItemUi.Marking -> ExcerptSharePayload(
-                                        quote = item.selectedText,
-                                        note = item.marking.note,
-                                        bookName = bookName,
-                                        author = bookAuthor,
-                                        chapterTitle = item.chapterName,
-                                        chapterIndex = item.chapterIndex,
-                                    )
-                                }
-                            },
+                            onClick = { sharePayload = buildSharePayload() },
                             modifier = Modifier.size(28.dp),
                         ) {
                             AppIcon(

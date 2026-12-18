@@ -8,12 +8,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -25,9 +27,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.feature.reader.sharecard.ExcerptSharePayload
+import io.legado.app.feature.reader.sharecard.ExcerptShareSheet
 import io.legado.app.ui.book.read.sheet.ReaderUnifiedOverlaySheet
 import io.legado.app.ui.widget.components.AppTextFieldSurface
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
+import io.legado.app.utils.share
 
 @Composable
 fun ReaderExcerptSheet(
@@ -37,9 +42,11 @@ fun ReaderExcerptSheet(
     onSave: (Int, Int, String) -> Unit,
     onEditSaved: (Long) -> Unit,
 ) {
+    val context = LocalContext.current
     var start by rememberSaveable(selection.bookUrl, selection.chapterIndex, selection.pageStart) { mutableIntStateOf(0) }
     var end by rememberSaveable(selection.bookUrl, selection.chapterIndex, selection.pageStart) { mutableIntStateOf(0) }
     var note by rememberSaveable(selection.bookUrl, selection.chapterIndex, selection.pageStart) { mutableStateOf("") }
+    var sharePayload by remember { mutableStateOf<ExcerptSharePayload?>(null) }
     val excerpt = remember(selection, start, end) { selectedExcerpt(selection, start, end) }
     ReaderUnifiedOverlaySheet(
         show = show,
@@ -56,8 +63,28 @@ fun ReaderExcerptSheet(
     ) {
         ReaderExcerptContent(selection, TextRange(start, end), note,
             onSelectionChange = { start = it.start; end = it.end },
-            onNoteChange = { note = it }, onEditSaved = onEditSaved)
+            onNoteChange = { note = it },
+            onEditSaved = onEditSaved,
+            onShareCard = { quoteText ->
+                if (quoteText.isNotBlank()) {
+                    sharePayload = ExcerptSharePayload(
+                        quote = quoteText.trim(),
+                        note = note.trim(),
+                        bookName = selection.bookName,
+                        author = selection.bookAuthor,
+                        chapterTitle = selection.chapterTitle,
+                        chapterIndex = selection.chapterIndex,
+                    )
+                }
+            },
+        )
     }
+
+    ExcerptShareSheet(
+        payload = sharePayload,
+        onDismiss = { sharePayload = null },
+        onPlainShare = { context.share(it.quote) },
+    )
 }
 
 @Composable
@@ -68,6 +95,7 @@ internal fun ReaderExcerptContent(
     onSelectionChange: (TextRange) -> Unit,
     onNoteChange: (String) -> Unit,
     onEditSaved: (Long) -> Unit,
+    onShareCard: ((String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val selected = remember(selection, range) { selectedExcerpt(selection, range.start, range.end)?.text.orEmpty() }
@@ -113,12 +141,29 @@ internal fun ReaderExcerptContent(
             }
         }
         item(key = "hint") {
-            Text(stringResource(R.string.bookmark_excerpt_hint), style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(
+                text = "${stringResource(R.string.bookmark_excerpt_hint)} · 阅读正文长按文字选“书摘分享”或下方按钮可直接套模板出图",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
         item(key = "note") {
             AppTextFieldSurface(value = note, onValueChange = onNoteChange,
                 label = stringResource(R.string.bookmark_excerpt_note), modifier = Modifier.fillMaxWidth(), maxLines = 3)
+        }
+        if (onShareCard != null) {
+            item(key = "share-card") {
+                val shareQuote = selected.ifBlank { selection.currentText.trim().take(240) }
+                MediumTonalButton(
+                    onClick = { onShareCard(shareQuote) },
+                    enabled = shareQuote.isNotBlank(),
+                    selected = true,
+                    icon = Icons.Rounded.Share,
+                    text = "生成书摘卡片分享",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         if (selection.saved.isNotEmpty()) {
             item(key = "saved-title") {

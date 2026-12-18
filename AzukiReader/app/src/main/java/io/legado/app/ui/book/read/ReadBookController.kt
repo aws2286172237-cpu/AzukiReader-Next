@@ -2289,14 +2289,16 @@ class ReadBookController(
             cachedActionMenuItems?.let { return@withContext it }
 
             val items = mutableListOf<ActionMenuItem>()
-            items.add(ActionMenuItem(R.id.menu_copy, activity.getString(android.R.string.copy)))
-            items.add(ActionMenuItem(R.id.menu_share_str, activity.getString(R.string.share)))
-            items.add(ActionMenuItem(R.id.menu_browser, activity.getString(R.string.browser)))
-            items.add(ActionMenuItem(R.id.menu_aloud, activity.getString(R.string.read_aloud)))
-            items.add(ActionMenuItem(R.id.menu_bookmark, activity.getString(R.string.bookmark)))
-            items.add(ActionMenuItem(R.id.menu_mark, activity.getString(R.string.menu_mark)))
-            items.add(ActionMenuItem(R.id.menu_dict, activity.getString(R.string.dict)))
+            // 首页 4×2 选区网格优先展示高频核心动作，其中「书摘分享」直接打开模板卡片
             items.add(ActionMenuItem(R.id.menu_replace, activity.getString(R.string.replace)))
+            items.add(ActionMenuItem(R.id.menu_copy, activity.getString(android.R.string.copy)))
+            items.add(ActionMenuItem(R.id.menu_search_content, activity.getString(R.string.search_content)))
+            items.add(ActionMenuItem(R.id.menu_bookmark, activity.getString(R.string.bookmark)))
+            items.add(ActionMenuItem(R.id.menu_aloud, activity.getString(R.string.read_aloud)))
+            items.add(ActionMenuItem(R.id.menu_dict, activity.getString(R.string.dict)))
+            items.add(ActionMenuItem(R.id.menu_share_str, "书摘分享"))
+            items.add(ActionMenuItem(R.id.menu_mark, activity.getString(R.string.menu_mark)))
+            items.add(ActionMenuItem(R.id.menu_browser, activity.getString(R.string.browser)))
             items.add(ActionMenuItem(R.id.menu_edit, activity.getString(R.string.edit)))
             items.add(ActionMenuItem(R.id.menu_ai_clean, activity.getString(R.string.ai_text_clean)))
             items.add(ActionMenuItem(R.id.menu_ai_rewrite, activity.getString(R.string.ai_text_rewrite)))
@@ -2307,7 +2309,6 @@ class ReadBookController(
                     showState = 1,
                 )
             )
-            items.add(ActionMenuItem(R.id.menu_search_content, activity.getString(R.string.search_content)))
             items.add(
                 ActionMenuItem(
                     R.id.menu_insert_bgm_before,
