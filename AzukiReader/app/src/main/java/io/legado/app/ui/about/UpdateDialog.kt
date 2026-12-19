@@ -8,9 +8,13 @@ import io.legado.app.R
 import io.legado.app.base.BaseBottomSheetDialogFragment
 import io.legado.app.constant.AppConst
 import io.legado.app.databinding.DialogUpdateBinding
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.help.update.AppUpdate
 import io.legado.app.help.update.AppVariant
+import io.legado.app.help.update.InAppApkInstaller
+import io.legado.app.help.update.InstallLaunchResult
 import io.legado.app.model.Download
+import kotlinx.coroutines.launch
 import io.legado.app.utils.gone
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -81,8 +85,39 @@ class UpdateDialog() : BaseBottomSheetDialogFragment(R.layout.dialog_update) {
                         toastOnUi(R.string.about_download_info_incomplete)
                         return@setOnClickListener
                     }
-                    Download.start(requireContext(), url, fileName)
-                    toastOnUi(getString(R.string.about_start_download, fileName))
+                    binding.btnUpdate.isEnabled = false
+                    binding.btnUpdate.text = "正在下载…"
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        runCatching {
+                            InAppApkInstaller.downloadApk(
+                                context = requireContext(),
+                                url = url,
+                                fileName = fileName,
+                            ) { downloaded, total ->
+                                val pct = if (total > 0L) "${(downloaded * 100L / total).toInt()}%" else InAppApkInstaller.formatSize(downloaded)
+                                binding.btnUpdate.post {
+                                    binding.btnUpdate.text = "下载中 $pct"
+                                }
+                            }
+                        }.onSuccess { apkFile ->
+                            binding.btnUpdate.isEnabled = true
+                            binding.btnUpdate.text = "立即覆盖安装"
+                            when (val res = InAppApkInstaller.installApk(requireContext(), apkFile)) {
+                                InstallLaunchResult.Launched -> Unit
+                                InstallLaunchResult.NeedUnknownSourcePermission ->
+                                    toastOnUi("请允许安装未知应用后，返回点击「立即覆盖安装」")
+                                is InstallLaunchResult.Failed -> toastOnUi(res.message)
+                            }
+                            binding.btnUpdate.setOnClickListener {
+                                val r = InAppApkInstaller.installApk(requireContext(), apkFile)
+                                if (r is InstallLaunchResult.Failed) toastOnUi(r.message)
+                            }
+                        }.onFailure { err ->
+                            binding.btnUpdate.isEnabled = true
+                            binding.btnUpdate.text = getString(R.string.about_update_action)
+                            toastOnUi("下载失败：${err.localizedMessage ?: "未知错误"}")
+                        }
+                    }
                 }
             }
 

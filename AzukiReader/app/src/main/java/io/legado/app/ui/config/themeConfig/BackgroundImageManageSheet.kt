@@ -38,6 +38,8 @@ sealed interface BackgroundImageExtraOption {
         val darkValue: Int,
         val onLightChange: (Int) -> Unit,
         val onDarkChange: (Int) -> Unit,
+        val scrimOpacity: Int = 0,
+        val onScrimOpacityChange: ((Int) -> Unit)? = null,
     ) : BackgroundImageExtraOption
 
     data class Opacity(
@@ -114,6 +116,17 @@ fun BackgroundImageManageSheet(
                             defaultValue = 0f,
                             valueRange = 0f..100f,
                             onValueChange = { option.onDarkChange(it.toInt()) },
+                        )
+                    }
+                    if ((!lightPath.isNullOrBlank() || !darkPath.isNullOrBlank()) && option.onScrimOpacityChange != null) {
+                        SliderSettingItem(
+                            title = "背景图遮罩浓度",
+                            description = if (option.scrimOpacity <= 0) "已完全关闭遮罩，原图直显" else "遮罩不透明度 ${option.scrimOpacity}%",
+                            value = option.scrimOpacity.toFloat(),
+                            defaultValue = 0f,
+                            valueRange = 0f..85f,
+                            valueLabel = { "${it.toInt()}%" },
+                            onValueChange = { option.onScrimOpacityChange.invoke(it.toInt()) },
                         )
                     }
                 }

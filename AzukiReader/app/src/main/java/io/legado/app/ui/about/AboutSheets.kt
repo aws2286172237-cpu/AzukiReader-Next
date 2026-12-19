@@ -1,6 +1,7 @@
 package io.legado.app.ui.about
 
 import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,8 +24,10 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.BuildConfig
 import io.legado.app.R
 import io.legado.app.help.update.AppUpdate
+import io.legado.app.help.update.InAppApkInstaller
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.button.PrimaryButton
+import io.legado.app.ui.widget.components.button.SecondaryButton
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.text.MarkdownBlock
@@ -35,8 +39,12 @@ fun UpdateSheet(
     updateInfo: AppUpdate.UpdateInfo,
     updateToVariant: String,
     mode: UpdateMode,
+    downloadState: ApkDownloadState = ApkDownloadState.Idle,
     onDismissRequest: () -> Unit,
     onStartDownload: () -> Unit,
+    onCancelDownload: () -> Unit = {},
+    onInstallApk: () -> Unit = {},
+    onDownloadInBrowser: () -> Unit = onStartDownload,
 ) {
     val title = when (mode) {
         UpdateMode.UPDATE -> stringResource(R.string.check_update)
@@ -138,12 +146,90 @@ fun UpdateSheet(
         }
 
         if (mode == UpdateMode.UPDATE) {
-            Spacer(modifier = Modifier.height(16.dp))
-            PrimaryButton(
-                onClick = onStartDownload,
-                text = stringResource(R.string.about_update_action),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Spacer(modifier = Modifier.height(12.dp))
+            when (downloadState) {
+                is ApkDownloadState.Idle -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SecondaryButton(
+                            onClick = onDownloadInBrowser,
+                            text = "外部下载",
+                            modifier = Modifier.weight(1f),
+                        )
+                        PrimaryButton(
+                            onClick = onStartDownload,
+                            text = "包内下载更新",
+                            modifier = Modifier.weight(1.4f),
+                        )
+                    }
+                }
+                is ApkDownloadState.Downloading -> {
+                    val pct = (downloadState.progress * 100f).toInt()
+                    val sizeText = if (downloadState.totalBytes > 0L) {
+                        "${InAppApkInstaller.formatSize(downloadState.downloadedBytes)} / ${InAppApkInstaller.formatSize(downloadState.totalBytes)} ($pct%)"
+                    } else {
+                        "已下载 ${InAppApkInstaller.formatSize(downloadState.downloadedBytes)}"
+                    }
+                    AppText(
+                        text = "正在下载安装包… $sizeText",
+                        style = LegadoTheme.typography.labelMedium,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (downloadState.totalBytes > 0L) {
+                        LinearProgressIndicator(
+                            progress = { downloadState.progress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SecondaryButton(
+                        onClick = onCancelDownload,
+                        text = stringResource(R.string.cancel),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is ApkDownloadState.ReadyToInstall -> {
+                    AppText(
+                        text = "下载完成，点击下方按钮覆盖安装（保留数据）",
+                        style = LegadoTheme.typography.labelMedium,
+                        color = LegadoTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PrimaryButton(
+                        onClick = onInstallApk,
+                        text = "立即覆盖安装",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is ApkDownloadState.Failed -> {
+                    AppText(
+                        text = "下载失败：${downloadState.message}",
+                        style = LegadoTheme.typography.labelMedium,
+                        color = LegadoTheme.colorScheme.error,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SecondaryButton(
+                            onClick = onDownloadInBrowser,
+                            text = "外部下载",
+                            modifier = Modifier.weight(1f),
+                        )
+                        PrimaryButton(
+                            onClick = onStartDownload,
+                            text = "重试下载",
+                            modifier = Modifier.weight(1.4f),
+                        )
+                    }
+                }
+            }
         }
     }
 }

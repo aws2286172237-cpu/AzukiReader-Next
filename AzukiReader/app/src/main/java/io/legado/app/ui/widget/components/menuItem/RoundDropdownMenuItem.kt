@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.menu.CouiMenuDefaults
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppContentColor
 import io.legado.app.ui.theme.SignalDesign
@@ -67,6 +68,46 @@ fun RoundDropdownMenuItem(
 ) {
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val hasCustomContentColor = color != Color.Unspecified
+
+    if (LegadoTheme.isEInk) {
+        val dark = LegadoTheme.isDark
+        val bg = if (isSelected) EinkDesign.ink(dark) else Color.Transparent
+        val baseFg = if (isSelected) EinkDesign.paper(dark) else EinkDesign.ink(dark)
+        val fg = if (enabled) baseFg else baseFg.copy(alpha = 0.38f)
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(bg)
+                .semantics { selected = isSelected }
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onClick,
+                )
+                .heightIn(min = 44.dp)
+                .widthIn(min = 120.dp)
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProvideAppContentColor(fg) {
+                if (leadingIcon != null) { leadingIcon(); Spacer(Modifier.width(12.dp)) }
+                Text(
+                    text = text,
+                    modifier = Modifier.weight(1f).widthIn(max = 200.dp),
+                    style = LegadoTheme.typography.labelLarge.copy(
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (trailingIcon != null) { Spacer(Modifier.width(8.dp)); trailingIcon() }
+                else if (isSelected) { Spacer(Modifier.width(8.dp)); AppIcon(Icons.Default.Check, null, Modifier.size(18.dp), tint = fg) }
+            }
+        }
+        return
+    }
 
     if (LegadoTheme.isWenku8) {
         val foreground = (if (hasCustomContentColor) color

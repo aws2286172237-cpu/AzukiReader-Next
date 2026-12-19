@@ -675,12 +675,15 @@ fun ReadBookRouteScreen(
         }
     }
 
+    val isEInkDark = isEInkMode && isDarkTheme
     val backgroundType = when {
+        isEInkDark -> 0
         isEInkMode -> state.styleConfig.bgTypeEInk
         isDarkTheme -> state.styleConfig.bgTypeNight
         else -> state.styleConfig.bgType
     }
     val backgroundValue = when {
+        isEInkDark -> "#000000"
         isEInkMode -> state.styleConfig.bgStrEInk
         isDarkTheme -> state.styleConfig.bgStrNight
         else -> state.styleConfig.bgStr
@@ -691,7 +694,7 @@ fun ReadBookRouteScreen(
         LegadoTheme.colorScheme.surface
     } else {
         runCatching { Color(android.graphics.Color.parseColor(backgroundValue)) }
-            .getOrDefault(if (isDarkTheme && !isEInkMode) Color.Black else Color.White)
+            .getOrDefault(if (isDarkTheme) Color.Black else Color.White)
     }
     val readerSurfaceColor = if (usesImageBackground) {
         readerBackground.meanColorArgb.takeIf { it != 0 }?.let(::Color) ?: readerPlaceholderColor

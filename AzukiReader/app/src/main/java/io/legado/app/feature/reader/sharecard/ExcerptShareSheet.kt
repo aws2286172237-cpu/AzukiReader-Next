@@ -2,6 +2,7 @@ package io.legado.app.feature.reader.sharecard
 
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
@@ -171,10 +174,21 @@ fun ExcerptShareSheet(
                 }
 
                 // Bottom configuration panel
+                val isEInk = LegadoTheme.isEInk
+                val isDark = LegadoTheme.isDark
+                val flatUi = LocalFlatUiEnabled.current
                 Surface(
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                    color = LegadoTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 6.dp,
+                    shape = RoundedCornerShape(
+                        topStart = if (isEInk) 8.dp else 24.dp,
+                        topEnd = if (isEInk) 8.dp else 24.dp,
+                    ),
+                    color = if (isEInk) EinkDesign.paper(isDark) else LegadoTheme.colorScheme.surfaceContainer,
+                    tonalElevation = if (isEInk) 0.dp else 6.dp,
+                    shadowElevation = 0.dp,
+                    border = if (isEInk) BorderStroke(
+                        if (flatUi) 0.75.dp else 1.25.dp,
+                        if (flatUi) EinkDesign.hairline(isDark) else EinkDesign.border(isDark),
+                    ) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -372,9 +386,15 @@ private fun OptionSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = LegadoTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(if (isEInk) 4.dp else 14.dp),
+        color = if (isEInk) EinkDesign.paperAlt(isDark) else LegadoTheme.colorScheme.surfaceContainerHigh,
+        border = if (isEInk && !flatUi) BorderStroke(1.dp, EinkDesign.hairline(isDark)) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -384,7 +404,7 @@ private fun OptionSection(
             AppText(
                 text = title,
                 style = LegadoTheme.typography.labelMedium,
-                color = LegadoTheme.colorScheme.onSurfaceVariant,
+                color = if (isEInk) EinkDesign.inkSecondary(isDark) else LegadoTheme.colorScheme.onSurfaceVariant,
             )
             content()
         }
@@ -396,17 +416,28 @@ private fun CompactActionChip(
     label: String,
     onClick: () -> Unit,
 ) {
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val shape = RoundedCornerShape(if (isEInk) 4.dp else 10.dp)
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = LegadoTheme.colorScheme.surfaceContainerHighest,
+        shape = shape,
+        color = when {
+            isEInk && flatUi -> EinkDesign.paperAlt(isDark)
+            isEInk -> EinkDesign.paper(isDark)
+            else -> LegadoTheme.colorScheme.surfaceContainerHighest
+        },
+        border = if (isEInk && !flatUi) BorderStroke(1.dp, EinkDesign.border(isDark)) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .clickable(onClick = onClick),
     ) {
         AppText(
             text = label,
             style = LegadoTheme.typography.labelMedium,
-            color = LegadoTheme.colorScheme.onSurface,
+            color = if (isEInk) EinkDesign.ink(isDark) else LegadoTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         )
     }
@@ -420,21 +451,33 @@ private fun SelectableOptionChip(
     accentDotColor: Color? = null,
     onClick: () -> Unit,
 ) {
-    val bgColor = if (selected) {
-        LegadoTheme.colorScheme.primaryContainer
-    } else {
-        LegadoTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val shape = RoundedCornerShape(if (isEInk) 4.dp else 10.dp)
+    val bgColor = when {
+        isEInk && selected -> EinkDesign.ink(isDark)
+        isEInk -> EinkDesign.paper(isDark)
+        selected -> LegadoTheme.colorScheme.primaryContainer
+        else -> LegadoTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
     }
-    val textColor = if (selected) {
-        LegadoTheme.colorScheme.onPrimaryContainer
-    } else {
-        LegadoTheme.colorScheme.onSurface
+    val textColor = when {
+        isEInk && selected -> EinkDesign.paper(isDark)
+        isEInk -> EinkDesign.ink(isDark)
+        selected -> LegadoTheme.colorScheme.onPrimaryContainer
+        else -> LegadoTheme.colorScheme.onSurface
     }
+    val border = if (isEInk && (!flatUi || selected)) {
+        BorderStroke(1.dp, if (selected) EinkDesign.ink(isDark) else EinkDesign.hairline(isDark))
+    } else null
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = shape,
         color = bgColor,
+        border = border,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -482,23 +525,42 @@ private fun TemplateManagerDialog(
         onDismiss = onDismiss,
         content = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 templates.forEach { tpl ->
                     val isSelected = tpl.id == selectedTemplate.id
+                    val isEInk = LegadoTheme.isEInk
+                    val isDark = LegadoTheme.isDark
+                    val flatUi = LocalFlatUiEnabled.current
+                    val rowShape = RoundedCornerShape(if (isEInk) 4.dp else 12.dp)
+                    val rowBg = when {
+                        isEInk && isSelected -> EinkDesign.ink(isDark)
+                        isEInk -> EinkDesign.paperAlt(isDark)
+                        isSelected -> LegadoTheme.colorScheme.primaryContainer
+                        else -> LegadoTheme.colorScheme.surfaceContainerHigh
+                    }
+                    val rowTextColor = when {
+                        isEInk && isSelected -> EinkDesign.paper(isDark)
+                        isEInk -> EinkDesign.ink(isDark)
+                        else -> LegadoTheme.colorScheme.onSurface
+                    }
+                    val rowSubColor = when {
+                        isEInk && isSelected -> EinkDesign.paper(isDark).copy(alpha = 0.82f)
+                        isEInk -> EinkDesign.inkSecondary(isDark)
+                        else -> LegadoTheme.colorScheme.onSurfaceVariant
+                    }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) {
-                            LegadoTheme.colorScheme.primaryContainer
-                        } else {
-                            LegadoTheme.colorScheme.surfaceContainerHigh
-                        },
+                        shape = rowShape,
+                        color = rowBg,
+                        border = if (isEInk && (!flatUi || isSelected)) {
+                            BorderStroke(1.dp, if (isSelected) EinkDesign.ink(isDark) else EinkDesign.hairline(isDark))
+                        } else null,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(rowShape)
                             .clickable { onSelect(tpl) },
                     ) {
                         Row(
@@ -511,12 +573,13 @@ private fun TemplateManagerDialog(
                                 AppText(
                                     text = tpl.name,
                                     style = LegadoTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = rowTextColor,
                                 )
                                 AppText(
                                     text = "${tpl.layout.label} · ${if (tpl.isBuiltIn) "内置" else "自定义"}",
                                     style = LegadoTheme.typography.labelSmall,
-                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                    color = rowSubColor,
                                 )
                             }
                             if (!tpl.isBuiltIn) {
@@ -524,6 +587,7 @@ private fun TemplateManagerDialog(
                                     AppIcon(
                                         imageVector = Icons.Rounded.Edit,
                                         contentDescription = "编辑",
+                                        tint = rowTextColor,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -531,7 +595,7 @@ private fun TemplateManagerDialog(
                                     AppIcon(
                                         imageVector = Icons.Rounded.Delete,
                                         contentDescription = "删除",
-                                        tint = LegadoTheme.colorScheme.error,
+                                        tint = if (isEInk) rowTextColor else LegadoTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -578,9 +642,7 @@ private fun TemplateEditorDialog(
         onDismiss = onDismiss,
         content = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AppTextField(

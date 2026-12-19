@@ -49,6 +49,8 @@ private fun rememberReadBookColorTheme(
     preferences: ReadPreferences,
     isAppDark: Boolean,
 ): ThemeOverrideState? {
+    // 墨水屏模式强制沿用纯黑白纸墨配色，禁止阅读背景取色或自定义菜单色覆盖出彩色弹窗/按钮。
+    if (LegadoTheme.isEInk) return null
     val paletteStyle = preferences.readMenuPaletteStyle
     return when (preferences.readBarStyle) {
         1 -> rememberReadBackgroundTheme(styleConfig, isAppDark, paletteStyle)

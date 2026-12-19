@@ -251,6 +251,9 @@ fun ReadBookMenuBar(
                         onToggleAuto = {
                             onIntent(ReadBookIntent.ToggleBrightnessAuto(!state.menuConfig.brightnessAuto))
                         },
+                        onDisableAuto = {
+                            onIntent(ReadBookIntent.ToggleBrightnessAuto(false))
+                        },
                         onTogglePosition = {
                             onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BrightnessVwPos(if (brightnessIsLeft) "1" else "0")))
                         },

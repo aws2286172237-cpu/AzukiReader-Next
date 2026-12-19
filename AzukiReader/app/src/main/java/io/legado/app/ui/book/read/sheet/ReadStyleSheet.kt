@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +43,9 @@ import io.legado.app.ui.book.read.ConfigUpdate
 import io.legado.app.ui.book.read.ReadBookButtonConfigItem
 import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookStyleConfig
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.pager.pagerHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerAnimatedHeight
 import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughConnection
@@ -140,7 +144,11 @@ fun ReadStyleContent(
             stringResource(R.string.information),
             stringResource(R.string.more_setting),
         )
-        // 与上方眼睛/太阳 SmallTonalButton 同色系：柔和浅色调胶囊，去掉突兀硬黑与细框
+        val isEInk = LegadoTheme.isEInk
+        val isDark = LegadoTheme.isDark
+        val flatUi = LocalFlatUiEnabled.current
+        val pillShape = if (isEInk) RoundedCornerShape(4.dp) else CircleShape
+        // 与上方眼睛/太阳 SmallTonalButton 同色系；墨水屏模式用纯黑白高对比线框按钮。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -151,18 +159,20 @@ fun ReadStyleContent(
             tabTitles.forEachIndexed { index, title ->
                 val selected = index == currentPage
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) {
-                        LegadoTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-                    } else {
-                        LegadoTheme.colorScheme.surfaceContainerHigh
+                    targetValue = when {
+                        isEInk && selected -> EinkDesign.ink(isDark)
+                        isEInk -> EinkDesign.paperAlt(isDark)
+                        selected -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                        else -> LegadoTheme.colorScheme.surfaceContainerHigh
                     },
                     label = "ReadStyleTabBg",
                 )
                 val pillContent by animateColorAsState(
-                    targetValue = if (selected) {
-                        LegadoTheme.colorScheme.onSurface
-                    } else {
-                        LegadoTheme.colorScheme.onSurfaceVariant
+                    targetValue = when {
+                        isEInk && selected -> EinkDesign.paper(isDark)
+                        isEInk -> EinkDesign.ink(isDark)
+                        selected -> LegadoTheme.colorScheme.onSurface
+                        else -> LegadoTheme.colorScheme.onSurfaceVariant
                     },
                     label = "ReadStyleTabContent",
                 )
@@ -170,8 +180,17 @@ fun ReadStyleContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(CircleShape)
-                        .background(pillBg, CircleShape)
+                        .clip(pillShape)
+                        .background(pillBg, pillShape)
+                        .then(
+                            if (isEInk && (!flatUi || selected)) {
+                                Modifier.border(
+                                    width = if (selected) 1.2.dp else 1.dp,
+                                    color = if (selected) EinkDesign.ink(isDark) else EinkDesign.hairline(isDark),
+                                    shape = pillShape,
+                                )
+                            } else Modifier
+                        )
                         .clickable(role = Role.Tab) {
                             when (index) {
                                 0, 1 -> {

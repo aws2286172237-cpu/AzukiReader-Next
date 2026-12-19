@@ -5,11 +5,26 @@ import io.legado.app.help.update.AppUpdate
 import io.legado.app.utils.FileDoc
 
 @Stable
+sealed interface ApkDownloadState {
+    data object Idle : ApkDownloadState
+    data class Downloading(
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+    ) : ApkDownloadState {
+        val progress: Float
+            get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+    }
+    data class ReadyToInstall(val filePath: String) : ApkDownloadState
+    data class Failed(val message: String) : ApkDownloadState
+}
+
+@Stable
 data class AboutUiState(
     val updateToVariant: String = "official_version",
     val sheet: AboutSheet = AboutSheet.None,
     val dialog: AboutDialog? = null,
     val crashLogFiles: List<FileDoc> = emptyList(),
+    val downloadState: ApkDownloadState = ApkDownloadState.Idle,
 )
 
 sealed interface AboutSheet {
@@ -38,7 +53,11 @@ sealed interface AboutIntent {
     data class OpenUrl(val url: String) : AboutIntent
     data object ClearCrashLogs : AboutIntent
     data class ReadCrashFile(val fileDoc: FileDoc) : AboutIntent
+    data object CheckUpdate : AboutIntent
     data object StartDownload : AboutIntent
+    data object CancelDownload : AboutIntent
+    data object InstallDownloadedApk : AboutIntent
+    data object DownloadInBrowser : AboutIntent
 }
 
 sealed interface AboutEffect {

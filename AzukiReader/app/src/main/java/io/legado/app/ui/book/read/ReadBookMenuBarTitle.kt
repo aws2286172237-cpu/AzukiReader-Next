@@ -63,7 +63,9 @@ import dev.chrisbanes.haze.HazeState
 import io.legado.app.R
 import io.legado.app.constant.ReadMenuBlurMode
 import io.legado.app.data.entities.BookSource
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.menuItem.MenuItemIcon
@@ -412,16 +414,29 @@ internal fun ReadMenuGlassButtonSurface(
     contentDescription: String? = null,
     content: @Composable (Color) -> Unit,
 ) {
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
     val shape = CircleShape
     val tint = when {
+        isEInk && selected -> EinkDesign.paper(isDark)
+        isEInk -> EinkDesign.ink(isDark)
         selected -> LegadoTheme.colorScheme.primary
         else -> LegadoTheme.colorScheme.onSurfaceVariant
     }
-    val containerColor = readMenuIconButtonContainerColor(
-        selected = selected,
-        iconStyle = iconStyle,
-    )
+    val containerColor = when {
+        isEInk && selected -> EinkDesign.ink(isDark)
+        isEInk && iconStyle == 1 -> EinkDesign.paperAlt(isDark)
+        isEInk -> Color.Transparent
+        else -> readMenuIconButtonContainerColor(
+            selected = selected,
+            iconStyle = iconStyle,
+        )
+    }
     val border = when {
+        isEInk && selected -> BorderStroke(1.2.dp, EinkDesign.ink(isDark))
+        isEInk && !flatUi && (menuBorderEnabled || iconStyle == 2) -> BorderStroke(1.dp, EinkDesign.border(isDark))
+        isEInk -> null
         selected -> BorderStroke(1.5.dp, LegadoTheme.colorScheme.secondary)
         menuBorderEnabled -> BorderStroke(
             menuConfig.readMenuBorderWidth.dp,
@@ -430,7 +445,8 @@ internal fun ReadMenuGlassButtonSurface(
         !glassEnabled && iconStyle == 2 -> BorderStroke(1.dp, tint.copy(alpha = 0.45f))
         else -> null
     }
-    val outerSize = if (glassEnabled) 48.dp else 40.dp
+    val useGlass = glassEnabled && !isEInk
+    val outerSize = if (useGlass) 48.dp else 40.dp
     val innerSize = 40.dp
 
     Box(
@@ -443,7 +459,7 @@ internal fun ReadMenuGlassButtonSurface(
             modifier = Modifier
                 .size(innerSize)
                 .then(
-                    if (glassEnabled) {
+                    if (useGlass) {
                         Modifier.readMenuLiquidGlass(
                             backdrop = backdrop,
                             colors = colors,
@@ -462,7 +478,7 @@ internal fun ReadMenuGlassButtonSurface(
                 )
                 .then(if (border != null) Modifier.border(border, shape) else Modifier)
                 .combinedClickable(
-                    indication = if (glassEnabled) null else LocalIndication.current,
+                    indication = if (useGlass || isEInk) null else LocalIndication.current,
                     interactionSource = remember { MutableInteractionSource() },
                     role = Role.Button,
                     onLongClick = onLongClick,

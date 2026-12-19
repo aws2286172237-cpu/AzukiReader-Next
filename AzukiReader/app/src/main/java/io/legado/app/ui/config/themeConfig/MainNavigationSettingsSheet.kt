@@ -26,7 +26,6 @@ import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.resolveOverlayGlassTileColor
 import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
-import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactDropdownSettingItem
 import io.legado.app.utils.move
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -39,11 +38,8 @@ fun MainNavigationSettingsSheet(
     onSetVisible: (String, Boolean) -> Unit,
     onSetOrder: (String) -> Unit,
     onSetDefault: (String) -> Unit,
-    onRequestNavigationIcon: (String) -> Unit,
-    onClearNavigationIcon: (String) -> Unit,
     onSetLabelVisibilityMode: (String) -> Unit,
 ) {
-    var showNavigationIcons by remember(show) { mutableStateOf(false) }
     // 「我的」固定常驻底栏末尾，不再出现在「首页与导航」开关与排序列表中
     var navigationItems by remember(show) {
         mutableStateOf(
@@ -171,12 +167,4 @@ fun MainNavigationSettingsSheet(
             }
         }
     }
-
-    NavIconManageSheet(
-        show = showNavigationIcons,
-        settings = settings,
-        onDismissRequest = { showNavigationIcons = false },
-        onSelectIcon = onRequestNavigationIcon,
-        onClearIcon = onClearNavigationIcon,
-    )
 }

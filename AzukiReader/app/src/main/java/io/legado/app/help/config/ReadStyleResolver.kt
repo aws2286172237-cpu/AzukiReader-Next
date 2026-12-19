@@ -58,6 +58,14 @@ object ReadStyleResolver {
         return ReadSessionState.isDarkThemeOverride ?: isNightThemeCompat
     }
 
+    fun isEInkDark(): Boolean {
+        return isEInkModeCompat && isNightTheme()
+    }
+
+    fun isEInkDark(isNightTheme: Boolean): Boolean {
+        return isEInkModeCompat && isNightTheme
+    }
+
     fun withCurrentBackground(
         config: ReadBookConfig.Config,
         bgType: Int,
@@ -71,22 +79,28 @@ object ReadStyleResolver {
     }
 
     fun currentBackground(config: ReadBookConfig.Config): ReadBackground {
-        return currentBackground(config, currentMode())
+        val isNight = isNightTheme()
+        return currentBackground(config, resolveReadStyleMode(isEInkModeCompat, isNight), isNight)
     }
 
     fun currentBackground(
         config: ReadBookConfig.Config,
         isNightTheme: Boolean
     ): ReadBackground {
-        return currentBackground(config, currentMode(isNightTheme))
+        return currentBackground(config, currentMode(isNightTheme), isNightTheme)
     }
 
     private fun currentBackground(
         config: ReadBookConfig.Config,
-        mode: ReadStyleMode
+        mode: ReadStyleMode,
+        isNightTheme: Boolean
     ): ReadBackground {
         return when (mode) {
-            ReadStyleMode.EInk -> ReadBackground(config.bgTypeEInk, config.bgStrEInk)
+            ReadStyleMode.EInk -> if (isNightTheme) {
+                ReadBackground(0, "#000000")
+            } else {
+                ReadBackground(config.bgTypeEInk, config.bgStrEInk)
+            }
             ReadStyleMode.Night -> ReadBackground(config.bgTypeNight, config.bgStrNight)
             ReadStyleMode.Day -> ReadBackground(config.bgType, config.bgStr)
         }
@@ -126,7 +140,8 @@ object ReadStyleResolver {
         width: Int,
         height: Int
     ): Drawable {
-        return currentBackgroundDrawable(config, width, height, currentMode())
+        val isNight = isNightTheme()
+        return currentBackgroundDrawable(config, width, height, resolveReadStyleMode(isEInkModeCompat, isNight), isNight)
     }
 
     fun currentBackgroundDrawable(
@@ -135,14 +150,15 @@ object ReadStyleResolver {
         height: Int,
         isNightTheme: Boolean
     ): Drawable {
-        return currentBackgroundDrawable(config, width, height, currentMode(isNightTheme))
+        return currentBackgroundDrawable(config, width, height, currentMode(isNightTheme), isNightTheme)
     }
 
     private fun currentBackgroundDrawable(
         config: ReadBookConfig.Config,
         width: Int,
         height: Int,
-        mode: ReadStyleMode
+        mode: ReadStyleMode,
+        isNightTheme: Boolean
     ): Drawable {
         if (width == 0 || height == 0) {
             return fallbackBackground()
@@ -150,7 +166,7 @@ object ReadStyleResolver {
 
         var bgDrawable: Drawable? = null
         val resources = appCtx.resources
-        val background = currentBackground(config, mode)
+        val background = currentBackground(config, mode, isNightTheme)
         try {
             bgDrawable = when (background.type) {
                 0 -> background.value.toColorInt().toDrawable()

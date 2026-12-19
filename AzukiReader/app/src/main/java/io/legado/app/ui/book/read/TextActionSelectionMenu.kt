@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -44,7 +45,9 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.widget.components.text.AppText
 import kotlin.math.roundToInt
@@ -230,21 +233,28 @@ private fun SelectionGridPill(
         GridMenuEntry.Manage -> stringResource(R.string.edit_menu_items)
     }
     val highlight = entry is GridMenuEntry.Action && entry.item.id == R.id.menu_share_str
-    val pillShape = RoundedCornerShape(10.dp)
-    val bgColor = if (highlight) {
-        LegadoTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-    } else {
-        LegadoTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val pillShape = RoundedCornerShape(if (isEInk) 4.dp else 10.dp)
+    val bgColor = when {
+        isEInk && highlight -> EinkDesign.ink(isDark)
+        isEInk -> EinkDesign.paperAlt(isDark)
+        highlight -> LegadoTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        else -> LegadoTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
     }
-    val borderColor = if (highlight) {
-        LegadoTheme.colorScheme.primary.copy(alpha = 0.45f)
-    } else {
-        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val borderColor = when {
+        isEInk && highlight -> EinkDesign.ink(isDark)
+        isEInk && flatUi -> Color.Transparent
+        isEInk -> EinkDesign.hairline(isDark)
+        highlight -> LegadoTheme.colorScheme.primary.copy(alpha = 0.45f)
+        else -> LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     }
-    val textColor = if (highlight) {
-        LegadoTheme.colorScheme.onPrimaryContainer
-    } else {
-        LegadoTheme.colorScheme.onSurface
+    val textColor = when {
+        isEInk && highlight -> EinkDesign.paper(isDark)
+        isEInk -> EinkDesign.ink(isDark)
+        highlight -> LegadoTheme.colorScheme.onPrimaryContainer
+        else -> LegadoTheme.colorScheme.onSurface
     }
 
     Box(

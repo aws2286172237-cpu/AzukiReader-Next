@@ -119,7 +119,7 @@ fun ThemeConfigRouteScreen(
                 ThemeConfigEffect.OpenFontFolder -> fontFolderLauncher.launch(null)
                 is ThemeConfigEffect.OpenNavigationIcon -> {
                     pendingNavigationDestination = effect.destination
-                    navigationIconLauncher.launch("image/png")
+                    navigationIconLauncher.launch("image/*")
                 }
                 is ThemeConfigEffect.OpenBackgroundImage -> {
                     pendingContainerBackground = null

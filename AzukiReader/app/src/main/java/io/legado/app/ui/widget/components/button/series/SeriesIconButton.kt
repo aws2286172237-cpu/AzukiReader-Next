@@ -44,7 +44,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.core.designsystem.wenku8.effects.wenku8Press
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.text.AppText
@@ -95,11 +97,19 @@ internal fun SeriesButton(
         lastSelected = selected
     }
 
-    val animSpec = if (isStateChanged) tween<Color>(150) else snap()
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val resolvedShape = if (isEInk && shape != SmallButtonShape) RoundedCornerShape(4.dp) else shape
+    val animSpec = if (isEInk || !isStateChanged) snap() else tween<Color>(150)
 
     val containerColor by animateColorAsState(
         targetValue = when {
-            !enabled -> disabledContainerColor(style)
+            !enabled -> if (isEInk) EinkDesign.paperAlt(isDark) else disabledContainerColor(style)
+            isEInk && selected -> EinkDesign.ink(isDark)
+            isEInk && style == SeriesIconButtonStyle.Tonal -> EinkDesign.paperAlt(isDark)
+            isEInk && style == SeriesIconButtonStyle.Outlined -> EinkDesign.paper(isDark)
+            isEInk -> Color.Transparent
             selected -> selectedContainerColor
             else -> containerColor ?: containerColor(style)
         },
@@ -108,18 +118,24 @@ internal fun SeriesButton(
     )
     val resolvedContentColor by animateColorAsState(
         targetValue = when {
-            !enabled -> disabledContentColor(contentColor)
+            !enabled -> if (isEInk) EinkDesign.inkSecondary(isDark).copy(alpha = 0.4f) else disabledContentColor(contentColor)
+            isEInk && selected -> EinkDesign.paper(isDark)
+            isEInk -> EinkDesign.ink(isDark)
             selected -> selectedContentColor
             else -> contentColor
         },
         animationSpec = animSpec,
         label = "SeriesIconContentColor"
     )
-    // 描边只由 style 决定，选中态仅覆盖颜色，因此 Tonal 不会凭空多出描边
-    val border = if (enabled && selected && selectedBorderColor != null) {
-        borderStroke(style, enabled)?.copy(brush = SolidColor(selectedBorderColor))
-    } else {
-        borderStroke(style, enabled)
+    // 描边只由 style 决定，选中态仅覆盖颜色，因此非墨水屏 Tonal 不会凭空多出描边；墨水屏则提供清晰纸墨框线。
+    val border = when {
+        isEInk && !flatUi && style != SeriesIconButtonStyle.Plain ->
+            BorderStroke(1.dp, if (enabled) EinkDesign.border(isDark) else EinkDesign.hairline(isDark))
+        isEInk && selected && style == SeriesIconButtonStyle.Tonal ->
+            BorderStroke(1.dp, EinkDesign.ink(isDark))
+        enabled && selected && selectedBorderColor != null ->
+            borderStroke(style, enabled)?.copy(brush = SolidColor(selectedBorderColor))
+        else -> borderStroke(style, enabled)
     }
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -129,12 +145,12 @@ internal fun SeriesButton(
             .then(modifier)
             .wenku8Press(interactionSource)
             .then(if (size != null) Modifier.size(size) else Modifier)
-            .then(if (clipToShape) Modifier.clip(shape) else Modifier)
-            .background(containerColor, shape)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .then(if (clipToShape) Modifier.clip(resolvedShape) else Modifier)
+            .background(containerColor, resolvedShape)
+            .then(if (border != null) Modifier.border(border, resolvedShape) else Modifier)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = if (LegadoTheme.isWenku8) null else indication,
+                indication = if (LegadoTheme.isWenku8 || isEInk) null else indication,
                 enabled = enabled,
                 role = Role.Button,
                 onLongClickLabel = onLongClickLabel,

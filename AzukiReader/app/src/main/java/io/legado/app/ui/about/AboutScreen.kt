@@ -150,6 +150,13 @@ private fun MaterialAboutScreen(
             ) {
                 SettingItemWithDivider {
                     SettingItem(
+                        title = stringResource(R.string.check_update),
+                        description = "从 GitHub 检查最新版本并包内覆盖安装",
+                        onClick = { onIntent(AboutIntent.CheckUpdate) }
+                    )
+                }
+                SettingItemWithDivider {
+                    SettingItem(
                         title = stringResource(R.string.privacy_policy),
                         onClick = {
                             onIntent(
@@ -240,8 +247,12 @@ private fun AboutOverlays(
             updateInfo = sheet.updateInfo,
             updateToVariant = state.updateToVariant,
             mode = sheet.mode,
+            downloadState = state.downloadState,
             onDismissRequest = { onIntent(AboutIntent.DismissSheet) },
             onStartDownload = { onIntent(AboutIntent.StartDownload) },
+            onCancelDownload = { onIntent(AboutIntent.CancelDownload) },
+            onInstallApk = { onIntent(AboutIntent.InstallDownloadedApk) },
+            onDownloadInBrowser = { onIntent(AboutIntent.DownloadInBrowser) },
         )
     }
 

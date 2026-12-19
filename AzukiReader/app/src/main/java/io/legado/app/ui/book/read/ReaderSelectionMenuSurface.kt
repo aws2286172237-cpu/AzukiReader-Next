@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.read
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,9 +25,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.card.NormalCard
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
@@ -82,7 +86,8 @@ internal fun ReaderSelectionMenuSurface(
     elevation: Dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (LegadoTheme.composeEngine == ComposeEngine.Miuix &&
+    val isEInk = LegadoTheme.isEInk
+    if (!isEInk && LegadoTheme.composeEngine == ComposeEngine.Miuix &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         LocalAppUiConfiguration.current.theme.useHyperOs4Components
     ) {
@@ -92,11 +97,17 @@ internal fun ReaderSelectionMenuSurface(
         )
         Column(modifier.then(surface(RoundedCornerShape(cornerRadius))), content = content)
     } else {
+        val isDark = LegadoTheme.isDark
+        val flatUi = LocalFlatUiEnabled.current
         NormalCard(
             modifier = modifier,
-            cornerRadius = cornerRadius,
-            elevation = elevation,
-            containerColor = LegadoTheme.colorScheme.surfaceBright,
+            cornerRadius = if (isEInk) 4.dp else cornerRadius,
+            elevation = if (isEInk) 0.dp else elevation,
+            containerColor = if (isEInk) EinkDesign.paper(isDark) else LegadoTheme.colorScheme.surfaceBright,
+            border = if (isEInk) BorderStroke(
+                if (flatUi) 0.75.dp else 1.25.dp,
+                if (flatUi) EinkDesign.hairline(isDark) else EinkDesign.border(isDark),
+            ) else null,
             content = content,
         )
     }

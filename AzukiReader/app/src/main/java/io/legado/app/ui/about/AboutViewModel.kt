@@ -22,8 +22,13 @@ import io.legado.app.utils.getFile
 import io.legado.app.utils.list
 import io.legado.app.utils.openInputStream
 import io.legado.app.utils.openOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.legado.app.help.update.AppUpdateGitHub
+import io.legado.app.help.update.InAppApkInstaller
+import io.legado.app.help.update.InstallLaunchResult
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +53,7 @@ class AboutViewModel(
 
     private val _effects = MutableSharedFlow<AboutEffect>(extraBufferCapacity = 8)
     val effects = _effects.asSharedFlow()
+    private var downloadJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -71,7 +77,11 @@ class AboutViewModel(
             is AboutIntent.OpenUrl -> _effects.tryEmit(AboutEffect.OpenUrl(intent.url))
             is AboutIntent.ClearCrashLogs -> clearCrashLogs()
             is AboutIntent.ReadCrashFile -> readCrashFile(intent.fileDoc)
+            is AboutIntent.CheckUpdate -> checkUpdate()
             is AboutIntent.StartDownload -> startDownload()
+            is AboutIntent.CancelDownload -> cancelDownload()
+            is AboutIntent.InstallDownloadedApk -> installDownloadedApk()
+            is AboutIntent.DownloadInBrowser -> downloadInBrowser()
         }
     }
 
@@ -189,15 +199,89 @@ class AboutViewModel(
         }
     }
 
+    private fun checkUpdate() {
+        _uiState.update { it.copy(dialog = AboutDialog.CheckingUpdate, downloadState = ApkDownloadState.Idle) }
+        viewModelScope.launch {
+            runCatching { AppUpdateGitHub.checkNow() }
+                .onSuccess { info ->
+                    _uiState.update {
+                        it.copy(
+                            dialog = null,
+                            sheet = AboutSheet.Update(info, UpdateMode.UPDATE),
+                            downloadState = ApkDownloadState.Idle,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(dialog = null) }
+                    _effects.tryEmit(AboutEffect.ShowToast(err.localizedMessage ?: "检查更新失败"))
+                }
+        }
+    }
+
     private fun startDownload() {
         val sheet = _uiState.value.sheet
-        if (sheet is AboutSheet.Update) {
-            val info = sheet.updateInfo
-            if (info.downloadUrl.isBlank() || info.fileName.isBlank()) {
-                _effects.tryEmit(AboutEffect.ShowToast(context.getString(R.string.about_download_info_incomplete)))
-            } else {
-                _effects.tryEmit(AboutEffect.StartDownload(info.downloadUrl, info.fileName))
+        if (sheet !is AboutSheet.Update) return
+        val info = sheet.updateInfo
+        if (info.downloadUrl.isBlank() || info.fileName.isBlank()) {
+            _effects.tryEmit(AboutEffect.ShowToast(context.getString(R.string.about_download_info_incomplete)))
+            return
+        }
+        downloadJob?.cancel()
+        _uiState.update { it.copy(downloadState = ApkDownloadState.Downloading(0L, -1L)) }
+        downloadJob = viewModelScope.launch {
+            try {
+                val apkFile = InAppApkInstaller.downloadApk(
+                    context = context,
+                    url = info.downloadUrl,
+                    fileName = info.fileName,
+                ) { downloaded, total ->
+                    _uiState.update {
+                        it.copy(downloadState = ApkDownloadState.Downloading(downloaded, total))
+                    }
+                }
+                _uiState.update {
+                    it.copy(downloadState = ApkDownloadState.ReadyToInstall(apkFile.absolutePath))
+                }
+                launchInstaller(apkFile)
+            } catch (_: CancellationException) {
+                _uiState.update { it.copy(downloadState = ApkDownloadState.Idle) }
+            } catch (err: Throwable) {
+                val msg = err.localizedMessage ?: "下载失败"
+                _uiState.update { it.copy(downloadState = ApkDownloadState.Failed(msg)) }
+                _effects.tryEmit(AboutEffect.ShowToast(msg))
             }
+        }
+    }
+
+    private fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _uiState.update { it.copy(downloadState = ApkDownloadState.Idle) }
+    }
+
+    private fun installDownloadedApk() {
+        val ready = _uiState.value.downloadState as? ApkDownloadState.ReadyToInstall ?: return
+        launchInstaller(File(ready.filePath))
+    }
+
+    private fun launchInstaller(apkFile: File) {
+        when (val result = InAppApkInstaller.installApk(context, apkFile)) {
+            InstallLaunchResult.Launched -> Unit
+            InstallLaunchResult.NeedUnknownSourcePermission ->
+                _effects.tryEmit(AboutEffect.ShowToast("请允许安装未知应用后，返回点击「立即安装」"))
+            is InstallLaunchResult.Failed ->
+                _effects.tryEmit(AboutEffect.ShowToast(result.message))
+        }
+    }
+
+    private fun downloadInBrowser() {
+        val sheet = _uiState.value.sheet as? AboutSheet.Update ?: return
+        val info = sheet.updateInfo
+        if (info.downloadUrl.isBlank() || info.fileName.isBlank()) {
+            _effects.tryEmit(AboutEffect.ShowToast(context.getString(R.string.about_download_info_incomplete)))
+        } else {
+            _effects.tryEmit(AboutEffect.StartDownload(info.downloadUrl, info.fileName))
         }
     }
 

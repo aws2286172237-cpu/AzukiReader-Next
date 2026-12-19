@@ -80,7 +80,24 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Restore fixed signing keystore (if configured)
+        id: keystore
+        shell: bash
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "fixed=true" >> "$GITHUB_OUTPUT"
+            echo "Restored fixed debug.keystore from repository secret."
+          else
+            echo "fixed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::DEBUG_KEYSTORE_BASE64 secret is not set; skipping GitHub Release publish to avoid changing APK signature."
+          fi
+
       - name: Build appCorePerf APKs
+        if: steps.keystore.outputs.fixed == 'true' || github.event_name == 'workflow_dispatch'
         working-directory: AzukiReader
         shell: bash
         run: |
@@ -116,7 +133,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(steps.prep.outputs.tag, 'v')
+        if: startsWith(steps.prep.outputs.tag, 'v') && steps.keystore.outputs.fixed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.prep.outputs.tag }}
@@ -125,10 +142,13 @@ jobs:
           body: |
             ## AzukiReader Next ${{ steps.prep.outputs.tag }} 更新内容
 
-            - **书架与视觉体验**：3D 书架选中书籍居中显示；弧形书架选中书籍固定首位展示完整封面，后续书脊扇面右移；整合 P3R / Signal / P5xZZZ 等主题视效。
-            - **桌面图标修复**：修复切换启动器图标后桌面残留双图标的问题（API 33+ 原子切换 + 启动入口唯一性自愈检查）。
-            - **流畅度与底层优化**：优化发现页滚动/切页性能与列表回调记忆化；减少全局模糊与热路径重组，降低冷启动延迟与内存/Bitmap 占用。
-            - **阅读页交互细节**：修复首次呼出菜单延迟及子菜单返回拖影；修复底部栏按钮排序与配置弹窗底部边距；在书架设置中新增「隐藏底部导航栏文字」开关。
-            - **书摘/笔记模板分享卡片**：支持掌机成就、邮票摘录、摘抄卡、月相笔记、仿微读 5 套模板、6 种配色、4 种字体及自定义模板管理，支持保存高清 PNG 到相册、图片分享及纯文本回退。
+            - **书摘模板管理崩溃修复**：修复点击「更换模板 → 管理」及「新建/编辑模板」时因嵌套 `verticalScroll` 导致的 `IllegalStateException` 闪退。
+            - **包内下载与覆盖更新**：在「关于 → 检查更新」接入 GitHub Releases 检测、无额度时自动回退至 releases/latest + Atom + expanded_assets 解析、架构自动匹配、实时下载进度条、APK 完整性校验与一键覆盖安装（保留数据与原签名，附外部下载兜底）。
+            - **阅读页外置亮暗切换与可折叠亮度条**：底部一级菜单进度条旁常驻亮暗快速切换按钮与展开键；默认保持精简双按钮形态，点击展开即可调亮度（拖动自动关闭「自动亮度」，并保留原有「阅读界面」内开关及侧边竖条模式）。
+            - **墨水屏全面纯黑白与深色模式适配**：彻底移除墨水屏下阅读器弹窗、下拉菜单、书摘分享卡、选中工具栏与按钮残留的蓝/绿/青色调；修复墨水屏深色模式阅读页仍为白底的问题（现为纯黑底白字）。
+            - **刷新率默认值**：应用与阅读器默认刷新率改为跟随设备/系统默认（`-1`），可在「性能与动效」随时切换。
+            - **导航栏图标独立入口与主题包适配**：将「导航栏图标」移出「首页与导航」，独立放在「外观 → 字体、背景与图标」下；补全 `theme.nav_icons` 搜索注册、MD3/GlassDock/WideRail 自定义图标渲染及主题包 `navIconBookmarks` 导入导出。
+            - **背景图遮罩与玻璃透明度**：新增「背景图遮罩浓度」滑块（默认 0%，原图直显）；在「外观 → 全局透明玻璃模糊」下快捷拆分「弹窗与底部面板单独模糊」与不透明度滑块，避免文字重叠。
+            - **「我的」与返回流畅度优化**：将 `sidePushSurface` 连续超椭圆裁剪改为硬件加速 `RoundedCornerShape`，跳过静止态阴影/遮罩绘制并防抖位置回调，显著降低 ColorOS 15 预见性返回与页面切换延迟。
           files: |
             release-apks/*.apk

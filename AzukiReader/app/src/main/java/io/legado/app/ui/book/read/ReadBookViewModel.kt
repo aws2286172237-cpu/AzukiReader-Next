@@ -1010,9 +1010,18 @@ class ReadBookViewModel(
             is ReadBookIntent.UpSystemUiVisibility -> _effects.tryEmit(ReadBookEffect.UpSystemUiVisibility)
             is ReadBookIntent.UpContent -> ReadBook.loadOrUpContent()
             is ReadBookIntent.SetBrightness -> {
-                _uiState.update { it.copy(menuConfig = it.menuConfig.copy(readBrightness = intent.value)) }
+                val wasAuto = _uiState.value.menuConfig.brightnessAuto
+                _uiState.update {
+                    it.copy(
+                        menuConfig = it.menuConfig.copy(
+                            readBrightness = intent.value,
+                            brightnessAuto = false,
+                        )
+                    )
+                }
                 viewModelScope.launch {
                     readSettingsRepository.setReadBrightness(intent.value)
+                    if (wasAuto) readSettingsRepository.setBrightnessAuto(false)
                 }
                 _effects.tryEmit(ReadBookEffect.SetBrightness(intent.value))
             }

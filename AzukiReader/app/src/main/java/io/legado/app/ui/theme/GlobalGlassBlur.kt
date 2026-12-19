@@ -357,8 +357,10 @@ fun resolveFlatBarSurfaceColor(): Color {
  */
 @Composable
 fun resolveWallpaperScrimColor(isDark: Boolean = LegadoTheme.isDark): Color {
+    val opacity = LocalAppUiConfiguration.current.theme.backgroundImageScrimOpacity.coerceIn(0, 90)
+    if (opacity <= 0) return Color.Transparent
     val base = LegadoTheme.colorScheme.background
-    return base.copy(alpha = if (isDark) 0.65f else 0.72f)
+    return base.copy(alpha = opacity / 100f)
 }
 
 /**

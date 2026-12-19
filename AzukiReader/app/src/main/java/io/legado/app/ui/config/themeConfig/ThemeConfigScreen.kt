@@ -378,6 +378,29 @@ fun ThemeConfigScreen(
                             )
                         }
                     }
+                    AnimatedVisibility(visible = glassBlurChecked) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SwitchSettingItem(
+                                title = "弹窗与底部面板单独模糊",
+                                description = "关闭后底栏保持玻璃模糊，弹窗/菜单改用更清晰的高对比实底",
+                                checked = theme.overlayBlurEnabled,
+                                onCheckedChange = { enabled ->
+                                    updateTheme { it.copy(overlayBlurEnabled = enabled) }
+                                }
+                            )
+                            SliderSettingItem(
+                                title = "弹窗与底部面板不透明度",
+                                description = "调高可避免弹窗与背后文字重叠",
+                                value = theme.overlayGlassOpacity * 100f,
+                                defaultValue = 90f,
+                                valueRange = 30f..100f,
+                                valueLabel = { "${it.toInt()}%" },
+                                onValueChange = { value ->
+                                    updateTheme { it.copy(overlayGlassOpacity = (value / 100f).coerceIn(0.30f, 1f)) }
+                                }
+                            )
+                        }
+                    }
                     AnimatedVisibility(visible = glassBlurChecked && !isMochi && composeEngine != ComposeEngine.Coui) {
                         SearchableSetting("theme.is_blur_progressive_enable") {
                             SwitchSettingItem(
@@ -483,7 +506,7 @@ fun ThemeConfigScreen(
                     SearchableSetting("theme.background_image") {
                         ClickableSettingItem(
                             title = stringResource(R.string.background_image),
-                            description = "日间/夜间背景图与背景虚化",
+                            description = "日间/夜间背景图、背景虚化与遮罩浓度",
                             onClick = {
                                 onIntent(
                                     ThemeConfigIntent.ShowSheet(
@@ -499,6 +522,15 @@ fun ThemeConfigScreen(
                             description = stringResource(R.string.change_icon_summary),
                             onClick = {
                                 onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.LauncherIcon))
+                            }
+                        )
+                    }
+                    SearchableSetting("theme.nav_icons") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.theme_config_nav_icons),
+                            description = "单独更换或重置底部导航栏各页面图标",
+                            onClick = {
+                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.NavIcons))
                             }
                         )
                     }
@@ -1062,6 +1094,8 @@ fun ThemeConfigScreen(
                 darkValue = theme.backgroundImageDarkBlurring,
                 onLightChange = { value -> updateTheme { it.copy(backgroundImageBlurring = value) } },
                 onDarkChange = { value -> updateTheme { it.copy(backgroundImageDarkBlurring = value) } },
+                scrimOpacity = theme.backgroundImageScrimOpacity,
+                onScrimOpacityChange = { value -> updateTheme { it.copy(backgroundImageScrimOpacity = value.coerceIn(0, 85)) } },
             )
 
             BackgroundImageTarget.LargeContainer -> BackgroundImageExtraOption.Opacity(
@@ -1093,11 +1127,17 @@ fun ThemeConfigScreen(
         },
         onSetOrder = { onIntent(ThemeConfigIntent.SetMainNavigationOrder(it)) },
         onSetDefault = { onIntent(ThemeConfigIntent.SetDefaultHomePage(it)) },
-        onRequestNavigationIcon = { onIntent(ThemeConfigIntent.RequestNavigationIcon(it)) },
-        onClearNavigationIcon = { onIntent(ThemeConfigIntent.SelectNavigationIcon(it, "")) },
         onSetLabelVisibilityMode = {
             onIntent(ThemeConfigIntent.SetLabelVisibilityMode(it))
         },
+    )
+
+    NavIconManageSheet(
+        show = state.activeSheet == ThemeConfigSheet.NavIcons,
+        settings = appShell,
+        onDismissRequest = { onIntent(ThemeConfigIntent.DismissSheet) },
+        onSelectIcon = { onIntent(ThemeConfigIntent.RequestNavigationIcon(it)) },
+        onClearIcon = { onIntent(ThemeConfigIntent.SelectNavigationIcon(it, "")) },
     )
 
     TopBottomBarSettingsSheet(

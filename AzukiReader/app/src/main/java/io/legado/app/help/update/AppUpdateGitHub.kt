@@ -1,5 +1,6 @@
 package io.legado.app.help.update
 
+import androidx.core.text.HtmlCompat
 import io.legado.app.constant.AppConst
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.coroutine.Coroutine
@@ -11,11 +12,16 @@ import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Headers
 import okhttp3.Request
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.StringReader
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,8 +30,9 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
 
     private val otherSettingsGateway get() = org.koin.core.context.GlobalContext.get().get<io.legado.app.domain.gateway.OtherSettingsGateway>()
 
-    private const val repoPath = "HapeLee/legado-with-MD3"
+    private const val repoPath = "aws2286172237-cpu/AzukiReader-Next"
     private const val githubApiBaseUrl = "https://api.github.com/repos/$repoPath/releases"
+    private const val githubWebReleasesUrl = "https://github.com/$repoPath/releases"
     private const val manifestTimeoutMillis = 2500L
     private const val checkTimeoutMillis = 15000L
 
@@ -56,25 +63,225 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
     )
 
     private suspend fun getLatestRelease(variant: AppVariant): ReleaseFeed {
-        val manifest = getManifestReleases(variant)
-        if (manifest != null) {
-            return ReleaseFeed(
-                releases = manifest.releases
-                    .flatMap { it.gitReleaseToAppReleaseInfo() }
-                    .sortedByDescending { it.createdAt },
-                viaMirror = manifest.viaMirror
-            )
-        }
-        // 镜像模式只信任镜像清单：连不上时明确报错，不能静默当成“已是最新版本”。
-        if (!endpoint.usesGitHubApi) {
-            throw NoStackTraceException("无法获取更新信息，请检查网络或更换更新源")
+        val viaMirror = endpoint == AppUpdateEndpoint.MIRROR
+        val apiReleases = try {
+            getApiReleases(variant)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (apiError: Exception) {
+            // GitHub REST API 未认证额度仅 60 次/小时，命中 403/429 或异常时回退到无额度限制的网页接口。
+            val webReleases = try {
+                getWebReleases(variant)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (webReleases.isEmpty()) throw apiError
+            webReleases
         }
         return ReleaseFeed(
-            releases = getApiReleases(variant)
+            releases = apiReleases
                 .flatMap { it.gitReleaseToAppReleaseInfo() }
                 .sortedByDescending { it.createdAt },
-            viaMirror = false
+            viaMirror = viaMirror
         )
+    }
+
+    private data class AtomReleaseEntry(
+        val tagName: String,
+        val title: String,
+        val updatedAt: String,
+        val note: String,
+    )
+
+    private suspend fun getWebReleases(variant: AppVariant): List<GithubRelease> {
+        val atomEntries = fetchAtomEntries()
+        if (variant == AppVariant.OFFICIAL || variant == AppVariant.UNKNOWN) {
+            val latestTag = fetchLatestRedirectTag()
+                ?: atomEntries.firstOrNull { !it.tagName.contains("beta", ignoreCase = true) }?.tagName
+                ?: atomEntries.firstOrNull()?.tagName
+                ?: return emptyList()
+            val entry = atomEntries.firstOrNull { it.tagName == latestTag }
+            val release = buildWebRelease(
+                tag = latestTag,
+                title = entry?.title ?: latestTag,
+                updatedAt = entry?.updatedAt ?: Instant.now().toString(),
+                note = entry?.note.orEmpty(),
+                isPreRelease = latestTag.contains("beta", ignoreCase = true),
+            )
+            return listOfNotNull(release)
+        }
+        val candidates = when (variant) {
+            AppVariant.BETA_RELEASE -> atomEntries.filter { it.tagName.contains("beta", ignoreCase = true) }
+            else -> atomEntries
+        }.take(6)
+        return candidates.mapNotNull { entry ->
+            buildWebRelease(
+                tag = entry.tagName,
+                title = entry.title,
+                updatedAt = entry.updatedAt,
+                note = entry.note,
+                isPreRelease = entry.tagName.contains("beta", ignoreCase = true),
+            )
+        }
+    }
+
+    private suspend fun getWebReleaseByTag(tag: String): GithubRelease? {
+        val entry = runCatching { fetchAtomEntries().firstOrNull { it.tagName == tag } }.getOrNull()
+        return buildWebRelease(
+            tag = tag,
+            title = entry?.title ?: tag,
+            updatedAt = entry?.updatedAt ?: Instant.now().toString(),
+            note = entry?.note.orEmpty(),
+            isPreRelease = tag.contains("beta", ignoreCase = true),
+        )
+    }
+
+    private suspend fun fetchLatestRedirectTag(): String? = withContext(Dispatchers.IO) {
+        val client = okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        val request = Request.Builder()
+            .url("$githubWebReleasesUrl/latest")
+            .header("User-Agent", "AzukiReader-Updater")
+            .build()
+        client.newCall(request).execute().use { response ->
+            val location = response.header("Location") ?: return@use null
+            val marker = "/releases/tag/"
+            val idx = location.indexOf(marker)
+            if (idx < 0) null
+            else location.substring(idx + marker.length).substringBefore('?').substringBefore('#').ifBlank { null }
+        }
+    }
+
+    private suspend fun fetchAtomEntries(): List<AtomReleaseEntry> {
+        val response = okHttpClient.newCallResponse {
+            url("$githubWebReleasesUrl.atom")
+            header("User-Agent", "AzukiReader-Updater")
+        }
+        val xml = response.use {
+            if (!it.isSuccessful) return emptyList()
+            it.body.text()
+        }
+        if (xml.isBlank()) return emptyList()
+        return parseAtomReleaseEntries(xml)
+    }
+
+    private fun parseAtomReleaseEntries(xml: String): List<AtomReleaseEntry> {
+        val result = mutableListOf<AtomReleaseEntry>()
+        val parser = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }.newPullParser()
+        parser.setInput(StringReader(xml))
+        var inEntry = false
+        var currentTag = ""
+        var title = ""
+        var updated = ""
+        var content = ""
+        var tagName = ""
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    currentTag = parser.name.orEmpty()
+                    if (currentTag == "entry") {
+                        inEntry = true
+                        title = ""
+                        updated = ""
+                        content = ""
+                        tagName = ""
+                    } else if (inEntry && currentTag == "link") {
+                        val href = parser.getAttributeValue(null, "href").orEmpty()
+                        val marker = "/releases/tag/"
+                        val idx = href.indexOf(marker)
+                        if (idx >= 0) {
+                            tagName = href.substring(idx + marker.length)
+                                .substringBefore('?')
+                                .substringBefore('#')
+                        }
+                    }
+                }
+                XmlPullParser.TEXT -> if (inEntry) {
+                    val text = parser.text.orEmpty()
+                    when (currentTag) {
+                        "title" -> title += text
+                        "updated" -> updated += text
+                        "content" -> content += text
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    val name = parser.name.orEmpty()
+                    if (name == "entry" && inEntry) {
+                        val cleanTag = tagName.trim()
+                        if (cleanTag.isNotEmpty()) {
+                            val cleanNote = HtmlCompat.fromHtml(
+                                content,
+                                HtmlCompat.FROM_HTML_MODE_COMPACT
+                            ).toString().trim()
+                            result += AtomReleaseEntry(
+                                tagName = cleanTag,
+                                title = title.trim().ifBlank { cleanTag },
+                                updatedAt = updated.trim().ifBlank { Instant.now().toString() },
+                                note = cleanNote,
+                            )
+                        }
+                        inEntry = false
+                    }
+                    currentTag = ""
+                }
+            }
+            event = parser.next()
+        }
+        return result
+    }
+
+    private suspend fun buildWebRelease(
+        tag: String,
+        title: String,
+        updatedAt: String,
+        note: String,
+        isPreRelease: Boolean,
+    ): GithubRelease? {
+        val assets = fetchExpandedAssets(tag, updatedAt)
+        if (assets.isEmpty()) return null
+        return GithubRelease(
+            assets = assets,
+            body = note,
+            isPreRelease = isPreRelease,
+            tagName = tag,
+            name = title,
+            createdAt = updatedAt,
+        )
+    }
+
+    private suspend fun fetchExpandedAssets(tag: String, updatedAt: String): List<Asset> {
+        val response = okHttpClient.newCallResponse {
+            url("$githubWebReleasesUrl/expanded_assets/$tag")
+            header("User-Agent", "AzukiReader-Updater")
+            header("X-Requested-With", "XMLHttpRequest")
+        }
+        val html = response.use {
+            if (!it.isSuccessful) return emptyList()
+            it.body.text()
+        }
+        val safeTimestamp = runCatching { Instant.parse(updatedAt).toString() }
+            .getOrDefault(Instant.now().toString())
+        val regex = Regex("""href="(/[^"]*/releases/download/[^"]+/([^"/?#]+\.apk))"""")
+        return regex.findAll(html).map { match ->
+            val path = match.groupValues[1]
+            val fileName = match.groupValues[2]
+            val fullUrl = "https://github.com$path"
+            Asset(
+                apkUrl = fullUrl,
+                contentType = "application/vnd.android.package-archive",
+                createdAt = safeTimestamp,
+                downloadCount = 0,
+                id = 0,
+                name = fileName,
+                state = "uploaded",
+                url = fullUrl,
+            )
+        }.distinctBy { it.name }.toList()
     }
 
     private suspend fun getManifestReleases(variant: AppVariant): ManifestFeed? {
@@ -144,20 +351,20 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
             return (listOfNotNull(latestOfficial) + releases).distinctBy { it.tagName }
         }
 
-        val url = if (variant == AppVariant.OFFICIAL) {
+        val url = if (variant == AppVariant.OFFICIAL || variant == AppVariant.UNKNOWN) {
             "$githubApiBaseUrl/latest"
         } else {
             githubApiBaseUrl
         }
         val body = getGithubApiBody(url)
         return when (variant) {
-            AppVariant.OFFICIAL -> listOf(
+            AppVariant.OFFICIAL, AppVariant.UNKNOWN -> listOf(
                 GSON.fromJsonObject<GithubRelease>(body)
                     .getOrElse { throw NoStackTraceException("解析失败 ${it.localizedMessage}") }
             )
             AppVariant.BETA_RELEASE -> parseReleaseList(body)
                 .filter { it.isPreRelease }
-            else -> emptyList()
+            AppVariant.ALL -> emptyList()
         }
     }
 
@@ -169,7 +376,17 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
     suspend fun getReleaseByTag(tag: String): AppUpdate.UpdateInfo? {
         val manifestRelease = findManifestRelease(tag)
         val release = manifestRelease?.release
-            ?: (if (endpoint.usesGitHubApi) getApiReleaseByTag(tag) else null)
+            ?: (if (endpoint.usesGitHubApi) {
+                try {
+                    getApiReleaseByTag(tag)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    getWebReleaseByTag(tag)
+                }
+            } else {
+                getWebReleaseByTag(tag)
+            })
             ?: return null
         val info = release.gitReleaseToAppReleaseInfo().firstOrNull() ?: return null
         val viaMirror = manifestRelease?.viaMirror == true
@@ -247,7 +464,7 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
         val feed = getLatestRelease(variant)
         val releases = feed.releases
 
-        val filtered = if (variant == AppVariant.ALL) {
+        val filtered = if (variant == AppVariant.ALL || variant == AppVariant.UNKNOWN) {
             releases
         } else {
             releases.filter { it.appVariant == variant }
@@ -261,11 +478,11 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
             }
         } ?: throw NoStackTraceException("已是最新版本")
 
+        val downloadUrl = if (feed.viaMirror) mirrorUrl(latest.downloadUrl) else latest.downloadUrl
         return AppUpdate.UpdateInfo(
             latest.versionName,
             latest.note,
-            // 清单来自镜像时安装包也走镜像，否则国内用户仍会卡在 GitHub 下载。
-            if (feed.viaMirror) mirrorUrl(latest.downloadUrl) else latest.downloadUrl,
+            downloadUrl,
             latest.name
         )
     }

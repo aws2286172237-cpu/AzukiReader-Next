@@ -62,7 +62,9 @@ import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookMenuRoute
 import io.legado.app.ui.book.read.ReadBookSheet
 import io.legado.app.ui.book.read.ReadBookStyleConfig
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.fadingEdge
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
@@ -402,6 +404,7 @@ fun GlobalThemePage(
                     pageAnimEntries.forEach { (display, value) ->
                         RoundDropdownMenuItem(
                             text = display,
+                            isSelected = value == pageAnim,
                             onClick = {
                                 ReadBook.book?.setPageAnim(-1)
                                 onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PageAnim(value)))
@@ -483,40 +486,57 @@ fun StyleCard(
     // 传 null 才不装内层长按监听（管理模式的长按要留给外层拖动）
     onLongClick: (() -> Unit)? = null,
 ) {
+    val isEInk = LegadoTheme.isEInk
+    val isEInkDark = isEInk && isNightTheme
+    val flatUi = LocalFlatUiEnabled.current
     val mode = ReadStyleResolver.currentMode(isNightTheme)
-    val bgType = when (mode) {
-        ReadStyleResolver.ReadStyleMode.Day -> config.bgType
-        ReadStyleResolver.ReadStyleMode.Night -> config.bgTypeNight
-        ReadStyleResolver.ReadStyleMode.EInk -> config.bgTypeEInk
+    val bgType = when {
+        isEInkDark -> 0
+        mode == ReadStyleResolver.ReadStyleMode.Day -> config.bgType
+        mode == ReadStyleResolver.ReadStyleMode.Night -> config.bgTypeNight
+        else -> config.bgTypeEInk
     }
-    val bgValue = when (mode) {
-        ReadStyleResolver.ReadStyleMode.Day -> config.bgValue
-        ReadStyleResolver.ReadStyleMode.Night -> config.bgValueNight
-        ReadStyleResolver.ReadStyleMode.EInk -> config.bgValueEInk
+    val bgValue = when {
+        isEInkDark -> "#141414"
+        mode == ReadStyleResolver.ReadStyleMode.Day -> config.bgValue
+        mode == ReadStyleResolver.ReadStyleMode.Night -> config.bgValueNight
+        else -> config.bgValueEInk
     }
-    val bgColor = if (bgType == 0) {
-        try {
+    val bgColor = when {
+        isEInkDark -> EinkDesign.paperAlt(true)
+        isEInk -> EinkDesign.paper(false)
+        bgType == 0 -> try {
             Color(bgValue.toColorInt())
         } catch (_: Exception) {
             LegadoTheme.colorScheme.surface
         }
-    } else {
-        LegadoTheme.colorScheme.surface
+        else -> LegadoTheme.colorScheme.surface
     }
-    val textColor = Color(
-        when (mode) {
-            ReadStyleResolver.ReadStyleMode.Day -> config.textColor
-            ReadStyleResolver.ReadStyleMode.Night -> config.textColorNight
-            ReadStyleResolver.ReadStyleMode.EInk -> config.textColorEInk
-        }
-    )
+    val textColor = when {
+        isEInk -> EinkDesign.ink(isNightTheme)
+        else -> Color(
+            when (mode) {
+                ReadStyleResolver.ReadStyleMode.Day -> config.textColor
+                ReadStyleResolver.ReadStyleMode.Night -> config.textColorNight
+                ReadStyleResolver.ReadStyleMode.EInk -> config.textColorEInk
+            }
+        )
+    }
     val name = config.name.ifBlank { stringResource(R.string.text_bg_style) }
-    val bgPath = ReadStyleResolver.backgroundPath(bgType, bgValue)
+    val bgPath = if (isEInkDark) null else ReadStyleResolver.backgroundPath(bgType, bgValue)
+    val cardBorder = if (isEInk) {
+        when {
+            isSelected -> BorderStroke(1.5.dp, EinkDesign.ink(isNightTheme))
+            !flatUi -> BorderStroke(0.9.dp, EinkDesign.hairline(isNightTheme))
+            else -> null
+        }
+    } else null
 
     NormalCard(
         modifier = modifier,
-        cornerRadius = 8.dp,
+        cornerRadius = if (isEInk) 4.dp else 8.dp,
         containerColor = bgColor,
+        border = cardBorder,
         onClick = onClick,
         onLongClick = onLongClick,
     ) {
@@ -545,11 +565,12 @@ fun StyleCard(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(12.dp)
-                        // 柔和容器色横条 + 反色勾（与阅读菜单"全局"Tab 选中态同色）；
-                        // 对比由 secondaryContainer/onSecondaryContainer 这对配色保证（日=淡底深勾 / 夜=深底淡勾），
-                        // 且不依赖卡片边框 ⇒ 全局"覆盖卡片边框"开着也照样一眼认出"正在使用"
                         .background(
-                            color = LegadoTheme.colorScheme.secondaryContainer
+                            color = if (isEInk) {
+                                EinkDesign.ink(isNightTheme)
+                            } else {
+                                LegadoTheme.colorScheme.secondaryContainer
+                            }
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -557,7 +578,11 @@ fun StyleCard(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
                         modifier = Modifier.size(10.dp),
-                        tint = LegadoTheme.colorScheme.onSecondaryContainer,
+                        tint = if (isEInk) {
+                            EinkDesign.paper(isNightTheme)
+                        } else {
+                            LegadoTheme.colorScheme.onSecondaryContainer
+                        },
                     )
                 }
             }

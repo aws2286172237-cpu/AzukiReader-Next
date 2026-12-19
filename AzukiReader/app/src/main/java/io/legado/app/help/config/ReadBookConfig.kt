@@ -320,7 +320,7 @@ object ReadBookConfig {
         get() = config.titleColorNight
 
     val resolvedTitleColor: Int
-        get() = if (ReadStyleResolver.isNightTheme()) titleColorNight else titleColor
+        get() = if (ReadStyleResolver.isEInkDark()) 0 else if (ReadStyleResolver.isNightTheme()) titleColorNight else titleColor
 
     val paragraphIndent: String
         get() = config.paragraphIndent
@@ -451,7 +451,7 @@ object ReadBookConfig {
         get() = config.tipHeaderColorNight
 
     val resolvedTipHeaderColor: Int
-        get() = if (ReadStyleResolver.isNightTheme()) tipHeaderColorNight else tipHeaderColor
+        get() = if (ReadStyleResolver.isEInkDark()) 0 else if (ReadStyleResolver.isNightTheme()) tipHeaderColorNight else tipHeaderColor
 
     val tipFooterColor: Int
         get() = config.tipFooterColor
@@ -460,7 +460,7 @@ object ReadBookConfig {
         get() = config.tipFooterColorNight
 
     val resolvedTipFooterColor: Int
-        get() = if (ReadStyleResolver.isNightTheme()) tipFooterColorNight else tipFooterColor
+        get() = if (ReadStyleResolver.isEInkDark()) 0 else if (ReadStyleResolver.isNightTheme()) tipFooterColorNight else tipFooterColor
 
     val tipDividerColor: Int
         get() = config.tipDividerColor
@@ -883,7 +883,7 @@ object ReadBookConfig {
         fun curTextAccentColor(): Int {
             ensureAccentColorInts()
             return currentModeValue(
-                eInk = { textAccentColorIntEInk },
+                eInk = { if (ReadStyleResolver.isNightTheme()) 0xFFFFFFFF.toInt() else textAccentColorIntEInk },
                 night = { textAccentColorIntNight },
                 day = { textAccentColorInt }
             )
@@ -909,7 +909,7 @@ object ReadBookConfig {
         fun curTextColor(): Int {
             ensureColorInts()
             return currentModeValue(
-                eInk = { textColorIntEInk },
+                eInk = { if (ReadStyleResolver.isNightTheme()) 0xFFFFFFFF.toInt() else textColorIntEInk },
                 night = { textColorIntNight },
                 day = { textColorInt }
             )
@@ -931,7 +931,7 @@ object ReadBookConfig {
 
         fun curStatusIconDark(): Boolean {
             return currentModeValue(
-                eInk = { darkStatusIconEInk },
+                eInk = { if (ReadStyleResolver.isNightTheme()) false else darkStatusIconEInk },
                 night = { darkStatusIconNight },
                 day = { darkStatusIcon }
             )
@@ -1041,10 +1041,14 @@ object ReadBookConfig {
 
         fun curUnderlineColor(): Int {
             ensureColorInts()
-            return nightThemeValue(
-                night = { underlineColorNightInt },
-                day = { underlineColorInt }
-            )
+            return if (ReadStyleResolver.isEInkDark()) {
+                0xFFFFFFFF.toInt()
+            } else {
+                nightThemeValue(
+                    night = { underlineColorNightInt },
+                    day = { underlineColorInt }
+                )
+            }
         }
 
         fun withCurUnderlineColor(bg: Int): Config {

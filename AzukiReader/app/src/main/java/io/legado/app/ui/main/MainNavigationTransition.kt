@@ -17,6 +17,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,7 +62,7 @@ private const val ScaleDurationMillis = 320
 private const val ScaleFadeMillis = 100
 private const val PageCornerSteps = 56
 private val PageCornerShapes = List(PageCornerSteps + 1) { step ->
-    if (step == 0) RectangleShape else MochiRoundedRectangle((step / 2f).dp)
+    if (step == 0) RectangleShape else RoundedCornerShape((step / 2f).dp)
 }
 
 internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
@@ -96,7 +97,7 @@ private fun sidePushTransform(forward: Boolean, direction: Int, predictive: Bool
     // 返回方向必须"秒收敛"，避免拖延 Nav3 将下层 NavEntry 升回 RESUMED 的时机导致点击假死。
     // 前进方向采用统一轻量轻阻尼弹簧，干脆顺滑无长拖尾。
     val motion: FiniteAnimationSpec<IntOffset> = when {
-        predictive -> tween(durationMillis = 260, easing = LinearEasing)
+        predictive -> tween(durationMillis = 180, easing = LinearEasing)
         !forward -> tween(durationMillis = NAV_POP_DURATION_MILLIS, easing = FastOutSlowInEasing)
         else -> AppMotion.pageSpring(visibilityThreshold = IntOffset(1, 1))
     }
@@ -188,14 +189,19 @@ private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
     val direction = if (rtl) -1f else 1f
     val scrimAlpha = if (LegadoTheme.isDark) 0.4f else 0.18f
     // The slide is applied to an ancestor by AnimatedContent. Compare positions in the same root.
-    return onGloballyPositioned { position.floatValue = it.positionInRoot().x }
+    return onGloballyPositioned {
+        val nextX = it.positionInRoot().x
+        if (abs(nextX - position.floatValue) > 0.5f) {
+            position.floatValue = nextX
+        }
+    }
         .drawWithCache {
-            val shadowWidth = 32.dp.toPx()
-            // Cubic falloff keeps the outer edge from reading as a second vertical seam.
-            val shadowStops = Array(9) { index ->
-                val strength = index / 8f
-                strength to Color.Black.copy(alpha = strength * strength * strength)
-            }
+            val shadowWidth = 28.dp.toPx()
+            val shadowStops = arrayOf(
+                0f to Color.Transparent,
+                0.5f to Color.Black.copy(alpha = 0.04f),
+                1f to Color.Black.copy(alpha = 0.14f),
+            )
             val shadow = Brush.horizontalGradient(
                 *shadowStops,
                 startX = if (rtl) size.width + shadowWidth else -shadowWidth,
@@ -203,27 +209,35 @@ private fun Modifier.sidePushSurface(displayLeft: FloatState): Modifier {
             )
             onDrawWithContent {
                 val x = (position.floatValue - displayLeft.floatValue) * direction
-                if (x > 0f && size.width > 0f) {
+                if (x > 0.5f && size.width > 0f) {
                     drawRect(
                         brush = shadow,
                         topLeft = Offset(if (rtl) size.width else -shadowWidth, 0f),
                         size = Size(shadowWidth, size.height),
-                        alpha = 0.14f * (1f - x / size.width).coerceIn(0f, 1f),
+                        alpha = (1f - x / size.width).coerceIn(0f, 1f),
                     )
                 }
                 drawContent()
             }
         }
         .graphicsLayer {
-            applyPageCorner(abs(position.floatValue - displayLeft.floatValue) / 14.dp.toPx())
+            val delta = abs(position.floatValue - displayLeft.floatValue)
+            if (delta > 0.5f) {
+                applyPageCorner(delta / 14.dp.toPx())
+            } else {
+                shape = RectangleShape
+                clip = false
+            }
         }
         .drawWithContent {
             drawContent()
             val x = (position.floatValue - displayLeft.floatValue) * direction
-            if (x < 0f && size.width > 0f) {
+            if (x < -0.5f && size.width > 0f) {
                 val covered = (-x / (size.width * UnderPageTravel)).coerceIn(0f, 1f)
-                val easedCoverage = covered * covered * (3f - 2f * covered)
-                drawRect(Color.Black, alpha = scrimAlpha * easedCoverage)
+                if (covered > 0.005f) {
+                    val easedCoverage = covered * covered * (3f - 2f * covered)
+                    drawRect(Color.Black, alpha = scrimAlpha * easedCoverage)
+                }
             }
         }
 }

@@ -39,11 +39,13 @@ object ThemeImportExport {
             "navIconExplore" to data.navIconExplore,
             "navIconRss" to data.navIconRss,
             "navIconMy" to data.navIconMy,
+            "navIconBookmarks" to data.navIconBookmarks,
             "navIconHomeSelected" to data.navIconHomeSelected,
             "navIconBookshelfSelected" to data.navIconBookshelfSelected,
             "navIconExploreSelected" to data.navIconExploreSelected,
             "navIconRssSelected" to data.navIconRssSelected,
             "navIconMySelected" to data.navIconMySelected,
+            "navIconBookmarksSelected" to data.navIconBookmarksSelected,
             "appFontPath" to data.appFontPath,
         )
 
@@ -134,6 +136,7 @@ object ThemeImportExport {
                 navIconExplore = embeddedAssets.paths["navIconExplore"] ?: data.navIconExplore,
                 navIconRss = embeddedAssets.paths["navIconRss"] ?: data.navIconRss,
                 navIconMy = embeddedAssets.paths["navIconMy"] ?: data.navIconMy,
+                navIconBookmarks = embeddedAssets.paths["navIconBookmarks"] ?: data.navIconBookmarks,
                 navIconHomeSelected = embeddedAssets.paths["navIconHomeSelected"]
                     ?: data.navIconHomeSelected,
                 navIconBookshelfSelected = embeddedAssets.paths["navIconBookshelfSelected"]
@@ -144,6 +147,8 @@ object ThemeImportExport {
                     ?: data.navIconRssSelected,
                 navIconMySelected = embeddedAssets.paths["navIconMySelected"]
                     ?: data.navIconMySelected,
+                navIconBookmarksSelected = embeddedAssets.paths["navIconBookmarksSelected"]
+                    ?: data.navIconBookmarksSelected,
                 appFontPath = embeddedAssets.paths["appFontPath"] ?: data.appFontPath,
                 coverDefaultImage = appliedAssets.lightCoverPaths.joinToString(","),
                 coverDefaultImageDark = appliedAssets.darkCoverPaths.joinToString(","),

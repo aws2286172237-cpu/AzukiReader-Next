@@ -84,6 +84,7 @@ import io.legado.app.ui.book.read.ConfigUpdate
 import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookMenuRoute
 import io.legado.app.ui.book.read.ReadBookStyleConfig
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.ActionItem
 import io.legado.app.ui.widget.components.CompactSearchField
@@ -869,6 +870,9 @@ private fun ThemeFlowChip(
 /** 与 StyleCard 同一套取色：按当前 日/夜/墨水屏 解析该样式**自己的**文字色。 */
 private fun readStyleTextColor(config: ReadStyleItem, isNightTheme: Boolean): Color {
     val mode = ReadStyleResolver.currentMode(isNightTheme)
+    if (mode == ReadStyleResolver.ReadStyleMode.EInk && isNightTheme) {
+        return EinkDesign.ink(true)
+    }
     return Color(
         when (mode) {
             ReadStyleResolver.ReadStyleMode.Day -> config.textColor

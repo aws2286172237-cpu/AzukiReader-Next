@@ -120,7 +120,10 @@ data class Asset(
     val url: String
 ) {
     val isValid: Boolean
-        get() = (contentType == "application/vnd.android.package-archive") && (state == "uploaded")
+        get() = state == "uploaded" && (
+            contentType == "application/vnd.android.package-archive" ||
+                name.endsWith(".apk", ignoreCase = true)
+            )
 
     fun assetToAppReleaseInfo(preRelease: Boolean, note: String, version: String): AppReleaseInfo {
         val instant = Instant.parse(createdAt)

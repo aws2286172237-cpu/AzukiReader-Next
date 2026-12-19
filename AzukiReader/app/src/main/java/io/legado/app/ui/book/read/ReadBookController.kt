@@ -373,7 +373,8 @@ class ReadBookController(
     }
 
     override fun previewBrightness(value: Int) {
-        val targetBrightness = value.coerceIn(0, 100) / 100f
+        val clamped = value.coerceIn(0, 100)
+        val targetBrightness = if (clamped <= 0) 0.01f else clamped / 100f
         val attributes = activity.window.attributes
         if (attributes.screenBrightness != targetBrightness) {
             attributes.screenBrightness = targetBrightness
@@ -2640,7 +2641,8 @@ class ReadBookController(
             is ReadBookEffect.LongToast -> activity.longToastOnUi(effect.message)
             is ReadBookEffect.SetBrightness -> {
                 val lp = activity.window.attributes
-                lp.screenBrightness = effect.value / 100f
+                val clamped = effect.value.coerceIn(0, 100)
+                lp.screenBrightness = if (clamped <= 0) 0.01f else clamped / 100f
                 activity.window.attributes = lp
             }
 
@@ -2676,7 +2678,8 @@ class ReadBookController(
                 if (effect.auto) {
                     lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 } else {
-                    lp.screenBrightness = effect.value / 100f
+                    val clamped = effect.value.coerceIn(0, 100)
+                    lp.screenBrightness = if (clamped <= 0) 0.01f else clamped / 100f
                 }
                 activity.window.attributes = lp
             }
@@ -3369,7 +3372,8 @@ class ReadBookController(
         lp.screenBrightness = if (ReadBookConfig.brightnessAuto) {
             WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         } else {
-            ReadBookConfig.readBrightness / 100f
+            val clamped = ReadBookConfig.readBrightness.coerceIn(0, 100)
+            if (clamped <= 0) 0.01f else clamped / 100f
         }
         activity.window.attributes = lp
     }

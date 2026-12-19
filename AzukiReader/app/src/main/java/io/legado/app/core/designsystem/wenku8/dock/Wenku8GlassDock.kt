@@ -50,7 +50,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import coil3.compose.AsyncImage
+import java.io.File
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,7 +83,12 @@ val Wenku8DockSlotWidth = (184f / 3f).dp
 val Wenku8DockHeight = 54.dp
 
 @Stable
-data class Wenku8DockItem(val id: String, val label: String, val icon: ImageVector)
+data class Wenku8DockItem(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val customIconPath: String = "",
+)
 
 /** Only release commits navigation. Pointer preview never owns the current page. */
 @Composable
@@ -274,7 +282,21 @@ fun Wenku8GlassDock(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, null, Modifier.size(if (showLabel) 20.dp else 22.dp), tint = color)
+                        val customModel: Any? = remember(item.customIconPath) {
+                            if (item.customIconPath.isBlank()) null
+                            else if (item.customIconPath.startsWith("/")) File(item.customIconPath).takeIf { it.isFile }
+                            else item.customIconPath
+                        }
+                        if (customModel != null) {
+                            AsyncImage(
+                                model = customModel,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(if (showLabel) 20.dp else 22.dp),
+                            )
+                        } else {
+                            Icon(item.icon, null, Modifier.size(if (showLabel) 20.dp else 22.dp), tint = color)
+                        }
                         if (showLabel) {
                             Spacer(Modifier.height(3.dp))
                             Text(

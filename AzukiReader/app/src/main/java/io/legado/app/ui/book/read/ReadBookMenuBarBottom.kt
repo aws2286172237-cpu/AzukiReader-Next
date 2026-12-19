@@ -17,12 +17,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.Backdrop
 import io.legado.app.R
+import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppVerticalSlider
+import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -135,37 +143,51 @@ internal fun MenuBottomBar(
             )
             .padding(top = 8.dp, bottom = contentBottomPadding),
     ) {
-        if (state.menuConfig.showBrightnessView == "1") {
-            BrightnessBar(
-                brightness = state.menuConfig.readBrightness,
-                onBrightnessChange = { value ->
-                    onIntent(ReadBookIntent.SetBrightness(value))
-                },
-                brightnessAuto = state.menuConfig.brightnessAuto,
-                onToggleAuto = {
-                    onIntent(ReadBookIntent.ToggleBrightnessAuto(!state.menuConfig.brightnessAuto))
-                },
-                onTogglePosition = {},
-                vertical = false,
-                colors = colors,
-                menuConfig = state.menuConfig,
-                backdrop = backdrop,
-                buttonGlassEnabled = buttonGlassEnabled,
-                glassThumbEnabled = buttonGlassEnabled,
-                onBrightnessPreview = onBrightnessPreview,
-            )
-            Spacer(Modifier.height(4.dp))
+        val isDarkTheme = LegadoTheme.isDark
+        val brightnessMode = state.menuConfig.showBrightnessView
+        val isVerticalBrightness = brightnessMode == "2"
+        var brightnessExpanded by remember(brightnessMode) {
+            mutableStateOf(brightnessMode == "1")
+        }
+        val showBrightnessBar = !isVerticalBrightness && brightnessExpanded
+        val toggleDayNight = { onIntent(ReadBookIntent.ToggleDayNight) }
+        AnimatedVisibility(visible = showBrightnessBar) {
+            Column {
+                BrightnessBar(
+                    brightness = state.menuConfig.readBrightness,
+                    onBrightnessChange = { value ->
+                        onIntent(ReadBookIntent.SetBrightness(value))
+                    },
+                    brightnessAuto = state.menuConfig.brightnessAuto,
+                    onToggleAuto = {
+                        onIntent(ReadBookIntent.ToggleBrightnessAuto(!state.menuConfig.brightnessAuto))
+                    },
+                    onDisableAuto = {
+                        onIntent(ReadBookIntent.ToggleBrightnessAuto(false))
+                    },
+                    onTogglePosition = {},
+                    isDarkTheme = isDarkTheme,
+                    vertical = false,
+                    colors = colors,
+                    menuConfig = state.menuConfig,
+                    backdrop = backdrop,
+                    buttonGlassEnabled = buttonGlassEnabled,
+                    glassThumbEnabled = buttonGlassEnabled,
+                    onBrightnessPreview = onBrightnessPreview,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
         }
 
-        // Seek bar row: prev + slider + next
+        // Seek bar row: prev + slider + next + day/night quick toggle (+ expand brightness bar toggle)
         AnimatedVisibility(visible = state.menuConfig.readSliderMode != "1") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = if (isVerticalBrightness) 16.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isVerticalBrightness) 6.dp else 4.dp)
             ) {
                 BottomBarGlassIconButton(
                     onClick = { onIntent(ReadBookIntent.PrevChapter) },
@@ -193,7 +215,7 @@ internal fun MenuBottomBar(
                     accessibilityValue = progressValueDescription,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 4.dp)
                 )
 
                 BottomBarGlassIconButton(
@@ -205,6 +227,38 @@ internal fun MenuBottomBar(
                     glassEnabled = buttonGlassEnabled,
                     contentDescription = stringResource(R.string.next_chapter),
                 )
+
+                val dividerColor = if (LegadoTheme.isEInk) {
+                    EinkDesign.hairline(isDarkTheme)
+                } else {
+                    LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                }
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(dividerColor)
+                )
+                ReaderDayNightQuickButton(
+                    isDarkTheme = isDarkTheme,
+                    onClick = toggleDayNight,
+                    colors = colors,
+                    backdrop = backdrop,
+                    menuConfig = state.menuConfig,
+                    glassEnabled = buttonGlassEnabled,
+                )
+                if (!isVerticalBrightness) {
+                    ReaderBrightnessExpandButton(
+                        expanded = brightnessExpanded,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { brightnessExpanded = !brightnessExpanded },
+                        colors = colors,
+                        backdrop = backdrop,
+                        menuConfig = state.menuConfig,
+                        glassEnabled = buttonGlassEnabled,
+                    )
+                }
             }
         }
 
@@ -295,6 +349,53 @@ internal fun MenuBottomBar(
     }
 }
 
+@Composable
+private fun ReaderDayNightQuickButton(
+    isDarkTheme: Boolean,
+    onClick: () -> Unit,
+    colors: ReadMenuColors,
+    backdrop: Backdrop?,
+    menuConfig: ReadMenuConfig,
+    glassEnabled: Boolean,
+) {
+    ReadMenuGlassIconButton(
+        onClick = onClick,
+        icon = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+        colors = colors,
+        backdrop = backdrop,
+        menuConfig = menuConfig,
+        glassEnabled = glassEnabled,
+        iconStyle = if (isDarkTheme) menuConfig.readMenuIconStyle else 1,
+        selected = isDarkTheme,
+        menuBorderEnabled = LegadoTheme.isEInk && !isDarkTheme,
+        contentDescription = stringResource(R.string.theme_mode),
+    )
+}
+
+@Composable
+private fun ReaderBrightnessExpandButton(
+    expanded: Boolean,
+    isDarkTheme: Boolean,
+    onClick: () -> Unit,
+    colors: ReadMenuColors,
+    backdrop: Backdrop?,
+    menuConfig: ReadMenuConfig,
+    glassEnabled: Boolean,
+) {
+    ReadMenuGlassIconButton(
+        onClick = onClick,
+        icon = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+        colors = colors,
+        backdrop = backdrop,
+        menuConfig = menuConfig,
+        glassEnabled = glassEnabled,
+        iconStyle = if (expanded) menuConfig.readMenuIconStyle else 1,
+        selected = expanded,
+        menuBorderEnabled = LegadoTheme.isEInk && !isDarkTheme && !expanded,
+        contentDescription = stringResource(if (expanded) R.string.collapse else R.string.expand),
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BottomBarGlassIconButton(
@@ -323,8 +424,11 @@ internal fun BrightnessBar(
     onBrightnessChange: (Int) -> Unit,
     brightnessAuto: Boolean,
     onToggleAuto: () -> Unit,
+    onDisableAuto: () -> Unit = {},
     onTogglePosition: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleDayNight: (() -> Unit)? = null,
+    isDarkTheme: Boolean = LegadoTheme.isDark,
     vertical: Boolean = false,
     colors: ReadMenuColors,
     menuConfig: ReadMenuConfig,
@@ -350,7 +454,9 @@ internal fun BrightnessBar(
     }
 
     fun updateSliderValue(value: Float) {
-        if (brightnessAuto) return
+        if (brightnessAuto) {
+            onDisableAuto()
+        }
         sliderDragging = true
         sliderValue = value.coerceIn(0f, 100f)
         val target = value.roundToInt().coerceIn(0, 100)
@@ -363,7 +469,9 @@ internal fun BrightnessBar(
         val target = value.roundToInt().coerceIn(0, 100)
         sliderDragging = false
         sliderValue = target.toFloat()
-        if (brightnessAuto) return
+        if (brightnessAuto) {
+            onDisableAuto()
+        }
         onBrightnessChange(target)
     }
 
@@ -399,14 +507,13 @@ internal fun BrightnessBar(
             AppVerticalSlider(
                 value = sliderValue.coerceIn(0f, 100f),
                 onValueChange = { value ->
-                    if (brightnessAuto) return@AppVerticalSlider
                     updateSliderValue(value)
                 },
                 onValueChangeFinished = {
                     commitSliderValue(sliderValue)
                 },
                 valueRange = 0f..100f,
-                enabled = !brightnessAuto,
+                enabled = true,
                 height = 168.dp,
                 accessibilityLabel = stringResource(R.string.brightness),
                 accessibilityValue = brightnessValueDescription,
@@ -426,9 +533,9 @@ internal fun BrightnessBar(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ReadMenuGlassIconButton(
                 onClick = ::toggleAuto,
@@ -443,7 +550,6 @@ internal fun BrightnessBar(
             ReadMenuSlider(
                 value = sliderValue.coerceIn(0f, 100f),
                 onValueChange = { value ->
-                    if (brightnessAuto) return@ReadMenuSlider
                     updateSliderValue(value)
                 },
                 onValueChangeFinished = {
@@ -451,7 +557,7 @@ internal fun BrightnessBar(
                 },
                 onValueCommit = ::commitSliderValue,
                 valueRange = 0f..100f,
-                enabled = !brightnessAuto,
+                enabled = true,
                 backdrop = backdrop,
                 glassThumbEnabled = glassThumbEnabled,
                 accessibilityLabel = stringResource(R.string.brightness),
@@ -460,7 +566,38 @@ internal fun BrightnessBar(
                     .weight(1f)
                     .padding(horizontal = 8.dp),
             )
-            Spacer(Modifier.width(buttonSize))
+            if (onToggleDayNight != null) {
+                ReaderDayNightQuickButton(
+                    isDarkTheme = isDarkTheme,
+                    onClick = onToggleDayNight,
+                    colors = colors,
+                    backdrop = backdrop,
+                    menuConfig = menuConfig,
+                    glassEnabled = buttonGlassEnabled,
+                )
+            } else {
+                val readout = if (brightnessAuto) {
+                    stringResource(R.string.manga_reader_auto_short)
+                } else {
+                    "${sliderValue.roundToInt().coerceIn(0, 100)}%"
+                }
+                Box(
+                    modifier = Modifier.width(buttonSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppText(
+                        text = readout,
+                        style = LegadoTheme.typography.labelSmall,
+                        color = if (LegadoTheme.isEInk) {
+                            EinkDesign.ink(isDarkTheme)
+                        } else {
+                            LegadoTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
     }
 }

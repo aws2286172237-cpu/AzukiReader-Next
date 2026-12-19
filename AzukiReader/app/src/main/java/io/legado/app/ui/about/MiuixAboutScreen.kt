@@ -391,6 +391,11 @@ private fun AboutContent(
                         ),
                     ) {
                         ArrowPreference(
+                            title = stringResource(R.string.check_update),
+                            summary = "从 GitHub 检查最新版本并包内覆盖安装",
+                            onClick = { onIntent(AboutIntent.CheckUpdate) },
+                        )
+                        ArrowPreference(
                             title = stringResource(R.string.privacy_policy),
                             onClick = {
                                 onIntent(

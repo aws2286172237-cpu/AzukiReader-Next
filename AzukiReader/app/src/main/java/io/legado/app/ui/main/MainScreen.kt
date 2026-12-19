@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import java.io.File
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -550,7 +551,12 @@ fun MainScreen(
                                 NavigationIcon(
                                     destination = destination,
                                     selected = selected,
-                                    customIconPath = mainUiState.customIconPath(destination),
+                                    customIconPath = if (selected) {
+                                        mainUiState.selectedCustomIconPath(destination)
+                                            .ifEmpty { mainUiState.customIconPath(destination) }
+                                    } else {
+                                        mainUiState.customIconPath(destination)
+                                    },
                                     modifier = if (destination == MainDestination.Bookshelf) {
                                         Modifier.combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -624,6 +630,7 @@ fun MainScreen(
                                             customIconPath = if (selected) {
                                                 selectedCustomIconPath.ifEmpty { customIconPath }
                                             } else customIconPath,
+                                            modifier = Modifier.size(if (selected) 26.dp else 24.dp),
                                         )
                                     },
                                     m3IndicatorColor = GlassDefaults.glassColor(
@@ -878,17 +885,25 @@ fun MainScreen(
                                 // Mochi / Material 各自处理胶囊形状、背板与高亮）。
                                 if (LegadoTheme.isWenku8) {
                                     Wenku8GlassDock(
-                                        items = destinations.map { destination ->
+                                        items = destinations.mapIndexed { index, destination ->
+                                            val isSelected = pagerState.targetPage == index
+                                            val iconPath = mainUiState.customIconPath(destination)
+                                            val selectedIconPath = mainUiState.selectedCustomIconPath(destination)
                                             Wenku8DockItem(
-                                                destination.route,
-                                                stringResource(if (destination == MainDestination.My) R.string.setting else destination.labelId),
-                                                when (destination) {
+                                                id = destination.route,
+                                                label = stringResource(if (destination == MainDestination.My) R.string.setting else destination.labelId),
+                                                icon = when (destination) {
                                                     MainDestination.Home -> Icons.Outlined.Home
                                                     MainDestination.Bookshelf -> Icons.AutoMirrored.Outlined.MenuBook
                                                     MainDestination.Explore -> Icons.Outlined.Explore
                                                     MainDestination.Rss -> Icons.Outlined.RssFeed
                                                     MainDestination.Bookmarks -> Icons.Outlined.BookmarkBorder
                                                     MainDestination.My -> Icons.Outlined.Settings
+                                                },
+                                                customIconPath = if (isSelected) {
+                                                    selectedIconPath.ifEmpty { iconPath }
+                                                } else {
+                                                    iconPath
                                                 },
                                             )
                                         }.toImmutableList(),
@@ -1154,9 +1169,14 @@ private fun NavigationIcon(
     tint: Color = Color.Unspecified,
     useCouiIcons: Boolean = false,
 ) {
-    if (customIconPath.isNotEmpty()) {
+    val customModel: Any? = remember(customIconPath) {
+        if (customIconPath.isBlank()) null
+        else if (customIconPath.startsWith("/")) File(customIconPath).takeIf { it.isFile }
+        else customIconPath
+    }
+    if (customModel != null) {
         AsyncImage(
-            model = customIconPath,
+            model = customModel,
             contentDescription = null,
             modifier = modifier
                 .appTabIconBounce(selected)

@@ -5,8 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 
 object AppUpdate {
 
-    // This independently maintained edition must never install an upstream APK.
-    val gitHubUpdate: AppUpdateInterface? = null
+    val gitHubUpdate: AppUpdateInterface = AppUpdateGitHub
 
     data class UpdateInfo(
         val tagName: String,
