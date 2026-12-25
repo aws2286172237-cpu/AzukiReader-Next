@@ -70,28 +70,25 @@ internal object ArchiveShelfGeometry {
         val lift = weight * weight * (3 - 2 * weight)
         return Offset(-pull * depthX, baseY(cover, height) - pull * depthY - height * .44f * lift)
     }
-    /** 确定性的自然书高错落系数（0.85..1.05），底边严格对齐同一架面，顶边自然高低有致。 */
-    fun heightFactor(bookKey: Any, lane: Int, count: Int, infiniteLoop: Boolean): Float {
-        if (count == 1) return 1.0f
-        val seed = if (infiniteLoop && count <= 4) {
-            (bookKey.hashCode() * 31) xor (lane * 1103515245 + 12345)
-        } else {
-            bookKey.hashCode() * 31 + 17
+    data class BookProfile(val thickness: Float, val height: Float)
+
+    /**
+     * 3 档固定实体书型（严格绑定 bookKey，与槽位 lane 无关，快滑/点切书永不跳变）：
+     * - 细和高（40%）：修长挺拔
+     * - 中细中高（40%）：标准精装
+     * - 胖和低（20%）：少量厚本点缀
+     */
+    fun profile(bookKey: Any, count: Int): BookProfile {
+        if (count == 1) return BookProfile(thickness = 0.96f, height = 1.00f)
+        val bucket = (bookKey.hashCode() and 0x7FFFFFFF) % 10
+        return when {
+            bucket < 4 -> BookProfile(thickness = 0.76f, height = 1.05f) // 细和高 (40%)
+            bucket < 8 -> BookProfile(thickness = 0.96f, height = 0.95f) // 中细中高 (40%)
+            else -> BookProfile(thickness = 1.24f, height = 0.85f)       // 胖和低 (20%，胖的少一点)
         }
-        val bucket = ((seed ushr 4) and 0xFF) / 255f
-        return 0.85f + bucket * 0.20f
     }
-    /** 确定性的自然胖瘦（书脊厚薄）系数（0.74..1.32），与高度独立分布，还原真实实体书架厚薄参差感。 */
-    fun thicknessFactor(bookKey: Any, lane: Int, count: Int, infiniteLoop: Boolean): Float {
-        if (count == 1) return 0.96f
-        val seed = if (infiniteLoop && count <= 4) {
-            (bookKey.hashCode() * 131) xor (lane * 1664525 + 1013904223)
-        } else {
-            bookKey.hashCode() * 131 + 97
-        }
-        val bucket = ((seed ushr 7) and 0xFF) / 255f
-        return 0.74f + bucket * 0.58f
-    }
+    fun heightFactor(bookKey: Any, count: Int): Float = profile(bookKey, count).height
+    fun thicknessFactor(bookKey: Any, count: Int): Float = profile(bookKey, count).thickness
     fun contains(point: Offset, spine: Float, cover: Float, height: Float): Boolean {
         val dx = cover * depthX
         val dy = -cover * depthY
@@ -218,7 +215,7 @@ fun Wenku8ArchiveShelf(
             fun spineForLane(lane: Int): Float {
                 if (isSingleBook) return spine
                 val idx = slotIndex(lane)
-                return baseSpine * ArchiveShelfGeometry.thicknessFactor(key(idx), lane, count, infiniteLoop)
+                return baseSpine * ArchiveShelfGeometry.thicknessFactor(key(idx), count)
             }
             fun stepForLane(lane: Int): Float = if (effects.shelf3d) spineForLane(lane) + slotGap else cover + 24f
             fun cumulativeX(lane: Int): Float {
@@ -434,8 +431,8 @@ fun Wenku8ArchiveShelf(
                         val bookDepthX = ArchiveShelfGeometry.depthX
                         val bookDepthY = ArchiveShelfGeometry.depthY
                         val bookSpineW = spineForLane(lane)
-                        // 固定每本书自身自然高度与胖瘦（厚薄），动画期间绝不改 Box 尺寸，彻底杜绝切换跳动与闪烁
-                        val rawHeightFactor = ArchiveShelfGeometry.heightFactor(bookKey, lane, count, infiniteLoop)
+                        // 固定每本书自身 3 档自然书型（严格绑定 bookKey，快滑/点切书完全连贯不变形）
+                        val rawHeightFactor = ArchiveShelfGeometry.heightFactor(bookKey, count)
                         val bookHeight = height * rawHeightFactor
                         val bottomAlignOffset = height - bookHeight
                         val bookFootprint = bookSpineW + cover * bookDepthX
