@@ -1202,17 +1202,28 @@ private fun HorizontalMangaPager(
                 .firstOrNull { it.index == pagerState.currentPage }?.key?.toString()
         }.collect { displayedSpreadKey = it }
     }
-    LaunchedEffect(spreads, state.currentItemIndex, state.scrollRequest?.id) {
+    LaunchedEffect(spreads, state.navigationId) {
         snapshotFlow { pagerState.isScrollInProgress }.first { !it }
         spreadLayoutReady = false
-        val request = state.scrollRequest
+        val reader = latestReaderState
+        val request = reader.scrollRequest
+        val liveDisplayedKey = pagerState.layoutInfo.visiblePagesInfo
+            .firstOrNull { it.index == pagerState.currentPage }?.key?.toString()
+        val anchorKey = if (request == null) {
+            pendingSpreadKey ?: liveDisplayedKey ?: displayedSpreadKey
+        } else null
         val target = mangaSpreadReconcileTarget(
             spreads,
-            request?.itemIndex ?: state.currentItemIndex,
-            if (request == null) pendingSpreadKey ?: displayedSpreadKey else null,
+            request?.itemIndex ?: reader.currentItemIndex,
+            anchorKey,
         )
         pendingSpreadKey = null
-        if (target >= 0 && target != pagerState.currentPage) pagerState.scrollToPage(target)
+        // 仅当有显式跳转请求或当前页 key 在新 spreads 里发生了下标位移时才纠偏，
+        // 绝不在用户刚滑/点翻到下一页、state.currentItemIndex 尚未回写时把页码拽回上一页。
+        val currentSpreadKey = spreads.getOrNull(pagerState.currentPage)?.key
+        val needsReconcile = target >= 0 && target != pagerState.currentPage &&
+            (request != null || currentSpreadKey != anchorKey)
+        if (needsReconcile) pagerState.scrollToPage(target)
         reconciledSpreads = spreads
         spreadLayoutReady = true
     }

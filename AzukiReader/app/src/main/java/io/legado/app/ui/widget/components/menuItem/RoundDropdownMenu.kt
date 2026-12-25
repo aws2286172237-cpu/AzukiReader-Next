@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.components.menuItem
 
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,10 +56,13 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.itos.coui.menu.CouiMenuDefaults
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.ui.theme.ApplyPopupWindowGlassBlur
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.EinkDesign
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.SignalDesign
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
@@ -69,6 +73,8 @@ import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.theme.rememberOpaqueColorScheme
 import io.legado.app.ui.theme.resolveGlobalGlassBorder
 import io.legado.app.ui.theme.resolveGlobalGlassSurfaceColor
+import io.legado.app.ui.theme.resolveOverlayGlassBlurDp
+import io.legado.app.ui.theme.resolveOverlayGlassSurfaceColor
 import io.legado.app.ui.theme.resolveUserGlassAlpha
 import io.legado.app.ui.theme.resolveUserGlassBlurDp
 import io.legado.app.ui.theme.resolveVideoGlassBorderBrush
@@ -113,18 +119,28 @@ fun RoundDropdownMenu(
     val engine = LegadoTheme.composeEngine
     val flatUi = LocalFlatUiEnabled.current
     val isEInk = LegadoTheme.isEInk
-    val globalGlassActive = !isEInk && isGlobalGlassBlurActive()
-    val userBlurDp = resolveUserGlassBlurDp(defaultAtSlider8 = 22f)
     val isDark = LegadoTheme.isDark
-    val menuGlassAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.62f else 0.68f)
-        .coerceIn(if (isDark) 0.34f else 0.42f, 0.96f)
+    val themeConfig = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = !isEInk && (themeConfig.hasBackgroundImage(isDark) || LocalAppBackgroundRendered.current)
+    val globalGlassActive = !isEInk && !flatUi && isGlobalGlassBlurActive()
+    val overlayBlurDp = resolveOverlayGlassBlurDp()
+    val activity = LocalActivity.current
+    val canHardwareWindowBlur = remember(activity) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { activity?.window?.windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
+    }
+    val hasRealOverlayBlur = themeConfig.overlayBlurEnabled && canHardwareWindowBlur && overlayBlurDp > 0.5.dp
+    // 开启自定义壁纸（含扁平化模式）或开启全局玻璃模糊时，下拉菜单统一与「布局设置」保持一致的毛玻璃与透明度，避免大白块。
+    val wantUnifiedGlassMenu = !isEInk && !LegadoTheme.isSignal && (globalGlassActive || hasWallpaper)
     val readerSheetTint = LocalReaderSheetBackdropColor.current
     val popupContainerColor = when {
         isEInk -> EinkDesign.paper(isDark)
         !flatUi && readerSheetTint != null ->
             readerSheetTint.copy(alpha = if (isDark) 0.88f else 0.90f)
         globalGlassActive ->
-            resolveGlobalGlassSurfaceColor(alpha = menuGlassAlpha)
+            resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasRealOverlayBlur, isDark = isDark)
+        hasWallpaper && !flatUi ->
+            resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasRealOverlayBlur, isDark = isDark)
         else ->
             LegadoTheme.colorScheme.surfaceContainer
     }
@@ -132,10 +148,10 @@ fun RoundDropdownMenu(
 
     if (!isEInk && !flatUi && engine == ComposeEngine.Miuix && glassOverlay != null && LocalHasMiuixPopupHost.current &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        (LocalAppUiConfiguration.current.theme.useHyperOs4Components || globalGlassActive)
+        themeConfig.useHyperOs4Components
     ) {
         val key = remember { Any() }
-        val backdrop = LocalMiuixBarBackdrop.current.takeIf { userBlurDp > 0.5.dp }
+        val backdrop = LocalMiuixBarBackdrop.current.takeIf { overlayBlurDp > 0.5.dp }
         val localContext = currentCompositionLocalContext
         var parentBounds by remember { mutableStateOf(Rect.Zero) }
         if (glassAnchor == null) {
@@ -222,6 +238,41 @@ fun RoundDropdownMenu(
                 }
             }
         }
+        wantUnifiedGlassMenu -> {
+            val colorScheme = rememberOpaqueColorScheme()
+            val glassShape = RoundedCornerShape(20.dp)
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                shape = glassShape,
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark)),
+                containerColor = popupContainerColor,
+            ) {
+                ApplyPopupWindowGlassBlur(
+                    enabled = hasRealOverlayBlur,
+                    blurRadiusDp = overlayBlurDp,
+                )
+                ProvideAppDensity {
+                    MaterialExpressiveTheme(
+                        colorScheme = colorScheme,
+                        typography = MaterialTheme.typography,
+                        motionScheme = if (LegadoTheme.isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
+                        shapes = MaterialTheme.shapes
+                    ) {
+                        CompositionLocalProvider(LocalGlassPopupContent provides true) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(verticalSpacing)
+                            ) {
+                                content(onDismissRequest)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         engine == ComposeEngine.Miuix -> {
             val popupContentColor = LegadoTheme.colorScheme.onSurface
             WindowListPopup(
@@ -255,13 +306,11 @@ fun RoundDropdownMenu(
             val resolvedContainerColor = when {
                 isSignal -> SignalDesign.p3rNavy
                 flatUi -> LegadoTheme.colorScheme.surface
-                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = menuGlassAlpha)
                 engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }
             val glassBorder = when {
                 isSignal -> BorderStroke(1.5.dp, SignalDesign.p3rCyan.copy(alpha = 0.85f))
-                globalGlassActive -> BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark))
                 else -> null
             }
 
@@ -270,8 +319,8 @@ fun RoundDropdownMenu(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = if (isSignal) SignalDesign.cover else shape,
-                tonalElevation = if (isSignal || flatUi || globalGlassActive) 0.dp else 3.dp,
-                shadowElevation = if (flatUi) 0.dp else if (isSignal || globalGlassActive) 10.dp else shadowElevation,
+                tonalElevation = if (isSignal || flatUi) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else if (isSignal) 10.dp else shadowElevation,
                 border = glassBorder,
                 containerColor = resolvedContainerColor,
             ) {
@@ -318,14 +367,23 @@ fun RoundDropdownMenuLazy(
     }
     val flatUi = LocalFlatUiEnabled.current
     val isEInk = LegadoTheme.isEInk
-    val globalGlassActive = !isEInk && isGlobalGlassBlurActive()
     val isDark = LegadoTheme.isDark
-    val lazyGlassAlpha = resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.62f else 0.68f)
-        .coerceIn(if (isDark) 0.34f else 0.42f, 0.96f)
+    val themeConfig = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = !isEInk && (themeConfig.hasBackgroundImage(isDark) || LocalAppBackgroundRendered.current)
+    val globalGlassActive = !isEInk && !flatUi && isGlobalGlassBlurActive()
+    val overlayBlurDp = resolveOverlayGlassBlurDp()
+    val activity = LocalActivity.current
+    val canHardwareWindowBlur = remember(activity) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            runCatching { activity?.window?.windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
+    }
+    val hasRealOverlayBlur = themeConfig.overlayBlurEnabled && canHardwareWindowBlur && overlayBlurDp > 0.5.dp
+    // 开启自定义壁纸（含扁平化模式）或开启全局玻璃模糊时，下拉菜单统一与「布局设置」保持一致的毛玻璃与透明度，避免大白块。
+    val wantUnifiedGlassMenu = !isEInk && !LegadoTheme.isSignal && (globalGlassActive || hasWallpaper)
     val popupContainerColor = if (isEInk) {
         EinkDesign.paper(isDark)
-    } else if (globalGlassActive) {
-        resolveGlobalGlassSurfaceColor(alpha = lazyGlassAlpha)
+    } else if (wantUnifiedGlassMenu) {
+        resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasRealOverlayBlur, isDark = isDark)
     } else {
         LegadoTheme.colorScheme.surfaceContainer
     }
@@ -355,6 +413,42 @@ fun RoundDropdownMenuLazy(
                     LazyMenuViewport(menuWidth, viewportHeight) {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             content(onDismissRequest)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    if (wantUnifiedGlassMenu) {
+        val colorScheme = rememberOpaqueColorScheme()
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            shape = RoundedCornerShape(20.dp),
+            tonalElevation = 0.dp,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark)),
+            containerColor = popupContainerColor,
+        ) {
+            ApplyPopupWindowGlassBlur(
+                enabled = hasRealOverlayBlur,
+                blurRadiusDp = overlayBlurDp,
+            )
+            ProvideAppDensity {
+                MaterialExpressiveTheme(
+                    colorScheme = colorScheme,
+                    typography = MaterialTheme.typography,
+                    motionScheme = if (LegadoTheme.isWenku8) io.legado.app.core.designsystem.wenku8.effects.Wenku8MotionScheme else MotionScheme.expressive(),
+                    shapes = MaterialTheme.shapes
+                ) {
+                    CompositionLocalProvider(LocalGlassPopupContent provides true) {
+                        LazyMenuViewport(menuWidth, viewportHeight) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(verticalSpacing)) {
+                                content(onDismissRequest)
+                            }
                         }
                     }
                 }
@@ -400,22 +494,18 @@ fun RoundDropdownMenuLazy(
             val colorScheme = rememberOpaqueColorScheme()
             val resolvedContainerColor = when {
                 flatUi -> LegadoTheme.colorScheme.surface
-                globalGlassActive -> resolveGlobalGlassSurfaceColor(alpha = lazyGlassAlpha)
                 LegadoTheme.composeEngine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
             }
-            val glassBorder = if (globalGlassActive) {
-                BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark))
-            } else null
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = shape,
-                tonalElevation = if (flatUi || globalGlassActive) 0.dp else 3.dp,
-                shadowElevation = if (flatUi) 0.dp else if (globalGlassActive) 8.dp else shadowElevation,
-                border = glassBorder,
+                tonalElevation = if (flatUi) 0.dp else 3.dp,
+                shadowElevation = if (flatUi) 0.dp else shadowElevation,
+                border = null,
                 containerColor = resolvedContainerColor,
             ) {
                 ProvideAppDensity {

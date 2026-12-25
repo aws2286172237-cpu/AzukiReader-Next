@@ -98,7 +98,7 @@ internal fun MiuixNativeTopBar(
                     modifier = Modifier.matchParentSize(),
                 )
                 CompositionLocalProvider(
-                    LocalUnifiedTopBarCircleButtons provides true,
+                    LocalUnifiedTopBarCircleButtons provides !flatUi,
                     LocalUnifiedTopBarScrollProgress provides smoothScrollProgress,
                 ) {
                     defaultBar()

@@ -378,22 +378,6 @@ fun ExploreShowScreen(
                         animatedVisibilityScope = animatedVisibilityScope,
                         onScrollProgressChanged = onScrollProgressChanged,
                     )
-
-                    ExploreLayoutStyle.PERSPECTIVE_FLOW -> ExplorePerspectiveFlowView(
-                        books = books,
-                        topPadding = topPad,
-                        bottomPadding = bottomPad,
-                        canLoadMore = canLoadMore,
-                        showLoadMoreFooter = showLoadMoreFooter,
-                        isInteractive = isInteractive,
-                        onLoadMore = loadMoreCallback,
-                        onBookClick = openBook,
-                        onBookLongClick = openPreview,
-                        loadMoreFooter = footerSlot,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        onScrollProgressChanged = onScrollProgressChanged,
-                    )
                 }
             }
         }

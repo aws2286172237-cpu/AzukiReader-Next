@@ -14,11 +14,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import io.legado.app.ui.widget.components.SplicedColumnDivider
 import io.legado.app.ui.widget.components.coui.CouiSettingMenu
 import io.legado.app.ui.widget.components.coui.canUseCouiSettingMenu
@@ -46,10 +50,17 @@ fun DropdownListSettingItem(
     onValueChange: (String) -> Unit
 ) {
     val composeEngine = LegadoTheme.composeEngine
+    val isDark = LegadoTheme.isDark
+    val themeConfig = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = !LegadoTheme.isEInk && (themeConfig.hasBackgroundImage(isDark) || LocalAppBackgroundRendered.current)
+    val useUnifiedOverlayGlassDropdown = !LegadoTheme.isEInk &&
+        (isGlobalGlassBlurActive() || hasWallpaper) &&
+        !(composeEngine == ComposeEngine.Miuix && !LocalFlatUiEnabled.current && themeConfig.useHyperOs4Components && LocalHasMiuixPopupHost.current)
 
     // window 级 Miuix 弹层没有 popup host，host-based preference 弹不出；tiny 系列自带
     // Miuix 的 WindowListPopup，与宿主弹层同属 window 级，不退回 M3。
-    if (composeEngine == ComposeEngine.Miuix && !LocalHasMiuixPopupHost.current) {
+    // 开启全局模糊/壁纸时统一切到支持窗口毛玻璃与透明度的 RoundDropdownMenu（与布局设置一致）。
+    if (composeEngine == ComposeEngine.Miuix && !LocalHasMiuixPopupHost.current && !useUnifiedOverlayGlassDropdown) {
         TinyDropdownSettingItem(
             title = title,
             selectedValue = selectedValue,
@@ -89,8 +100,8 @@ fun DropdownListSettingItem(
         return
     }
 
-    when (composeEngine) {
-        ComposeEngine.Miuix -> {
+    when {
+        composeEngine == ComposeEngine.Miuix && !useUnifiedOverlayGlassDropdown -> {
             val selectedIndex = entryValues.indexOf(selectedValue).coerceAtLeast(0)
             val spinnerItems = displayEntries.toList()
             val hasDisabledOptions = onUnavailableSelected == null && unavailableValues.isNotEmpty()
@@ -145,7 +156,7 @@ fun DropdownListSettingItem(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        else -> {
 
             val currentEntry =
                 displayEntries.getOrNull(entryValues.indexOf(selectedValue)) ?: selectedValue
@@ -155,6 +166,7 @@ fun DropdownListSettingItem(
                 description = description,
                 option = currentEntry,
                 imageVector = imageVector,
+                color = if (composeEngine == ComposeEngine.Miuix) Color.Transparent else null,
                 enabled = enabled,
                 onClick = { },
                 dropdownMenu = if (!enabled) null else { onDismiss ->

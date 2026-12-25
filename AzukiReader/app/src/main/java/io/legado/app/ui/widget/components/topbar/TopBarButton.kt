@@ -374,6 +374,56 @@ private fun TopBarButton(
         }
         return
     }
+    if (LocalFlatUiEnabled.current) {
+        // 扁平化界面统一全站顶栏按钮：无论 Material / Miuix / Mochi / COUI、无论是否开启壁纸或是否位于二级页/书源页，
+        // 一律使用干净无圆框无白底的纯图标/纯文字按钮，彻底消除实心白圆钮与页间按钮不一致。
+        val defaultTint = LegadoTheme.colorScheme.onSurface
+        val resolvedTint = if (iconTint == Color.Unspecified) defaultTint else iconTint
+        val sizeModifier = if (text != null) {
+            Modifier.height(38.dp).defaultMinSize(minWidth = 38.dp)
+        } else {
+            Modifier.size(38.dp)
+        }
+        val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .then(sizeModifier)
+                .appPressScale(interactionSource)
+                .clip(CircleShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true),
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClickLabel,
+                )
+                .semantics {
+                    if (contentDescription != null && text != null) {
+                        this.contentDescription = contentDescription
+                    }
+                }
+                .then(if (text != null) Modifier.padding(horizontal = 12.dp) else Modifier),
+        ) {
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = resolvedTint,
+                    style = LegadoTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            } else {
+                AppIcon(
+                    imageVector = imageVector,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(21.dp),
+                    tint = resolvedTint,
+                )
+            }
+        }
+        return
+    }
     val useUnifiedCircle = LocalUnifiedTopBarCircleButtons.current
     if (useUnifiedCircle || (engine == ComposeEngine.Coui && ThemeResolver.isCouiSupported())) {
         // ColorOS 16 顶栏圆形按钮：

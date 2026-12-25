@@ -330,6 +330,69 @@ fun ApplyDialogWindowGlassBlur(
     }
 }
 
+/**
+ * 为 Compose Popup / DropdownMenu 浮层窗口启用 Android 12+ 原生硬件高斯模糊（与「布局设置」底部面板一致），
+ * 同时兼容 DialogWindowProvider 与 WindowManager PopupLayout。
+ */
+@Composable
+fun ApplyPopupWindowGlassBlur(
+    enabled: Boolean,
+    blurRadiusDp: Dp = resolveOverlayGlassBlurDp(),
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val view = LocalView.current
+    val blurPx = with(LocalDensity.current) { blurRadiusDp.toPx().roundToInt().coerceIn(0, 120) }
+    DisposableEffect(view, enabled, blurPx) {
+        val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+        if (dialogWindow != null) {
+            runCatching {
+                val supported = dialogWindow.windowManager.isCrossWindowBlurEnabled
+                if (enabled && supported && blurPx > 0) {
+                    dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    dialogWindow.setBackgroundBlurRadius(blurPx)
+                    dialogWindow.attributes = dialogWindow.attributes.apply {
+                        blurBehindRadius = (blurPx * 0.85f).roundToInt().coerceIn(1, 100)
+                    }
+                } else {
+                    dialogWindow.setBackgroundBlurRadius(0)
+                    dialogWindow.attributes = dialogWindow.attributes.apply {
+                        blurBehindRadius = 0
+                    }
+                    dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                }
+            }
+        } else {
+            val root = view.rootView
+            val wm = view.context.getSystemService(WindowManager::class.java)
+            val lp = root.layoutParams as? WindowManager.LayoutParams
+            if (wm != null && lp != null) {
+                runCatching {
+                    val supported = wm.isCrossWindowBlurEnabled
+                    if (enabled && supported && blurPx > 0) {
+                        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                        lp.blurBehindRadius = (blurPx * 0.85f).roundToInt().coerceIn(1, 100)
+                    } else {
+                        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                        lp.blurBehindRadius = 0
+                    }
+                    wm.updateViewLayout(root, lp)
+                }
+            }
+        }
+        onDispose {
+            if (dialogWindow != null && enabled) {
+                runCatching {
+                    dialogWindow.setBackgroundBlurRadius(0)
+                    dialogWindow.attributes = dialogWindow.attributes.apply {
+                        blurBehindRadius = 0
+                    }
+                    dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun rememberGlobalGlassHazeStyle(
     blurRadiusDp: Int = 24,

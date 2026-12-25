@@ -20,14 +20,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -471,25 +477,30 @@ private fun ExploreGlassStickyTopBar(
     val effectiveHasWallpaper = !LegadoTheme.isEInk && (hasImageBg || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
     val effectiveProgress = if (flatUi && !effectiveHasWallpaper) 0f else collapseProgress.coerceIn(0f, 1f)
 
-    // 静止态：左大标题（发现 + 书源名）与右侧按钮严格水平平行，上方留 32dp 舒展间距；
+    val exploreBarConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscapeExploreBar = exploreBarConfig.screenWidthDp > exploreBarConfig.screenHeightDp
+    val horizontalCutoutInsets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+        .only(WindowInsetsSides.Horizontal)
+    // 静止态：左大标题（发现 + 书源名）与右侧按钮严格水平平行，横屏收紧顶部留白；
     // 上滑态：整行（标题与右侧按钮）同步向上位移到顶部紧贴状态栏的紧凑位置，标题平滑缩为紧凑分类名/发现。
     val collapseP = collapseProgress.coerceIn(0f, 1f)
-    val topBreathSpacer = 32.dp * (1f - collapseP)
-    val useCircleButtons = !flatUi || effectiveHasWallpaper
+    val topBreathSpacer = (if (isLandscapeExploreBar) 4.dp else 32.dp) * (1f - collapseP)
+    // 扁平化下与发现书源列表页（UnifiedTabTopBar）严格对齐：统一无圆框纯图标按钮，切换不跳变。
+    val useCircleButtons = !flatUi
     val displayTitle = if (collapseP > 0.65f) {
         activeKindTitle?.takeIf { it.isNotBlank() } ?: title
     } else {
         title
     }
-    val titleFontSp = (30f - 9f * collapseP).sp
-    val titleLineSp = (36f - 10f * collapseP).sp
+    val titleFontSp = (if (isLandscapeExploreBar) 24f - 4f * collapseP else 30f - 9f * collapseP).sp
+    val titleLineSp = (if (isLandscapeExploreBar) 28f - 4f * collapseP else 36f - 10f * collapseP).sp
     val subtitleAlpha = (1f - collapseP / 0.45f).coerceIn(0f, 1f)
-    val animatedTitleColor = if (!flatUi && !effectiveHasWallpaper && effectiveProgress > 0.005f) {
+    val animatedTitleColor = if (!flatUi && !effectiveHasWallpaper && isDark && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val animatedSubtitleColor = if (!flatUi && !effectiveHasWallpaper && effectiveProgress > 0.005f) {
+    val animatedSubtitleColor = if (!flatUi && !effectiveHasWallpaper && isDark && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.82f), effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
@@ -515,7 +526,8 @@ private fun ExploreGlassStickyTopBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding(),
+                    .statusBarsPadding()
+                    .windowInsetsPadding(horizontalCutoutInsets),
             ) {
                 if (topBreathSpacer > 0.5.dp) {
                     Spacer(modifier = Modifier.height(topBreathSpacer))
@@ -524,7 +536,7 @@ private fun ExploreGlassStickyTopBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(if (isLandscapeExploreBar) 44.dp else 50.dp)
                         .padding(start = 20.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -598,29 +610,35 @@ private fun ExploreGlassStickyTopBar(
 
         // 下方横向分类条独立在顶栏下方，确保「发现」顶栏毛玻璃区域高度与「书架 / 我的」完全一致
         if (kinds.isNotEmpty()) {
-            if (flatUi && !effectiveHasWallpaper) {
-                AppTabRow(
-                    tabTitles = kinds.map { it.title },
-                    selectedTabIndex = selectedTabIndex,
-                    onTabSelected = onTabSelected,
-                    horizontalPadding = 12.dp,
-                    leadingAction = {
-                        AppTabRowIconButton(
-                            onClick = onKindSheetClick,
-                            icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                            contentDescription = stringResource(R.string.select_or_search_category),
-                        )
-                    },
-                )
-            } else {
-                ExploreGlassKindBar(
-                    kinds = kinds,
-                    selectedTabIndex = selectedTabIndex,
-                    scrollProgress = effectiveProgress,
-                    isDark = isDark,
-                    onKindSheetClick = onKindSheetClick,
-                    onTabSelected = onTabSelected,
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(horizontalCutoutInsets),
+            ) {
+                if (flatUi && !effectiveHasWallpaper) {
+                    AppTabRow(
+                        tabTitles = kinds.map { it.title },
+                        selectedTabIndex = selectedTabIndex,
+                        onTabSelected = onTabSelected,
+                        horizontalPadding = 12.dp,
+                        leadingAction = {
+                            AppTabRowIconButton(
+                                onClick = onKindSheetClick,
+                                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                                contentDescription = stringResource(R.string.select_or_search_category),
+                            )
+                        },
+                    )
+                } else {
+                    ExploreGlassKindBar(
+                        kinds = kinds,
+                        selectedTabIndex = selectedTabIndex,
+                        scrollProgress = effectiveProgress,
+                        isDark = isDark,
+                        onKindSheetClick = onKindSheetClick,
+                        onTabSelected = onTabSelected,
+                    )
+                }
             }
         }
     }
@@ -654,16 +672,25 @@ private fun ExploreGlassKindBar(
             listState.animateScrollToItem(selectedTabIndex)
         }
     }
-    // 统一对齐图 1「月榜 / 最近更新 / 完结」的通透磨砂玻璃质感：
-    // 去掉多余双层不透明白叠层，让左侧 [≡]、选中项「周榜」与右侧「月榜 / 最近更新 / 完结」风格完全一致。
+    // 发现页下方整排按钮（左侧 [≡] + 选中分类胶囊 + 右侧未选中胶囊）统一使用右侧分类胶囊的清透磨砂渲染，
+    // 不再套用右上角圆形按钮的深色/高白边渲染，保持整行质感完全一致。
     val unifiedGlassBg = resolveThemedControlSurfaceColor(
         scrollProgress = p,
         baseLightAlpha = if (p > 0.08f || globalGlass) 0.28f else 0.78f,
         baseDarkAlpha = if (p > 0.08f || globalGlass) 0.22f else 0.70f,
     )
-    val selectedGlassBg = unifiedGlassBg.copy(
-        alpha = (unifiedGlassBg.alpha + if (p > 0.08f || globalGlass) 0.12f else 0.14f).coerceIn(0.16f, 0.92f)
-    )
+    val rowPillGlassBg = if (p > 0.08f || globalGlass) {
+        unifiedGlassBg.copy(
+            alpha = unifiedGlassBg.alpha * (if (globalGlass) 0.72f + 0.28f * p else p)
+        )
+    } else {
+        Color.Transparent
+    }
+    val rowPillGlassBorder = when {
+        (p > 0.10f || globalGlass) && isDark -> Color.White.copy(alpha = 0.18f)
+        p > 0.10f || globalGlass -> Color.White.copy(alpha = 0.46f * (if (globalGlass) 0.6f + 0.4f * p else p))
+        else -> Color.Transparent
+    }
 
     Row(
         modifier = Modifier
@@ -673,18 +700,21 @@ private fun ExploreGlassKindBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 左侧 [≡] 分类菜单按钮：与「月榜」同款清透玻璃圆形材质
-        val menuBtnBorder = when {
-            isDark -> Color.White.copy(alpha = if (p > 0.08f || globalGlass) 0.24f else 0.16f)
-            p > 0.08f || globalGlass -> Color.White.copy(alpha = 0.54f)
-            else -> LegadoTheme.colorScheme.outline.copy(alpha = 0.12f)
+        // 左侧 [≡] 分类菜单按钮：与右侧分类胶囊完全一致的玻璃底色与细边渲染
+        val menuBtnBg = if (p > 0.08f || globalGlass) rowPillGlassBg else unifiedGlassBg
+        val menuBtnBorder = if (p > 0.10f || globalGlass) {
+            rowPillGlassBorder
+        } else if (isDark) {
+            Color.White.copy(alpha = 0.16f)
+        } else {
+            LegadoTheme.colorScheme.outline.copy(alpha = 0.12f)
         }
         Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(unifiedGlassBg, CircleShape)
-                .border(0.65.dp, menuBtnBorder, CircleShape)
+                .background(menuBtnBg, CircleShape)
+                .border(0.6.dp, menuBtnBorder, CircleShape)
                 .clickable(onClick = onKindSheetClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -696,7 +726,7 @@ private fun ExploreGlassKindBar(
             )
         }
 
-        // 右侧横向分类胶囊条：所有胶囊（含选中项「周榜」与未选中「月榜」）统一通透玻璃风格，仅以高光细边+加粗字区分选中态
+        // 右侧横向分类胶囊条：选中项与未选中项统一使用相同玻璃材质与细边，仅以字重/文字对比度柔和区分当前选中分类
         LazyRow(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -711,21 +741,17 @@ private fun ExploreGlassKindBar(
                 val selected = index == selectedTabIndex
                 val pillBg by animateColorAsState(
                     targetValue = when {
-                        selected -> selectedGlassBg
-                        p > 0.08f || globalGlass -> unifiedGlassBg.copy(
-                            alpha = unifiedGlassBg.alpha * (if (globalGlass) 0.72f + 0.28f * p else p)
-                        )
+                        p > 0.08f || globalGlass -> rowPillGlassBg
+                        selected -> unifiedGlassBg
                         else -> Color.Transparent
                     },
                     label = "ExploreKindPillBg",
                 )
                 val pillBorder by animateColorAsState(
                     targetValue = when {
-                        selected && (p > 0.08f || globalGlass) -> Color.White.copy(alpha = if (isDark) 0.34f else 0.72f)
-                        selected && isDark -> Color.White.copy(alpha = 0.22f)
+                        p > 0.10f || globalGlass -> rowPillGlassBorder
+                        selected && isDark -> Color.White.copy(alpha = 0.18f)
                         selected -> LegadoTheme.colorScheme.outline.copy(alpha = 0.14f)
-                        (p > 0.10f || globalGlass) && isDark -> Color.White.copy(alpha = 0.18f)
-                        p > 0.10f || globalGlass -> Color.White.copy(alpha = 0.46f * (if (globalGlass) 0.6f + 0.4f * p else p))
                         else -> Color.Transparent
                     },
                     label = "ExploreKindPillBorder",
@@ -743,7 +769,7 @@ private fun ExploreGlassKindBar(
                         .height(34.dp)
                         .clip(CircleShape)
                         .background(pillBg, CircleShape)
-                        .border(if (selected) 0.85.dp else 0.6.dp, pillBorder, CircleShape)
+                        .border(0.6.dp, pillBorder, CircleShape)
                         .clickable { onTabSelected(index) }
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,

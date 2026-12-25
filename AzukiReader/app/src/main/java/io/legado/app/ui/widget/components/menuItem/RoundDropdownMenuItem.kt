@@ -136,7 +136,7 @@ fun RoundDropdownMenuItem(
             val textColor = if (isSelected) legadoColorScheme.primary else legadoColorScheme.onSurface
             // 玻璃面板里行不能自绘不透明底色，否则整块菜单会变成实心色。
             val backgroundColor = if (LocalGlassPopupContent.current) {
-                Color.Transparent
+                if (isSelected) legadoColorScheme.primary.copy(alpha = 0.10f) else Color.Transparent
             } else {
                 legadoColorScheme.surfaceContainer
             }
@@ -285,6 +285,11 @@ fun RoundDropdownMenuItem(
             val containerColor = when {
                 isSignal && isSelected -> Color.White
                 isSignal -> Color(0xFF0A2468)
+                LocalGlassPopupContent.current -> if (isSelected) {
+                    legadoColorScheme.primary.copy(alpha = 0.12f)
+                } else {
+                    Color.Transparent
+                }
                 else -> legadoColorScheme.surface
             }
 

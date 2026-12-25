@@ -204,7 +204,6 @@ private fun ExploreLayoutStyle.icon(): ImageVector = when (this) {
     ExploreLayoutStyle.WATERFALL -> Icons.Rounded.GridView
     ExploreLayoutStyle.CAPSULE_LIST -> Icons.AutoMirrored.Rounded.ViewList
     ExploreLayoutStyle.POSTER_GRID -> Icons.Rounded.Apps
-    ExploreLayoutStyle.PERSPECTIVE_FLOW -> Icons.Rounded.AutoStories
 }
 
 private fun parseBookKinds(book: SearchBook, maxCount: Int = 3): List<String> {
@@ -1174,25 +1173,43 @@ fun ExploreFocusCarouselView(
             .padding(top = effectiveTopPadding, bottom = effectiveBottomPadding),
     ) {
         val safeMaxWidth = maxWidth.coerceAtLeast(260.dp)
-        val safeMaxHeight = maxHeight.coerceAtLeast(360.dp)
+        val actualMaxHeight = maxHeight.coerceAtLeast(110.dp)
+        val isCompactHeight = actualMaxHeight < 360.dp
+        val safeMaxHeight = actualMaxHeight.coerceAtLeast(360.dp)
 
-        // 图 6 大画报态（expandP = 0f）：进一步放大主封面（更宽更饱满）并收紧上下空隙，保持对称居中
-        val heroTitleReserve = 52.dp
-        val heroMaxH = (safeMaxHeight - heroTitleReserve - 6.dp).coerceAtLeast(330.dp)
-        val heroDesiredW = (safeMaxWidth * 0.84f).coerceIn(284.dp, 396.dp)
-        val heroH = (heroDesiredW * 1.35f).coerceAtMost(heroMaxH).coerceAtLeast(300.dp)
-        val heroW = (heroH / 1.35f).coerceAtMost(heroDesiredW)
+        // 图 6 大画报态（expandP = 0f）：竖屏大画报；横屏按真实可用高度等比缩放，保住 1:1.35 竖版封面不裁剪变形
+        val heroTitleReserve = if (isCompactHeight) {
+            if (actualMaxHeight < 190.dp) 34.dp else 44.dp
+        } else {
+            52.dp
+        }
+        val heroH: Dp
+        val heroW: Dp
+        val compactH: Dp
+        val compactFinalW: Dp
+        if (isCompactHeight) {
+            val heroMaxH = (actualMaxHeight - heroTitleReserve - 10.dp).coerceAtLeast(96.dp)
+            heroH = heroMaxH.coerceAtMost(240.dp)
+            heroW = (heroH / 1.35f).coerceIn(72.dp, (safeMaxWidth * 0.42f).coerceAtLeast(72.dp))
+            compactH = (actualMaxHeight * 0.46f).coerceIn(82.dp, 138.dp)
+            compactFinalW = (compactH / 1.40f).coerceIn(58.dp, 100.dp)
+        } else {
+            val heroMaxH = (safeMaxHeight - heroTitleReserve - 6.dp).coerceAtLeast(330.dp)
+            val heroDesiredW = (safeMaxWidth * 0.84f).coerceIn(284.dp, 396.dp)
+            heroH = (heroDesiredW * 1.35f).coerceAtMost(heroMaxH).coerceAtLeast(300.dp)
+            heroW = (heroH / 1.35f).coerceAtMost(heroDesiredW)
 
-        // 图 7 详情预览态（expandP = 1f）：5 本完整对称阶梯扇形（居中 0.44f 屏宽）+ 上方榜单头 + 下方完整书名与简介
-        val compactW = (safeMaxWidth * 0.44f).coerceIn(154.dp, 212.dp)
-        val compactH = (compactW * 1.40f).coerceAtMost((safeMaxHeight * 0.40f).coerceAtLeast(190.dp))
-        val compactFinalW = (compactH / 1.40f).coerceAtMost(compactW)
+            // 图 7 详情预览态（expandP = 1f）：5 本完整对称阶梯扇形（居中 0.44f 屏宽）+ 上方榜单头 + 下方完整书名与简介
+            val compactW = (safeMaxWidth * 0.44f).coerceIn(154.dp, 212.dp)
+            compactH = (compactW * 1.40f).coerceAtMost((safeMaxHeight * 0.40f).coerceAtLeast(190.dp))
+            compactFinalW = (compactH / 1.40f).coerceAtMost(compactW)
+        }
 
         val centerWidth = lerp(heroW, compactFinalW, expandP)
         val centerHeight = lerp(heroH, compactH, expandP)
         val centerWidthPx = with(density) { centerWidth.toPx() }.coerceAtLeast(1f)
         val sidePad = ((safeMaxWidth - centerWidth) / 2f).coerceAtLeast(0.dp)
-        val overlapSpacing = -(centerWidth * (0.44f + 0.12f * expandP))
+        val overlapSpacing = -(centerWidth * (if (isCompactHeight) 0.14f + 0.08f * expandP else 0.44f + 0.12f * expandP))
         val launchFraction = (-swipeUpOffsetPx.value / swipeTriggerThresholdPx).coerceIn(0f, 1.4f)
 
         Column(
@@ -1305,7 +1322,7 @@ fun ExploreFocusCarouselView(
                         ExploreCoverBox(
                             book = item.book,
                             shelfState = item.shelfState,
-                            cornerRadius = lerp(20.dp, 15.dp, expandP),
+                            cornerRadius = if (isCompactHeight) lerp(12.dp, 10.dp, expandP) else lerp(20.dp, 15.dp, expandP),
                             shadowElevation = if (isCenterPage) 15.dp else 6.dp,
                             rankBadgeText = rankBadge,
                             rankBadgeHighlight = isCenterPage,

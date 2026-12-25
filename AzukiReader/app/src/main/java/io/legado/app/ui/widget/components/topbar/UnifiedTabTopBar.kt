@@ -13,11 +13,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
@@ -37,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -136,13 +144,19 @@ fun ColorOsProgressiveTopBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val clamped = scrollProgress.coerceIn(0f, 1f)
+    val flatUi = LocalFlatUiEnabled.current
     val themeSettings = LocalAppUiConfiguration.current.theme
     val hasWallpaper = !LegadoTheme.isEInk &&
         (themeSettings.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
-    // 全站统一单层渐进模糊（与图一完全一致）：启用壁纸时上滑下滑均保持同一套柔和雾化渐隐，无两层叠加、无硬边白条。
-    val effectiveAlpha = if (hasWallpaper) 1f else clamped
+    // 扁平化模式下关闭顶部毛玻璃与静止态彩色雾条，仅在上滑后轻柔渐隐衬托文字，确保与全站扁平顶栏完全一致；
+    // 非扁平化壁纸模式保持统一单层渐进模糊。
+    val effectiveAlpha = when {
+        flatUi && hasWallpaper -> clamped
+        hasWallpaper -> 1f
+        else -> clamped
+    }
     val effects = rememberWenku8Effects()
-    val userEdgeBlurDp = if (effects.edgeBlur || hasWallpaper) {
+    val userEdgeBlurDp = if (!flatUi && (effects.edgeBlur || hasWallpaper)) {
         resolveUserGlassBlurDp(defaultAtSlider8 = 18f)
     } else {
         0.dp
@@ -162,7 +176,8 @@ fun ColorOsProgressiveTopBackdrop(
         }
     }
     val surfaceTint = LegadoTheme.colorScheme.surfaceContainer
-    val scrimBrush = remember(isDark, hasWallpaper, surfaceTint) {
+    val pageSurface = LegadoTheme.colorScheme.surface
+    val scrimBrush = remember(isDark, hasWallpaper, surfaceTint, pageSurface) {
         if (hasWallpaper) {
             Brush.verticalGradient(
                 0.00f to surfaceTint.copy(alpha = if (isDark) 0.56f else 0.52f),
@@ -171,11 +186,19 @@ fun ColorOsProgressiveTopBackdrop(
                 0.86f to surfaceTint.copy(alpha = if (isDark) 0.04f else 0.03f),
                 1.00f to Color.Transparent,
             )
-        } else {
+        } else if (isDark) {
             Brush.verticalGradient(
-                0.00f to Color.Black.copy(alpha = if (isDark) 0.58f else 0.44f),
-                0.52f to Color.Black.copy(alpha = if (isDark) 0.36f else 0.25f),
-                0.80f to Color.Black.copy(alpha = if (isDark) 0.14f else 0.09f),
+                0.00f to Color.Black.copy(alpha = 0.58f),
+                0.52f to Color.Black.copy(alpha = 0.36f),
+                0.80f to Color.Black.copy(alpha = 0.14f),
+                1.00f to Color.Transparent,
+            )
+        } else {
+            // 浅色无壁纸：柔白雾化顶栏，与深色标题保持清晰对比，不再出现灰黑脏条或白字隐身
+            Brush.verticalGradient(
+                0.00f to pageSurface.copy(alpha = 0.90f),
+                0.52f to pageSurface.copy(alpha = 0.72f),
+                0.82f to pageSurface.copy(alpha = 0.28f),
                 1.00f to Color.Transparent,
             )
         }
@@ -285,12 +308,12 @@ fun UnifiedTabTopBar(
     }
 
     val effectiveProgress = if (flatUi && !hasImageBg) 0f else scrollProgress.coerceIn(0f, 1f)
-    val titleColor = if (!flatUi && !hasImageBg && effectiveProgress > 0.005f) {
+    val titleColor = if (!flatUi && !hasImageBg && isDark && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (!flatUi && !hasImageBg && effectiveProgress > 0.005f) {
+    val subtitleColor = if (!flatUi && !hasImageBg && isDark && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
@@ -319,17 +342,22 @@ fun UnifiedTabTopBar(
             )
         }
 
+        val barConfig = LocalConfiguration.current
+        val isLandscapeBar = barConfig.screenWidthDp > barConfig.screenHeightDp
+        val horizontalCutoutInsets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+            .only(WindowInsetsSides.Horizontal)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
+                .windowInsetsPadding(horizontalCutoutInsets)
         ) {
-            // 静止态留出舒展顶部间距，让左大标题与右按钮严格水平平行；
+            // 静止态留出舒展顶部间距，横屏收紧留白让主体更舒展；
             // 上滑后整行（标题与右侧按钮）同步向上位移到顶部紧贴状态栏的紧凑栏位置。
             val collapseP = scrollProgress.coerceIn(0f, 1f)
-            val topBreathSpacer = 32.dp * (1f - collapseP)
-            val titleFontSp = (30f - 9f * collapseP).sp
-            val titleLineSp = (36f - 10f * collapseP).sp
+            val topBreathSpacer = (if (isLandscapeBar) 4.dp else 32.dp) * (1f - collapseP)
+            val titleFontSp = (if (isLandscapeBar) 24f - 4f * collapseP else 30f - 9f * collapseP).sp
+            val titleLineSp = (if (isLandscapeBar) 28f - 4f * collapseP else 36f - 10f * collapseP).sp
             if (topBreathSpacer > 0.5.dp) {
                 Spacer(modifier = Modifier.height(topBreathSpacer))
             }
@@ -337,7 +365,7 @@ fun UnifiedTabTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(if (isLandscapeBar) 44.dp else 50.dp)
                     .padding(start = 20.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

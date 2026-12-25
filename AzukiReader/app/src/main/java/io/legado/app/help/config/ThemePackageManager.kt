@@ -111,7 +111,12 @@ class ThemePackageManager(
         }
     }
 
-    suspend fun importPackage(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun importPackage(
+        uri: Uri,
+        saveToSavedThemes: Boolean = true,
+        overwriteExisting: Boolean = true,
+        preferredName: String? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runSuspendCatching {
             val tempRoot = File(context.cacheDir, "theme_import/${Uuid.random()}")
             val importedAlbumIds = mutableListOf<String>()
@@ -177,10 +182,13 @@ class ThemePackageManager(
                         )
                     )
                     coverAlbumUseCase.selectAlbum(selectedAlbumId)
-                    saveImportedTheme(
-                        name = importedThemeName(uri, manifest.name),
-                        selectedCoverAlbumId = selectedAlbumId,
-                    )
+                    if (saveToSavedThemes) {
+                        saveImportedTheme(
+                            name = importedThemeName(uri, preferredName ?: manifest.name),
+                            selectedCoverAlbumId = selectedAlbumId,
+                            overwriteExisting = overwriteExisting,
+                        )
+                    }
                 }
             } catch (error: Exception) {
                 withContext(NonCancellable) {
@@ -215,6 +223,7 @@ class ThemePackageManager(
                     saveImportedTheme(
                         name = name,
                         selectedCoverAlbumId = selectedCoverAlbumId,
+                        overwriteExisting = true,
                     )
                 }
             } catch (error: Exception) {
@@ -231,12 +240,46 @@ class ThemePackageManager(
 
     suspend fun loadSavedThemes(): List<SavedTheme> = withContext(Dispatchers.IO) {
         savedThemesRoot.mkdirs()
-        savedThemesRoot
+        val loaded = savedThemesRoot
             .listFiles()
             .orEmpty()
             .filter(File::isDirectory)
             .filterNot { it.name.endsWith(".tmp") }
             .mapNotNull(::readSavedThemeFolder)
+        deduplicateNumberedSavedThemes(loaded)
+    }
+
+    /** 清理历史重复应用产生的「主题名 2 / 3 / ...」冗余副本，只保留一份原始主题。 */
+    private fun deduplicateNumberedSavedThemes(themes: List<SavedTheme>): List<SavedTheme> {
+        if (themes.size <= 1) return themes
+        val numberedPattern = Regex("""^(.+?)\s+(\d+)$""")
+        val byName = themes.associateBy { it.name }
+        val toDelete = mutableSetOf<String>()
+        themes.forEach { theme ->
+            val match = numberedPattern.matchEntire(theme.name) ?: return@forEach
+            val baseName = match.groupValues[1].trim()
+            val number = match.groupValues[2].toIntOrNull() ?: return@forEach
+            if (number < 2) return@forEach
+            val base = byName[baseName] ?: return@forEach
+            if (isSameThemeVisualSignature(base.data, theme.data)) {
+                theme.packageRootPath?.let { path ->
+                    runCatching { File(path).deleteRecursively() }
+                }
+                toDelete += theme.name
+            }
+        }
+        return if (toDelete.isEmpty()) themes else themes.filterNot { it.name in toDelete }
+    }
+
+    private fun isSameThemeVisualSignature(a: ThemeExportData, b: ThemeExportData): Boolean {
+        return a.themeColor == b.themeColor &&
+            a.themeColorNight == b.themeColorNight &&
+            a.secondaryThemeColor == b.secondaryThemeColor &&
+            a.secondaryThemeColorNight == b.secondaryThemeColorNight &&
+            a.themeBackgroundColor == b.themeBackgroundColor &&
+            a.themeBackgroundColorNight == b.themeBackgroundColorNight &&
+            a.cPrimary == b.cPrimary &&
+            a.cNPrimary == b.cNPrimary
     }
 
     suspend fun hasLegacySavedThemes(): Boolean = withContext(Dispatchers.IO) {
@@ -295,6 +338,7 @@ class ThemePackageManager(
 
     suspend fun applyAdaptedTheme(
         name: String,
+        saveToSavedThemes: Boolean = false,
         transform: (ThemeExportData) -> ThemeExportData,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runSuspendCatching {
@@ -302,12 +346,14 @@ class ThemePackageManager(
                 val current = themePackageSettingsGateway.exportCurrent()
                 val updated = transform(current)
                 applyThemeSettings(updated)
-                saveImportedTheme(
-                    name = name.ifBlank { "商店主题" },
-                    selectedCoverAlbumId = updated.selectedCoverAlbumId
-                        ?: coverAlbumUseCase.selection.value.albumId,
-                    overwriteExisting = true,
-                )
+                if (saveToSavedThemes) {
+                    saveImportedTheme(
+                        name = name.ifBlank { "商店主题" },
+                        selectedCoverAlbumId = updated.selectedCoverAlbumId
+                            ?: coverAlbumUseCase.selection.value.albumId,
+                        overwriteExisting = true,
+                    )
+                }
             }
         }
     }
@@ -886,7 +932,7 @@ class ThemePackageManager(
     private suspend fun saveImportedTheme(
         name: String,
         selectedCoverAlbumId: String?,
-        overwriteExisting: Boolean = false,
+        overwriteExisting: Boolean = true,
     ) {
         val targetName = if (overwriteExisting) name else uniqueSavedThemeName(name)
         saveTheme(
@@ -898,9 +944,14 @@ class ThemePackageManager(
     }
 
     private suspend fun applyThemeSettings(data: ThemeExportData) {
-        themePackageSettingsGateway.applyAndAwait(data)
+        // 应用主题时不自动打开「自定义主题色」开关，避免覆盖用户的配色模式
+        val sanitized = data.copy(
+            useMiuixMonet = false,
+            appTheme = if (data.appTheme == "12") "0" else data.appTheme,
+        )
+        themePackageSettingsGateway.applyAndAwait(sanitized)
         withContext(Dispatchers.Main.immediate) {
-            val mode = when (data.themeMode) {
+            val mode = when (sanitized.themeMode) {
                 "1" -> AppCompatDelegate.MODE_NIGHT_NO
                 "2" -> AppCompatDelegate.MODE_NIGHT_YES
                 else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM

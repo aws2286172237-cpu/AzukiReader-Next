@@ -12,7 +12,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -406,9 +408,7 @@ fun MainScreen(
     )
 
     Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(mainAdaptiveInsets.only(WindowInsetsSides.Horizontal))
+        modifier = Modifier.fillMaxSize()
     ) {
         if (useRail && mainUiState.showBottomView) {
             if (LegadoTheme.composeEngine == ComposeEngine.Miuix) {
@@ -423,9 +423,11 @@ fun MainScreen(
                     onIntent(MainUiIntent.SetNavigationRailExpanded(miuixNavState.isExpanded))
                 }
                 MiuixNavigationRail(
-                    modifier = Modifier.onSizeChanged {
-                        onNavigationRailWidthChanged(with(density) { it.width.toDp() })
-                    },
+                    modifier = Modifier
+                        .windowInsetsPadding(mainAdaptiveInsets.only(WindowInsetsSides.Start))
+                        .onSizeChanged {
+                            onNavigationRailWidthChanged(with(density) { it.width.toDp() })
+                        },
                     state = miuixNavState,
                     header = {
                         FloatingActionButton(
@@ -491,9 +493,11 @@ fun MainScreen(
                     }
                 }
             } else WideNavigationRail(
-                modifier = Modifier.onSizeChanged {
-                    onNavigationRailWidthChanged(with(density) { it.width.toDp() })
-                },
+                modifier = Modifier
+                    .windowInsetsPadding(mainAdaptiveInsets.only(WindowInsetsSides.Start))
+                    .onSizeChanged {
+                        onNavigationRailWidthChanged(with(density) { it.width.toDp() })
+                    },
                 state = navState,
                 header = {
                     val expanded = navState.targetValue == WideNavigationRailValue.Expanded
@@ -659,6 +663,12 @@ fun MainScreen(
                     .padding(padding)
                     .consumeWindowInsets(padding)
             ) {
+                val hasPageBackdrop = floatingBarBackdrop != null || miuixPageBackdrop != null || mochiPageBackdrop != null
+                val mainHasImageBg = !isEInk && themeSettings.hasBackgroundImage(LegadoTheme.isDark)
+                val mainHasLiveVideoBg = !isEInk &&
+                    io.legado.app.feature.theme.store.ThemeStoreRepository.activeTheme.collectAsStateWithLifecycle().value.let {
+                        it.hasVideoWallpaper && it.dynamicWallpaperEnabled
+                    }
                 Box(
                     modifier = Modifier.mochiBackdropSource(mochiPageBackdrop).then(
                         when {
@@ -669,6 +679,30 @@ fun MainScreen(
                         },
                     ),
                 ) {
+                    // 把壁纸铺进主 Pager 的 backdrop 录制层，避免「发现」等关闭内部采样的 Tab 底层透出暗色底色导致悬浮底栏变黑。
+                    if (hasPageBackdrop && mainHasImageBg && !mainHasLiveVideoBg) {
+                        val isDarkTheme = LegadoTheme.isDark
+                        val bgPath = if (isDarkTheme) themeSettings.backgroundImageDark else themeSettings.backgroundImageLight
+                        val bgBlur = if (isDarkTheme) themeSettings.backgroundImageDarkBlurring else themeSettings.backgroundImageBlurring
+                        if (!bgPath.isNullOrBlank()) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                coil3.compose.AsyncImage(
+                                    model = bgPath,
+                                    contentDescription = null,
+                                    imageLoader = org.koin.compose.koinInject(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(if (bgBlur > 0) Modifier.blur(bgBlur.dp) else Modifier),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(io.legado.app.ui.theme.resolveWallpaperScrimColor(isDarkTheme))
+                                )
+                            }
+                        }
+                    }
                     io.legado.app.core.designsystem.wenku8.effects.Wenku8MainPager(
                         state = pagerState,
                         key = { destinations[it].route },

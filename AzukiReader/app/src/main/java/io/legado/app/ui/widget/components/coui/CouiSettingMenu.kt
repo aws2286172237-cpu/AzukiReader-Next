@@ -11,9 +11,14 @@ import androidx.compose.runtime.setValue
 import com.itos.coui.effect.CouiShadowRenderer
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.isGlobalGlassBlurActive
 import timber.log.Timber
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -32,10 +37,17 @@ private object CouiMenuSupport {
 }
 
 @Composable
-internal fun canUseCouiSettingMenu(): Boolean =
-    LegadoTheme.composeEngine == ComposeEngine.Coui &&
+internal fun canUseCouiSettingMenu(): Boolean {
+    val isDark = LegadoTheme.isDark
+    val hasWallpaper = !LegadoTheme.isEInk &&
+        (LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark) || LocalAppBackgroundRendered.current)
+    if (!LegadoTheme.isEInk && (isGlobalGlassBlurActive() || hasWallpaper)) {
+        return false
+    }
+    return LegadoTheme.composeEngine == ComposeEngine.Coui &&
         ThemeResolver.isCouiSupported() &&
         CouiMenuSupport.supported
+}
 
 @Composable
 internal fun CouiSettingMenu(

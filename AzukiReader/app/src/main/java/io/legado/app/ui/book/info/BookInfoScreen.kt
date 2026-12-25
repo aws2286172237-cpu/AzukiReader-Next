@@ -813,7 +813,7 @@ private fun BookInfoTransparentTopAppBar(
     val isDark = LegadoTheme.isDark
     val hazeState = LocalHazeState.current
     val smoothProgress by animateFloatAsState(
-        targetValue = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f),
+        targetValue = scrollProgress.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 120),
         label = "BookInfoTopBarScrollProgress",
     )
@@ -824,12 +824,16 @@ private fun BookInfoTransparentTopAppBar(
         LegadoTheme.colorScheme.onSurface
     }
 
-    // 书籍详情页统一遵循相册视频同款 ColorOS 16 渐进式模糊顶栏（静止透明干净，上滑渐进模糊 + 水晶圆钮 + 书名渐现）
+    // 书籍详情页顶部静止态始终保持透明穿透封面头图（扁平化下也不再盖全白实心条），上滑后平滑浮现渐进遮罩/背景与书名。
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (flatUi) Modifier.background(resolveFlatBarSurfaceColor()) else Modifier
+                if (flatUi && smoothProgress > 0.005f) {
+                    Modifier.background(resolveFlatBarSurfaceColor().copy(alpha = smoothProgress))
+                } else {
+                    Modifier
+                }
             )
     ) {
         if (!flatUi) {

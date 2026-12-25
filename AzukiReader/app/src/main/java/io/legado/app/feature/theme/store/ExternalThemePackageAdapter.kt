@@ -127,7 +127,12 @@ internal object ExternalThemePackageAdapter {
                 sniffFormat(header)
             }
             if (format == ExternalPackageFormat.AZUKI_ZIP) {
-                packageManager.importPackage(Uri.fromFile(file)).getOrThrow()
+                packageManager.importPackage(
+                    uri = Uri.fromFile(file),
+                    saveToSavedThemes = false,
+                    overwriteExisting = true,
+                    preferredName = displayName,
+                ).getOrThrow()
                 val extractedVideo = extractOptionalVideoFromAzukiZip(context, Uri.fromFile(file), themeId)
                 ThemeStoreRepository.setActiveStoreTheme(
                     id = themeId,
@@ -152,6 +157,7 @@ internal object ExternalThemePackageAdapter {
                     author = author,
                     previewUrl = previewUrl,
                     packageManager = packageManager,
+                    saveToSavedThemes = false,
                 )
             }
         }
@@ -170,7 +176,12 @@ internal object ExternalThemePackageAdapter {
             } ?: error("无法读取所选文件")
 
             if (format == ExternalPackageFormat.AZUKI_ZIP) {
-                packageManager.importPackage(uri).getOrThrow()
+                packageManager.importPackage(
+                    uri = uri,
+                    saveToSavedThemes = true,
+                    overwriteExisting = true,
+                    preferredName = displayName,
+                ).getOrThrow()
                 val localId = "local_${UUID.randomUUID().toString().take(8)}"
                 val extractedVideo = extractOptionalVideoFromAzukiZip(context, uri, localId)
                 ThemeStoreRepository.setActiveStoreTheme(
@@ -196,6 +207,7 @@ internal object ExternalThemePackageAdapter {
                     author = "本地导入",
                     previewUrl = "",
                     packageManager = packageManager,
+                    saveToSavedThemes = true,
                 )
             } ?: error("无法读取所选文件")
         }
@@ -229,6 +241,7 @@ internal object ExternalThemePackageAdapter {
         author: String,
         previewUrl: String,
         packageManager: ThemePackageManager,
+        saveToSavedThemes: Boolean = false,
     ): ThemeApplySummary {
         val tempDir = File(context.cacheDir, "ext_theme_extract/${UUID.randomUUID()}").apply { mkdirs() }
         try {
@@ -288,7 +301,10 @@ internal object ExternalThemePackageAdapter {
                 ExternalPackageFormat.AZUKI_ZIP -> error("Unexpected format")
             }
 
-            packageManager.applyAdaptedTheme(name = displayName) { current ->
+            packageManager.applyAdaptedTheme(
+                name = displayName,
+                saveToSavedThemes = saveToSavedThemes,
+            ) { current ->
                 applyMappedToExportData(current, mapped)
             }.getOrThrow()
 
@@ -343,21 +359,11 @@ internal object ExternalThemePackageAdapter {
         mapped.paletteStyle?.let { next = next.copy(paletteStyle = it, customMode = it) }
         mapped.materialVersion?.let { next = next.copy(materialVersion = it) }
 
-        if (mapped.keyColor != null) {
-            val lightColor = mapped.keyColor
-            val darkColor = mapped.keyColorDark ?: lightColor
-            next = next.copy(
-                appTheme = "12", // AppThemeMode.Custom
-                cPrimary = lightColor,
-                cNPrimary = darkColor,
-                useMiuixMonet = true,
-            )
-        } else if (mapped.useDynamicColor) {
-            next = next.copy(
-                appTheme = if (next.appTheme == "wenku8") "wenku8" else "0",
-                useMiuixMonet = true,
-            )
-        }
+        // 应用主题时不自动开启「自定义主题色」或强切自定义色，保持当前配色开关关闭
+        next = next.copy(
+            useMiuixMonet = false,
+            appTheme = if (next.appTheme == "12") "0" else next.appTheme,
+        )
 
         val hasBg = mapped.bgLightPath != null || mapped.bgDarkPath != null || mapped.videoWallpaperPath != null
         if (hasBg) {

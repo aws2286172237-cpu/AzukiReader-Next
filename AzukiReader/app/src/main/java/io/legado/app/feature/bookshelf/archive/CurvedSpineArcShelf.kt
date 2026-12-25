@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -145,10 +146,12 @@ fun CurvedSpineArcShelf(
         }
     }
 
-    val coverWidth = 132.dp
-    val coverHeight = 218.dp
-    val baseSpineWidth = 26.dp
-    val dragStepPx = with(density) { 46.dp.toPx() }.coerceAtLeast(1f)
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp || configuration.screenHeightDp < 540
+    val coverWidth = if (isLandscape) 94.dp else 132.dp
+    val coverHeight = if (isLandscape) 148.dp else 218.dp
+    val baseSpineWidth = if (isLandscape) 22.dp else 26.dp
+    val dragStepPx = with(density) { (if (isLandscape) 38.dp else 46.dp).toPx() }.coerceAtLeast(1f)
 
     val draggableState = remember(count, infiniteLoop, dragStepPx) {
         DraggableState { deltaPx ->
@@ -200,13 +203,13 @@ fun CurvedSpineArcShelf(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 28.dp, bottom = 2.dp),
+            .padding(top = if (isLandscape) 2.dp else 28.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(254.dp)
+                .height(if (isLandscape) 164.dp else 254.dp)
                 .clipToBounds()
                 .draggable(
                     state = draggableState,
@@ -215,15 +218,29 @@ fun CurvedSpineArcShelf(
                 ),
             contentAlignment = Alignment.CenterStart,
         ) {
-            // 选中书固定排在最左侧第一位完整展示封面，后续书脊向右弧形纵深排开；滑过的上一本从左侧淡出隐藏
+            // 选中书固定排在最左侧第一位完整展示封面，后续书脊向右弧形纵深排开；横屏自动水平居中整排书架
             val rightSpanSlots = 14
             val lanes = remember(poolCenter, count, infiniteLoop) {
                 val raw = ((poolCenter - 1)..(poolCenter + rightSpanSlots)).toList()
                 if (infiniteLoop && count > 1) raw
                 else raw.filter { it in 0 until count }
             }
-            val firstBookLeftDp = 20f
             val firstStepDp = coverWidth.value + 16f
+            val visibleRightSlots = if (infiniteLoop && count > 1) rightSpanSlots else (count - 1).coerceIn(0, rightSpanSlots)
+            val arcTailSpan = when {
+                visibleRightSlots <= 0 -> 0f
+                visibleRightSlots == 1 -> firstStepDp + baseSpineWidth.value
+                else -> {
+                    val k = (visibleRightSlots - 1).toFloat()
+                    firstStepDp + 28.5f * ((1f - 0.88f.pow(k)) / (1f - 0.88f)) + baseSpineWidth.value
+                }
+            }
+            val totalArcWidthDp = maxOf(coverWidth.value, arcTailSpan)
+            val firstBookLeftDp = if (isLandscape && maxWidth.value > totalArcWidthDp + 40f) {
+                ((maxWidth.value - totalArcWidthDp) / 2f).coerceAtLeast(20f)
+            } else {
+                20f
+            }
 
             lanes.forEach { lane ->
                 key(lane) {
@@ -345,7 +362,7 @@ fun CurvedSpineArcShelf(
             onPrevious = { settleTo(centerLane - 1) },
             onNext = { settleTo(centerLane + 1) },
             onClick = { onOpen(safeActiveIdx) },
-            topPadding = 36.dp,
+            topPadding = if (isLandscape) 8.dp else 36.dp,
             bottomPadding = 2.dp,
         )
     }

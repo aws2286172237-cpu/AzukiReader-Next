@@ -308,7 +308,7 @@ fun ThemeStoreSheet(
                     }
                 }
 
-                // Prominent quick actions: Upload & Import
+                // Prominent quick actions: Upload & Import (both share identical glass surface, blur & opacity)
                 item(key = "quick_actions") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -316,13 +316,7 @@ fun ThemeStoreSheet(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(if (isEInk) 6.dp else 14.dp),
-                            color = when {
-                                isEInk -> EinkDesign.ink(isDark)
-                                hasWallpaper -> LegadoTheme.colorScheme.primaryContainer.copy(
-                                    alpha = (storeThemeAlpha + 0.22f).coerceIn(0.68f, 0.92f)
-                                )
-                                else -> LegadoTheme.colorScheme.primaryContainer
-                            },
+                            color = effectiveCardBg,
                             border = effectiveCardBorder,
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
@@ -339,15 +333,15 @@ fun ThemeStoreSheet(
                                 AppIcon(
                                     imageVector = Icons.Rounded.CloudUpload,
                                     contentDescription = null,
-                                    tint = if (isEInk) EinkDesign.paper(isDark) else LegadoTheme.colorScheme.onPrimaryContainer,
+                                    tint = LegadoTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 AppText(
-                                    text = "上传当前主题",
+                                    text = "上传主题包",
                                     style = LegadoTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isEInk) EinkDesign.paper(isDark) else LegadoTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.Medium,
+                                    color = LegadoTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -501,8 +495,8 @@ fun ThemeStoreSheet(
                         item(key = "empty_online") {
                             StoreEmptyCard(
                                 title = "当前来源暂无主题",
-                                message = "点击右上角「上传」按钮即可将你正在使用的主题（含动态壁纸与半透明配置）直接上传上架到 AzukiReader 社区商店，所有人都能立刻下载使用！",
-                                primaryActionLabel = "上传当前主题到商店",
+                                message = "点击「上传主题包」可选择你做好的本地 .zip 主题包或已保存主题，直接上架到 AzukiReader 主题商店，让所有人下载使用！",
+                                primaryActionLabel = "上传主题包到商店",
                                 onPrimaryAction = {
                                     showUploadDialog = true
                                 },
@@ -537,9 +531,9 @@ fun ThemeStoreSheet(
                                                 val applyRes = ThemeStoreRepository.applyDownloadedTheme(record, packageManager)
                                             applyRes.onSuccess { summary ->
                                                 val tip = if (summary.hasUnsupportedVideoOnly) {
-                                                    "已应用「${record.name}」配色（视频壁纸暂不支持），已保存到主题列表"
+                                                    "已应用「${record.name}」配色（视频壁纸暂不支持）"
                                                 } else {
-                                                    "已应用主题：${record.name}（已保存到主题列表）"
+                                                    "已应用主题：${record.name}"
                                                 }
                                                 Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
                                                 onThemeApplied()
@@ -861,7 +855,6 @@ fun ThemeStoreSheet(
 
     if (showUploadDialog) {
         UploadThemeSheet(
-            defaultThemeName = activeStoreTheme.name.ifBlank { "我的主题" },
             packageManager = packageManager,
             onDismiss = { showUploadDialog = false },
             onUploaded = {
@@ -1226,14 +1219,24 @@ private fun AddCustomSourceDialog(
 
 @Composable
 private fun UploadThemeSheet(
-    defaultThemeName: String,
     packageManager: ThemePackageManager,
     onDismiss: () -> Unit,
     onUploaded: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf(defaultThemeName) }
+    // 0 = 选择本地已导出的主题包 (.zip), 1 = 从「已保存的主题」中选择
+    var sourceTab by remember { mutableIntStateOf(0) }
+    var selectedLocalUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var selectedLocalFileName by remember { mutableStateOf("") }
+    var savedThemes by remember { mutableStateOf<List<io.legado.app.help.config.SavedTheme>>(emptyList()) }
+    var selectedSavedTheme by remember { mutableStateOf<io.legado.app.help.config.SavedTheme?>(null) }
+
+    LaunchedEffect(Unit) {
+        savedThemes = runCatching { packageManager.loadSavedThemes() }.getOrDefault(emptyList())
+    }
+
+    var name by remember { mutableStateOf("") }
     var author by remember { mutableStateOf(ThemeStoreUploader.savedAuthor()) }
     var description by remember { mutableStateOf("") }
     var tags by remember { mutableStateOf("") }
@@ -1246,16 +1249,43 @@ private fun UploadThemeSheet(
     val fieldShape = RoundedCornerShape(14.dp)
     val fieldBg = LegadoTheme.colorScheme.surfaceContainerHigh
 
+    val pickZipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            selectedLocalUri = uri
+            val fileName = runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+            selectedLocalFileName = fileName.ifBlank { "已选择本地主题包" }
+            val inferredName = fileName.substringBeforeLast('.').trim()
+            if (name.isBlank() && inferredName.isNotBlank()) {
+                name = inferredName
+            }
+        }
+    }
+
     val pickPreviewLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) customPreviewUri = uri
     }
 
+    val resolvedUploadSource: ThemeUploadSource? = when (sourceTab) {
+        0 -> selectedLocalUri?.let { ThemeUploadSource.LocalPackageUri(it, selectedLocalFileName) }
+        else -> selectedSavedTheme?.let { ThemeUploadSource.SavedThemeEntry(it) }
+    }
+
     AppModalBottomSheet(
         show = true,
         onDismissRequest = { if (!isUploading) onDismiss() },
-        title = "分享 / 上传主题",
+        title = "上传主题包到商店",
     ) {
         Column(
             modifier = Modifier
@@ -1265,10 +1295,63 @@ private fun UploadThemeSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AppText(
-                text = "把当前壁纸、配色、透明度和模糊打包成主题，发给朋友或发布到社区商店。",
+                text = "选择你已做好的本地 .zip 主题包或已保存主题，直接上架到主题商店（无需切换当前使用的主题）。",
                 style = LegadoTheme.typography.bodySmall,
                 color = LegadoTheme.colorScheme.onSurfaceVariant,
             )
+
+            // 选择上传来源方式：本地 .zip 包 或 已保存的主题
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StoreFilterPill(
+                    label = "本地主题包 (.zip)",
+                    selected = sourceTab == 0,
+                    onClick = { sourceTab = 0 },
+                )
+                StoreFilterPill(
+                    label = "已保存的主题 (${savedThemes.size})",
+                    selected = sourceTab == 1,
+                    onClick = { sourceTab = 1 },
+                )
+            }
+
+            if (sourceTab == 0) {
+                MediumTonalButton(
+                    onClick = { pickZipLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                    icon = Icons.Rounded.FileOpen,
+                    selected = selectedLocalUri != null,
+                    text = if (selectedLocalUri != null) {
+                        "已选：$selectedLocalFileName（点击更换）"
+                    } else {
+                        "选择本地做好的 .zip 主题包"
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                if (savedThemes.isEmpty()) {
+                    AppText(
+                        text = "暂无已保存的主题，你可以先在「主题管理」保存主题，或切换到「本地主题包 (.zip)」选择文件。",
+                        style = LegadoTheme.typography.bodySmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(savedThemes, key = { it.name }) { saved ->
+                            val picked = selectedSavedTheme?.name == saved.name
+                            StoreFilterPill(
+                                label = saved.name,
+                                selected = picked,
+                                onClick = {
+                                    selectedSavedTheme = saved
+                                    if (name.isBlank() || savedThemes.any { it.name == name }) {
+                                        name = saved.name
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
             AppTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -1299,7 +1382,7 @@ private fun UploadThemeSheet(
             MediumTonalButton(
                 onClick = { pickPreviewLauncher.launch("image/*") },
                 icon = Icons.Rounded.Image,
-                text = if (customPreviewUri != null) "已选预览图（点击更换）" else "更换预览图（默认用当前壁纸）",
+                text = if (customPreviewUri != null) "已选预览图（点击更换）" else "自定义预览图（默认自动提取包内壁纸）",
                 modifier = Modifier.fillMaxWidth(),
             )
             Surface(
@@ -1382,22 +1465,28 @@ private fun UploadThemeSheet(
                 MediumTonalButton(
                     onClick = {
                         if (isUploading) return@MediumTonalButton
+                        val src = resolvedUploadSource
+                        if (src == null) {
+                            Toast.makeText(context, "请先选择要分享的主题包或已保存主题", Toast.LENGTH_SHORT).show()
+                            return@MediumTonalButton
+                        }
                         isUploading = true
-                        stageMessage = "正在打包分享文件..."
+                        stageMessage = "正在准备分享文件..."
                         scope.launch {
-                            val res = ThemeStoreUploader.exportAndShareCurrentTheme(
+                            val res = ThemeStoreUploader.shareThemeSource(
                                 context = context,
+                                source = src,
                                 themeName = name.ifBlank { "我的主题" },
                                 packageManager = packageManager,
                             )
                             isUploading = false
                             stageMessage = null
                             res.onFailure { err ->
-                                Toast.makeText(context, "打包失败：${err.localizedMessage}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "准备失败：${err.localizedMessage}", Toast.LENGTH_LONG).show()
                             }
                         }
                     },
-                    enabled = !isUploading,
+                    enabled = !isUploading && resolvedUploadSource != null,
                     icon = Icons.Rounded.Share,
                     text = "分享主题包",
                     modifier = Modifier.weight(1f),
@@ -1405,6 +1494,11 @@ private fun UploadThemeSheet(
                 MediumTonalButton(
                     onClick = {
                         if (isUploading) return@MediumTonalButton
+                        val src = resolvedUploadSource
+                        if (src == null) {
+                            Toast.makeText(context, "请先选择本地 .zip 主题包或已保存主题", Toast.LENGTH_SHORT).show()
+                            return@MediumTonalButton
+                        }
                         if (githubToken.isBlank()) {
                             showAdvanced = true
                             Toast.makeText(context, "请先在「高级设置」里填写 GitHub Token", Toast.LENGTH_SHORT).show()
@@ -1412,8 +1506,9 @@ private fun UploadThemeSheet(
                         }
                         isUploading = true
                         scope.launch {
-                            val res = ThemeStoreUploader.uploadCurrentThemeToGithubStore(
+                            val res = ThemeStoreUploader.uploadThemeSourceToGithubStore(
                                 context = context,
+                                source = src,
                                 input = ThemeUploadInput(
                                     name = name,
                                     author = author,
@@ -1436,7 +1531,7 @@ private fun UploadThemeSheet(
                             }
                         }
                     },
-                    enabled = !isUploading && name.isNotBlank(),
+                    enabled = !isUploading && resolvedUploadSource != null && name.isNotBlank(),
                     selected = true,
                     icon = Icons.Rounded.CloudUpload,
                     text = if (isUploading) "上传中..." else "上传上架",

@@ -89,7 +89,7 @@ fun ThemeManageScreen(
                 SplicedColumnGroup(title = stringResource(R.string.theme_store)) {
                     ClickableSettingItem(
                         title = "打开主题商店",
-                        description = "在线下载、导入本地包、分享或上传当前主题",
+                        description = "在线下载、导入本地包，或上传做好的主题包到商店",
                         onClick = { showThemeStore = true }
                     )
                 }

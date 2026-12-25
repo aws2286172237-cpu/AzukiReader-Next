@@ -551,22 +551,29 @@ private fun WineCaption(
     onRead: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    alignStart: Boolean = false,
 ) {
     val density = LocalDensity.current
     val glass = rememberShelfGlass()
     val fg = MaterialTheme.colorScheme.onSurface
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
     // 见山是 px 定尺的展示书架：字号按 dp 换算，不随系统字体缩放变化，保证与参考图 1:1。
-    val titleSize = with(density) { 25.dp.toSp() }
-    val titleLine = with(density) { 36.dp.toSp() }
-    val subSize = with(density) { 13.dp.toSp() }
-    val subLine = with(density) { 21.dp.toSp() }
-    val pillSize = with(density) { 14.dp.toSp() }
+    val titleSize = with(density) { (if (compact) 20.dp else 25.dp).toSp() }
+    val titleLine = with(density) { (if (compact) 27.dp else 36.dp).toSp() }
+    val subSize = with(density) { (if (compact) 12.dp else 13.dp).toSp() }
+    val subLine = with(density) { (if (compact) 18.dp else 21.dp).toSp() }
+    val pillSize = with(density) { (if (compact) 13.dp else 14.dp).toSp() }
     val percent = (book.progress.coerceIn(0f, 1f) * 100f).toInt()
     val line = listOfNotNull(book.author.takeIf { it.isNotBlank() }, "已读 $percent%").joinToString(" · ")
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    val hAlign = if (alignStart) Alignment.Start else Alignment.CenterHorizontally
+    val rowPad = if (alignStart) 0.dp else 29.dp
+    val subPad = if (alignStart) 0.dp else 24.dp
+    val btnHeight = if (compact) 40.dp else 46.dp
+    val moreSize = if (compact) 40.dp else 44.dp
+    Column(modifier, horizontalAlignment = hAlign) {
         Row(
-            modifier = Modifier.padding(horizontal = 29.dp),
+            modifier = Modifier.padding(horizontal = rowPad),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
@@ -589,29 +596,29 @@ private fun WineCaption(
             lineHeight = subLine,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = subPad),
         )
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (compact) 10.dp else 6.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
-                    .height(46.dp)
-                    .widthIn(min = 144.dp)
+                    .height(btnHeight)
+                    .widthIn(min = if (compact) 128.dp else 144.dp)
                     .shelfGlass(RoundedCornerShape(40.dp), glass)
                     .clickable(onClick = onRead)
-                    .padding(horizontal = 19.dp),
+                    .padding(horizontal = if (compact) 16.dp else 19.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.MenuBook,
                     contentDescription = null,
                     tint = fg,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
                 Text(
                     if (book.progress > 0f) "继续阅读" else "开始阅读",
@@ -622,7 +629,7 @@ private fun WineCaption(
             }
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(moreSize)
                     .shelfGlass(CircleShape, glass)
                     .clickable(onClick = onMore),
                 contentAlignment = Alignment.Center,
@@ -663,13 +670,18 @@ fun WineRedBigCoverShelf(
     val screenWidth = configuration.screenWidthDp.dp
     val screenHeight = configuration.screenHeightDp.dp
     val sub = MaterialTheme.colorScheme.onSurfaceVariant
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp && configuration.screenHeightDp < 540
+    val freeHeight = (screenHeight - topInset - bottomInset).coerceAtLeast(160.dp)
 
-    // 见山：--width:clamp(76px, min(54vw, (100vh - 预留 432px) / 1.44), 250px)
-    val coverWidth = minOf(screenWidth * 0.54f, (screenHeight - 432.dp) / 1.44f)
-        .coerceIn(76.dp, 250.dp)
+    // 竖屏沿用见山原比例；横屏空间扁平，改走左右双栏陈列，封面按可用视口高度舒适放大、右侧放书名与按钮不撞底栏
+    val coverWidth = if (isLandscape) {
+        ((freeHeight * 0.80f) / 1.44f).coerceIn(92.dp, 152.dp)
+    } else {
+        minOf(screenWidth * 0.54f, (screenHeight - 432.dp) / 1.44f).coerceIn(76.dp, 250.dp)
+    }
     val coverHeight = coverWidth * 1.44f
     val thickness = coverWidth * 0.11f
-    val railHeight = coverHeight + 55.dp
+    val railHeight = if (isLandscape) coverHeight + 18.dp else coverHeight + 55.dp
 
     // 切书进度：0 = 当前书居中；>0 正切到下一本；<0 切到上一本。
     val progress = remember { Animatable(0f) }
@@ -685,8 +697,8 @@ fun WineRedBigCoverShelf(
     val travelPx = with(density) { coverWidth.toPx() }
     val flingPx = with(density) { 900.dp.toPx() }
     val screenPx = with(density) { screenWidth.toPx() }
-    val outPx = screenPx * 0.78f
-    val inPx = screenPx * 0.72f
+    val outPx = if (isLandscape) with(density) { (coverWidth * 1.65f).toPx() } else screenPx * 0.78f
+    val inPx = if (isLandscape) with(density) { (coverWidth * 1.55f).toPx() } else screenPx * 0.72f
     val book = books[index]
     val neighborIndex = index + if (page > 0f) 1 else -1
     val neighbor = books.getOrNull(neighborIndex)
@@ -723,13 +735,122 @@ fun WineRedBigCoverShelf(
     val spineColor = aura ?: if (dark) Color(0xFF3B4550) else Color(0xFF5B6B7A)
     val pagesColor = if (dark) Color(0xFFD8D0C2) else Color(0xFFF6F0E6)
 
-    val freeHeight = (screenHeight - topInset - bottomInset).coerceAtLeast(0.dp)
+    val captionMoving = dragging || a > 0.001f
+    val captionAlpha = remember { Animatable(1f) }
+    LaunchedEffect(captionMoving) {
+        if (captionMoving) {
+            captionAlpha.animateTo(0f, tween(90, easing = LinearEasing))
+        } else {
+            captionAlpha.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        }
+    }
+    val dragGestureModifier = Modifier.pointerInput(books.size, travelPx) {
+        var tracker = VelocityTracker()
+        detectHorizontalDragGestures(
+            onDragStart = {
+                tracker = VelocityTracker()
+                dragging = true
+                dragPage = progress.value
+            },
+            onDragEnd = { settle(tracker.calculateVelocity().x) },
+            onDragCancel = { settle(0f) },
+        ) { change, amount ->
+            change.consume()
+            tracker.addPosition(change.uptimeMillis, change.position)
+            val inc = -amount / travelPx
+            val at = latestIndex
+            val blocked = inc > 0f && at >= books.lastIndex || inc < 0f && at <= 0
+            dragPage = (dragPage + if (blocked) inc * 0.18f else inc).coerceIn(-1f, 1f)
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = freeHeight),
         contentAlignment = Alignment.Center,
     ) {
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(dragGestureModifier)
+                    .padding(horizontal = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(coverWidth + thickness * 2 + 52.dp)
+                        .height(railHeight)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(coverWidth + thickness * 2)
+                            .height(coverHeight)
+                            .graphicsLayer {
+                                translationX = -dir * outPx * a
+                                alpha = 1f - 0.9f * ((a - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                            },
+                    ) {
+                        BookModel3D(
+                            angleDeg = restAngle * (1f - a) - 8f * a,
+                            coverWidth = coverWidth,
+                            coverHeight = coverHeight,
+                            thickness = thickness,
+                            spineColor = spineColor,
+                            pagesColor = pagesColor,
+                            onClick = { onBookClick(book) },
+                            onLongClick = onBookLongClick?.let { cb -> { cb(book) } },
+                            cover = { m -> cover(book, m) },
+                        )
+                    }
+                    if (a > 0.001f && neighbor != null) {
+                        Box(
+                            Modifier
+                                .width(coverWidth + thickness * 2)
+                                .height(coverHeight)
+                                .graphicsLayer {
+                                    translationX = dir * inPx * (1f - a)
+                                    alpha = (a / 0.3f).coerceIn(0f, 1f)
+                                },
+                        ) {
+                            BookModel3D(
+                                angleDeg = dir * 26f * (1f - a),
+                                coverWidth = coverWidth,
+                                coverHeight = coverHeight,
+                                thickness = thickness,
+                                spineColor = spineColor,
+                                pagesColor = pagesColor,
+                                onClick = {},
+                                onLongClick = null,
+                                cover = { m -> cover(neighbor, m) },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(24.dp))
+                Column(
+                    modifier = Modifier.widthIn(min = 200.dp, max = 360.dp),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    key(index) {
+                        WineCaption(
+                            book = book,
+                            onRead = { onBookClick(book) },
+                            onMore = { onBookLongClick?.invoke(book) },
+                            compact = true,
+                            alignStart = true,
+                            modifier = Modifier.graphicsLayer { alpha = captionAlpha.value },
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    ShelfDots(count = books.size, current = index, dark = dark, sub = sub)
+                }
+            }
+        } else {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -739,25 +860,7 @@ fun WineRedBigCoverShelf(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(railHeight)
-                    .pointerInput(books.size, travelPx) {
-                        var tracker = VelocityTracker()
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                tracker = VelocityTracker()
-                                dragging = true
-                                dragPage = progress.value
-                            },
-                            onDragEnd = { settle(tracker.calculateVelocity().x) },
-                            onDragCancel = { settle(0f) },
-                        ) { change, amount ->
-                            change.consume()
-                            tracker.addPosition(change.uptimeMillis, change.position)
-                            val inc = -amount / travelPx
-                            val at = latestIndex
-                            val blocked = inc > 0f && at >= books.lastIndex || inc < 0f && at <= 0
-                            dragPage = (dragPage + if (blocked) inc * 0.18f else inc).coerceIn(-1f, 1f)
-                        }
-                    },
+                    .then(dragGestureModifier),
                 contentAlignment = Alignment.Center,
             ) {
                 // 当前书：按参考录屏前 1 秒——保持朝前、整本随手指平移出屏，只在离开画面前略微淡出。
@@ -811,15 +914,6 @@ fun WineRedBigCoverShelf(
 
             // 见山 .caption：说明文字固定居中、不跟书平移——拖动 / 吸附动画中原地快速渐隐，
             // 吸附到新书后再原地渐显；内容绑定已吸附的 index，连滑不会残留旧书名。
-            val captionMoving = dragging || a > 0.001f
-            val captionAlpha = remember { Animatable(1f) }
-            LaunchedEffect(captionMoving) {
-                if (captionMoving) {
-                    captionAlpha.animateTo(0f, tween(90, easing = LinearEasing))
-                } else {
-                    captionAlpha.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
-                }
-            }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 key(index) {
                     WineCaption(
@@ -834,6 +928,7 @@ fun WineRedBigCoverShelf(
             // 见山 .dots：胶囊下方 16px，页点随当前书切换
             Spacer(Modifier.height(16.dp))
             ShelfDots(count = books.size, current = index, dark = dark, sub = sub)
+        }
         }
     }
 }
@@ -941,12 +1036,22 @@ fun MangaHeroShelf(
 
     // 主屏横向留边（systemBars ∪ displayCutout）的反向出血，消掉封面两侧白边。
     val systemBleed = systemHorizontalBleed()
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp || configuration.screenHeightDp < 520
+    val screenHeight = configuration.screenHeightDp.dp
 
-    // 参考图实测（屏宽 370px）：hero 高 484px；书架封面宽 102px、高 136px、间距 11px、圆角 10px。
-    val heroHeight = (screenWidth * 1.31f).coerceAtMost(configuration.screenHeightDp.dp * 0.62f)
+    // 参考图实测（屏宽 370px）：hero 高 484px；横屏按视口高度定尺，防止封面巨大、顶栏/底栏互撞。
+    val heroHeight = if (isLandscape) {
+        (screenHeight * 0.54f).coerceIn(176.dp, 250.dp)
+    } else {
+        (screenWidth * 1.31f).coerceAtMost(screenHeight * 0.62f)
+    }
     val sidePadding = 16.dp
     val hotGap = 11.dp
-    val hotCoverWidth = (screenWidth - sidePadding * 2 - hotGap * 2) * 0.301f
+    val hotCoverWidth = if (isLandscape) {
+        (screenHeight * 0.25f).coerceIn(84.dp, 114.dp)
+    } else {
+        ((screenWidth - sidePadding * 2 - hotGap * 2) * 0.301f).coerceIn(88.dp, 134.dp)
+    }
     val hotCoverHeight = hotCoverWidth * 1.33f
     // 「书架」区内容高：标题/「更多」行约 40dp + 12dp + 封面 + 8dp + 书名 17dp + 底部 22dp。
     val shelfBottom = 22.dp
@@ -955,8 +1060,8 @@ fun MangaHeroShelf(
     val boxHeight = heroHeight + shelfHeight
 
     // 文字按参考图的 px 定尺（dp → sp），不受系统字体缩放影响。
-    val titleSize = with(density) { 25.dp.toSp() }
-    val titleLine = with(density) { 33.dp.toSp() }
+    val titleSize = with(density) { (if (isLandscape) 20.dp else 25.dp).toSp() }
+    val titleLine = with(density) { (if (isLandscape) 26.dp else 33.dp).toSp() }
     val metaSize = with(density) { 12.5.dp.toSp() }
     val metaLine = with(density) { 17.dp.toSp() }
     val introSize = with(density) { 12.dp.toSp() }
@@ -1007,8 +1112,14 @@ fun MangaHeroShelf(
     val wallpaperSurfaceAlpha = if (hasCustomWallpaper) {
         (appThemeSettings.containerOpacity.coerceIn(25, 88) / 100f).coerceIn(0.38f, 0.76f)
     } else 1f
-    // 启用商店主题壁纸时采用精致玻璃卡片式 Hero（不贴满全屏大图盖住动态壁纸，也不撞状态栏或下方书籍列表）
-    val effectiveHeroHeight = if (hasCustomWallpaper) 236.dp else heroHeight
+    // MainScreen 已全屏边到边绘制（含横屏挖孔侧），此处仅抵消网格自身横向 padding，前景内容统一留出挖孔安全边距
+    val appliedBleed = horizontalBleed
+    val contentSidePadding = sidePadding + systemBleed
+    val effectiveHeroHeight = when {
+        hasCustomWallpaper && isLandscape -> (screenHeight * 0.42f).coerceIn(144.dp, 176.dp)
+        hasCustomWallpaper -> 236.dp
+        else -> heroHeight
+    }
     val effectiveBoxHeight = effectiveHeroHeight + shelfHeight
     val heroPx = with(density) { effectiveHeroHeight.toPx() }
     val fadeStartPx = heroPx * 0.38f
@@ -1021,7 +1132,7 @@ fun MangaHeroShelf(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalBleed(horizontalBleed + systemBleed)
+            .horizontalBleed(appliedBleed)
             .onGloballyPositioned { onTopChanged(it.positionInWindow().y) }
             .height(effectiveBoxHeight),
     ) {
@@ -1037,12 +1148,14 @@ fun MangaHeroShelf(
             val pageSurface by animateColorAsState(pageScheme.surface, colorTween, label = "mangaPageSurface")
             if (hasCustomWallpaper) {
                 val glassBg = LegadoTheme.colorScheme.surfaceContainer.copy(alpha = wallpaperSurfaceAlpha)
-                val glassShape = RoundedCornerShape(22.dp)
+                val glassShape = RoundedCornerShape(if (isLandscape) 18.dp else 22.dp)
+                val cardThumbW = if (isLandscape) 82.dp else 106.dp
+                val cardThumbH = if (isLandscape) 114.dp else 148.dp
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .height(effectiveHeroHeight)
-                        .padding(horizontal = sidePadding, vertical = 8.dp)
+                        .padding(horizontal = contentSidePadding, vertical = if (isLandscape) 4.dp else 8.dp)
                         .clip(glassShape)
                         .background(glassBg)
                         .border(
@@ -1054,7 +1167,7 @@ fun MangaHeroShelf(
                             onClick = { onBookClick(book) },
                             onLongClick = { onBookLongClick?.invoke(book) },
                         )
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 10.dp else 14.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -1062,13 +1175,13 @@ fun MangaHeroShelf(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(106.dp)
-                                .height(148.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .width(cardThumbW)
+                                .height(cardThumbH)
+                                .clip(RoundedCornerShape(if (isLandscape) 10.dp else 12.dp))
                         ) {
                             cover(book, Modifier.fillMaxSize())
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(if (isLandscape) 14.dp else 16.dp))
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.Center,
@@ -1076,17 +1189,17 @@ fun MangaHeroShelf(
                             Text(
                                 text = book.title,
                                 color = LegadoTheme.colorScheme.onSurface,
-                                fontSize = with(density) { 20.dp.toSp() },
-                                lineHeight = with(density) { 26.dp.toSp() },
+                                fontSize = with(density) { (if (isLandscape) 17.dp else 20.dp).toSp() },
+                                lineHeight = with(density) { (if (isLandscape) 22.dp else 26.dp).toSp() },
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 2,
+                                maxLines = if (isLandscape) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val percent = (book.progress.coerceIn(0f, 1f) * 100f).toInt()
                             val meta = listOfNotNull(book.author.takeIf { it.isNotBlank() }, "已读 $percent%")
                                 .joinToString(" · ")
                             if (meta.isNotEmpty()) {
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(if (isLandscape) 4.dp else 6.dp))
                                 Text(
                                     text = meta,
                                     color = LegadoTheme.colorScheme.onSurfaceVariant,
@@ -1097,17 +1210,17 @@ fun MangaHeroShelf(
                                 )
                             }
                             if (book.intro.isNotBlank()) {
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(if (isLandscape) 4.dp else 6.dp))
                                 Text(
                                     text = book.intro.trim(),
                                     color = LegadoTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
                                     fontSize = introSize,
                                     lineHeight = introLine,
-                                    maxLines = 3,
+                                    maxLines = if (isLandscape) 2 else 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(if (isLandscape) 8.dp else 10.dp))
                             MangaDots(
                                 count = books.size,
                                 current = page,
@@ -1156,12 +1269,12 @@ fun MangaHeroShelf(
                         }
                 )
                 // 文字区随封面一起平移：书名、作者·进度、简介、页点都在页内，底对齐 hero 底边。
-                Box(Modifier.fillMaxWidth().height(heroHeight)) {
+                Box(Modifier.fillMaxWidth().height(effectiveHeroHeight)) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                            .padding(horizontal = contentSidePadding + 8.dp, vertical = if (isLandscape) 12.dp else 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -1171,14 +1284,14 @@ fun MangaHeroShelf(
                             lineHeight = titleLine,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = if (isLandscape) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         val percent = (book.progress.coerceIn(0f, 1f) * 100f).toInt()
                         val meta = listOfNotNull(book.author.takeIf { it.isNotBlank() }, "已读 $percent%")
                             .joinToString(" · ")
                         if (meta.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(if (isLandscape) 4.dp else 6.dp))
                             Text(
                                 text = meta,
                                 color = pageScheme.onSurface.copy(alpha = 0.72f),
@@ -1190,19 +1303,19 @@ fun MangaHeroShelf(
                             )
                         }
                         if (book.intro.isNotBlank()) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(if (isLandscape) 4.dp else 6.dp))
                             Text(
                                 text = book.intro.trim(),
                                 color = pageScheme.onSurfaceVariant,
                                 fontSize = introSize,
                                 lineHeight = introLine,
                                 textAlign = TextAlign.Center,
-                                maxLines = 2,
+                                maxLines = if (isLandscape) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         // 页点叠在这段留白里（参考图：简介底到页点约 20px、页点距 hero 底 18px）
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(if (isLandscape) 18.dp else 26.dp))
                     }
                     MangaDots(
                         count = books.size,
@@ -1210,7 +1323,7 @@ fun MangaHeroShelf(
                         color = pageScheme.onSurface,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 17.dp),
+                            .padding(bottom = if (isLandscape) 10.dp else 17.dp),
                     )
                 }
             }
@@ -1232,7 +1345,7 @@ fun MangaHeroShelf(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = sidePadding, end = sidePadding, top = 14.dp),
+                    .padding(start = contentSidePadding, end = contentSidePadding, top = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -1266,7 +1379,7 @@ fun MangaHeroShelf(
             }
             Spacer(Modifier.height(12.dp))
             LazyRow(
-                contentPadding = PaddingValues(horizontal = sidePadding),
+                contentPadding = PaddingValues(horizontal = contentSidePadding),
                 horizontalArrangement = Arrangement.spacedBy(hotGap),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1293,7 +1406,7 @@ fun MangaHeroShelf(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = book.title,
-                            color = onSurface.copy(alpha = 0.92f),
+                            color = shelfTextColor.copy(alpha = 0.92f),
                             fontSize = hotTitleSize,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
