@@ -1714,15 +1714,13 @@ private fun BookshelfTopBar(
         else -> lerp(LegadoTheme.colorScheme.surfaceContainerHigh, Color(0xFF262629).copy(alpha = 0.76f), effectiveProgress)
     }
     val effectiveHasWallpaper = hasImageBg || io.legado.app.ui.theme.LocalAppBackgroundRendered.current
-    val useWhiteScrolledInk = !flatUi && !effectiveHasWallpaper && (isDark || lightContentAtRest > 0.005f)
-    val inkProgress = if (isDark) contentProgress else lightContentAtRest
-    val titleColor = if (useWhiteScrolledInk && inkProgress > 0.005f) {
-        lerp(LegadoTheme.colorScheme.onSurface, Color.White, inkProgress)
+    val titleColor = if (!flatUi && !effectiveHasWallpaper && contentProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurface, Color.White, contentProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (useWhiteScrolledInk && inkProgress > 0.005f) {
-        lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), inkProgress)
+    val subtitleColor = if (!flatUi && !effectiveHasWallpaper && contentProgress > 0.005f) {
+        lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), contentProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
     }

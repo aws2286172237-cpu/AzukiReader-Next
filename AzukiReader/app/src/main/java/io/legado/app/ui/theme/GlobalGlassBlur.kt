@@ -362,22 +362,7 @@ fun ApplyPopupWindowGlassBlur(
                 }
             }
         } else {
-            val root = view.rootView
-            val wm = view.context.getSystemService(WindowManager::class.java)
-            val lp = root.layoutParams as? WindowManager.LayoutParams
-            if (wm != null && lp != null) {
-                runCatching {
-                    val supported = wm.isCrossWindowBlurEnabled
-                    if (enabled && supported && blurPx > 0) {
-                        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                        lp.blurBehindRadius = (blurPx * 0.85f).roundToInt().coerceIn(1, 100)
-                    } else {
-                        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                        lp.blurBehindRadius = 0
-                    }
-                    wm.updateViewLayout(root, lp)
-                }
-            }
+            // PopupLayout 不得设置 FLAG_BLUR_BEHIND，否则会把菜单之外的整屏背景糊掉并在圆角外露矩形模糊框
         }
         onDispose {
             if (dialogWindow != null && enabled) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -37,6 +38,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -240,21 +242,21 @@ fun RoundDropdownMenu(
         }
         wantUnifiedGlassMenu -> {
             val colorScheme = rememberOpaqueColorScheme()
-            val glassShape = RoundedCornerShape(20.dp)
+            val glassShape = RoundedCornerShape(18.dp)
+            val cleanGlassBg = resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = false, isDark = isDark)
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = glassShape,
                 tonalElevation = 0.dp,
-                shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark)),
-                containerColor = popupContainerColor,
+                shadowElevation = 0.dp,
+                border = BorderStroke(
+                    0.75.dp,
+                    if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                ),
+                containerColor = cleanGlassBg,
             ) {
-                ApplyPopupWindowGlassBlur(
-                    enabled = hasRealOverlayBlur,
-                    blurRadiusDp = overlayBlurDp,
-                )
                 ProvideAppDensity {
                     MaterialExpressiveTheme(
                         colorScheme = colorScheme,
@@ -264,6 +266,7 @@ fun RoundDropdownMenu(
                     ) {
                         CompositionLocalProvider(LocalGlassPopupContent provides true) {
                             Column(
+                                modifier = Modifier.widthIn(min = 196.dp),
                                 verticalArrangement = Arrangement.spacedBy(verticalSpacing)
                             ) {
                                 content(onDismissRequest)
@@ -423,20 +426,20 @@ fun RoundDropdownMenuLazy(
 
     if (wantUnifiedGlassMenu) {
         val colorScheme = rememberOpaqueColorScheme()
+        val cleanGlassBg = resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = false, isDark = isDark)
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             tonalElevation = 0.dp,
-            shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, resolveVideoGlassBorderBrush(isDark)),
-            containerColor = popupContainerColor,
+            shadowElevation = 0.dp,
+            border = BorderStroke(
+                0.75.dp,
+                if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+            ),
+            containerColor = cleanGlassBg,
         ) {
-            ApplyPopupWindowGlassBlur(
-                enabled = hasRealOverlayBlur,
-                blurRadiusDp = overlayBlurDp,
-            )
             ProvideAppDensity {
                 MaterialExpressiveTheme(
                     colorScheme = colorScheme,

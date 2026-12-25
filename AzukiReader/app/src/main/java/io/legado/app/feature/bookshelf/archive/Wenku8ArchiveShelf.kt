@@ -54,13 +54,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.*
 
-/** 1:1 实体书立体书架投影几何参数（更修长挺拔的实体书比例 + 自然高低层次 + 温和透视排布）。 */
+/** 1:1 实体书立体书架投影几何参数（修长挺拔实体书比例 + 自然高低与胖瘦厚薄层次）。 */
 internal object ArchiveShelfGeometry {
-    const val depthX = .65f
-    const val depthY = -.23f
-    fun spine(width: Float, scale: Float = 1f) = ((width * .056f).coerceIn(19f, 24f) * scale)
-    fun cover(width: Float, scale: Float = 1f) = ((width * .33f).coerceIn(102f, 130f) * scale)
-    fun height(cover: Float) = cover * 1.54f
+    const val depthX = .62f
+    const val depthY = -.22f
+    fun spine(width: Float, scale: Float = 1f) = ((width * .054f).coerceIn(18f, 23f) * scale)
+    fun cover(width: Float, scale: Float = 1f) = ((width * .35f).coerceIn(112f, 140f) * scale)
+    fun height(cover: Float) = cover * 1.62f
     fun baseY(cover: Float, height: Float) = -cover * depthY + height * .46f + 10f
     // 柔和的透视底线（左略高远、右略低近），所有立书脚底紧贴同一架面，不再出现生硬大抛物线。
     fun rail(distance: Float): Float = distance.coerceIn(-7f, 7f) * 1.65f
@@ -70,15 +70,27 @@ internal object ArchiveShelfGeometry {
         val lift = weight * weight * (3 - 2 * weight)
         return Offset(-pull * depthX, baseY(cover, height) - pull * depthY - height * .44f * lift)
     }
-    /** 确定性的自然书高错落系数（0.87..1.04），底边严格对齐同一架面，顶边形成参考图自然高低层次。 */
+    /** 确定性的自然书高错落系数（0.85..1.05），底边严格对齐同一架面，顶边自然高低有致。 */
     fun heightFactor(bookKey: Any, lane: Int, count: Int, infiniteLoop: Boolean): Float {
+        if (count == 1) return 1.0f
         val seed = if (infiniteLoop && count <= 4) {
             (bookKey.hashCode() * 31) xor (lane * 1103515245 + 12345)
         } else {
             bookKey.hashCode() * 31 + 17
         }
         val bucket = ((seed ushr 4) and 0xFF) / 255f
-        return 0.87f + bucket * 0.17f
+        return 0.85f + bucket * 0.20f
+    }
+    /** 确定性的自然胖瘦（书脊厚薄）系数（0.74..1.32），与高度独立分布，还原真实实体书架厚薄参差感。 */
+    fun thicknessFactor(bookKey: Any, lane: Int, count: Int, infiniteLoop: Boolean): Float {
+        if (count == 1) return 0.96f
+        val seed = if (infiniteLoop && count <= 4) {
+            (bookKey.hashCode() * 131) xor (lane * 1664525 + 1013904223)
+        } else {
+            bookKey.hashCode() * 131 + 97
+        }
+        val bucket = ((seed ushr 7) and 0xFF) / 255f
+        return 0.74f + bucket * 0.58f
     }
     fun contains(point: Offset, spine: Float, cover: Float, height: Float): Boolean {
         val dx = cover * depthX
@@ -193,14 +205,39 @@ fun Wenku8ArchiveShelf(
                 .fillMaxWidth()
         ) {
             val width = maxWidth.value
-            val spine = ArchiveShelfGeometry.spine(width, viewportScale)
-            val cover = ArchiveShelfGeometry.cover(width, viewportScale)
-            val height = ArchiveShelfGeometry.height(cover)
-            val pitch = if (effects.shelf3d) spine + 10f * viewportScale else cover + 24f
-            val rowHeight = if (effects.shelf3d) {
-                ArchiveShelfGeometry.baseY(cover, height) + height + 26f * viewportScale
+            val isSingleBook = count == 1
+            val baseSpine = ArchiveShelfGeometry.spine(width, viewportScale)
+            val spine = if (isSingleBook) baseSpine * 0.96f else baseSpine
+            val cover = if (isSingleBook) {
+                ArchiveShelfGeometry.cover(width, viewportScale) * 1.18f
             } else {
-                height + 18f
+                ArchiveShelfGeometry.cover(width, viewportScale)
+            }
+            val height = if (isSingleBook) cover * 1.56f else ArchiveShelfGeometry.height(cover)
+            val slotGap = 8.5f * viewportScale
+            fun spineForLane(lane: Int): Float {
+                if (isSingleBook) return spine
+                val idx = slotIndex(lane)
+                return baseSpine * ArchiveShelfGeometry.thicknessFactor(key(idx), lane, count, infiniteLoop)
+            }
+            fun stepForLane(lane: Int): Float = if (effects.shelf3d) spineForLane(lane) + slotGap else cover + 24f
+            fun cumulativeX(lane: Int): Float {
+                val baseLane = floor(focus).toInt()
+                val frac = focus - baseLane
+                var acc = -frac * stepForLane(baseLane)
+                if (lane > baseLane) {
+                    for (k in baseLane until lane) acc += stepForLane(k)
+                } else if (lane < baseLane) {
+                    for (k in lane until baseLane) acc -= stepForLane(k)
+                }
+                return acc
+            }
+            val pitch = if (effects.shelf3d) baseSpine + slotGap else cover + 24f
+            val singleTopPad = if (isLandscape) 14f else 22f
+            val rowHeight = when {
+                !effects.shelf3d -> height + 18f
+                isSingleBook -> singleTopPad + cover * -ArchiveShelfGeometry.depthY + height + 26f * viewportScale
+                else -> ArchiveShelfGeometry.baseY(cover, height) + height + 26f * viewportScale
             }
             val density = LocalDensity.current.density
             val footprint = spine + cover * ArchiveShelfGeometry.depthX
@@ -209,25 +246,34 @@ fun Wenku8ArchiveShelf(
             val leftAnchor = 20f + if (effects.shelf3d) pullOffset else 0f
             val center = when {
                 anchorLeft -> leftAnchor
+                effects.shelf3d && isSingleBook -> (width - footprint) / 2f
                 effects.shelf3d -> width / 2f - footprint / 2f + pullOffset
                 else -> (width - cover) / 2f
             }
             val clipLeftDp = 0f
             val clipLeftPx = clipLeftDp * density
-            val radius = ceil((width / 2 + footprint + cover) / pitch).toInt()
+            val radius = ceil((width / 2 + footprint + cover) / (pitch * 0.78f)).toInt()
             val lanes = remember(count, poolCenter, radius, infiniteLoop) {
                 if (count == 1) listOf(0)
                 else if (infiniteLoop) ((poolCenter - radius)..(poolCenter + radius + 1)).toList()
                 else ((poolCenter - radius)..(poolCenter + radius + 1)).filter { it in 0 until count }
             }
             fun position(lane: Int): Offset {
+                if (isSingleBook) {
+                    val arrival = ArchiveShelfEase.transform(entrance.value.coerceIn(0f, 1f))
+                    val x = center
+                    val y = if (effects.shelf3d) {
+                        singleTopPad + cover * -ArchiveShelfGeometry.depthY + (1f - arrival) * 14f
+                    } else 8f
+                    return Offset(x, y)
+                }
                 val distance = lane - focus
                 val crest = ArchiveShelfEase.transform(((entrance.value - .38f) / .62f).coerceIn(0f, 1f))
                 val origin = ArchiveShelfGeometry.origin(cover, height, ArchiveShelfGeometry.weight(distance) * crest)
                 val order = (distance + width / pitch / 2 + 2).coerceIn(0f, 16f)
                 val arrival = ArchiveShelfEase.transform(((entrance.value - order * .018f) / .52f).coerceIn(0f, 1f))
                 val assembly = 56 * (1 - arrival)
-                val x = if (effects.shelf3d) center + distance * pitch + origin.x + assembly * .62f
+                val x = if (effects.shelf3d) center + cumulativeX(lane) + origin.x + assembly * .62f
                 else (if (anchorLeft) leftAnchor else (width - cover) / 2f) + distance * pitch
                 val y = if (effects.shelf3d) origin.y + ArchiveShelfGeometry.rail(distance) - assembly * .24f else 8f
                 return Offset(x, y)
@@ -274,50 +320,71 @@ fun Wenku8ArchiveShelf(
                     Orientation.Horizontal, enabled = count > 1,
                     onDragStarted = { entrance.snapTo(1f) },
                     onDragStopped = { velocity -> settle(velocity = -velocity / density / pitch, minimumVelocity = 50f / pitch) })) {
-                if (effects.shelf3d && count == 1) {
+                if (effects.shelf3d && isSingleBook) {
                     Canvas(Modifier.fillMaxSize()) {
-                        val cx = (center - pullOffset + footprint / 2f) * density
-                        val cy = (ArchiveShelfGeometry.baseY(cover, height) + height + 10f * viewportScale) * density
-                        val outerW = footprint * 1.20f * density
-                        val outerH = cover * 0.22f * density
-                        drawOval(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.20f),
-                                    Color.Black.copy(alpha = 0.08f),
-                                    Color.Transparent,
+                        // 单本写实落地阴影：紧贴实体书底边（无悬空圆环/靶心割裂感），柔和向左下方投射
+                        val pos = position(0)
+                        val bx = pos.x * density
+                        val by = (pos.y + height) * density
+                        val sPx = spine * density
+                        val dxPx = cover * ArchiveShelfGeometry.depthX * density
+                        val dyPx = cover * -ArchiveShelfGeometry.depthY * density
+                        val spreadY = 14f * viewportScale * density
+                        val spreadLeft = 10f * viewportScale * density
+                        val ambientCast = Path().apply {
+                            moveTo(bx - spreadLeft, by + spreadY * 0.72f)
+                            lineTo(bx + sPx + 2f * density, by + sPx * .1f + spreadY)
+                            lineTo(bx + sPx + dxPx + 8f * density, by - dyPx + sPx * .1f + spreadY * 0.42f)
+                            lineTo(bx + sPx + dxPx, by - dyPx + sPx * .1f)
+                            lineTo(bx + sPx, by + sPx * .1f)
+                            lineTo(bx, by)
+                            close()
+                        }
+                        drawPath(
+                            path = ambientCast,
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Black.copy(alpha = 0.16f),
+                                    0.45f to Color.Black.copy(alpha = 0.08f),
+                                    0.80f to Color.Black.copy(alpha = 0.025f),
+                                    1.0f to Color.Transparent,
                                 ),
-                                center = Offset(cx, cy),
-                                radius = outerW / 2f,
+                                startY = by - dyPx,
+                                endY = by + spreadY + 2f * density,
                             ),
-                            topLeft = Offset(cx - outerW / 2f, cy - outerH / 2f),
-                            size = Size(outerW, outerH),
                         )
-                        val coreW = footprint * 0.88f * density
-                        val coreH = cover * 0.09f * density
-                        drawOval(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.34f),
-                                    Color.Black.copy(alpha = 0.12f),
-                                    Color.Transparent,
+                        val contactDrop = 4.2f * viewportScale * density
+                        val contactCast = Path().apply {
+                            moveTo(bx - 2f * density, by + contactDrop * 0.6f)
+                            lineTo(bx + sPx + 1f * density, by + sPx * .1f + contactDrop)
+                            lineTo(bx + sPx + dxPx + 1f * density, by - dyPx + sPx * .1f + contactDrop * 0.5f)
+                            lineTo(bx + sPx + dxPx, by - dyPx + sPx * .1f)
+                            lineTo(bx + sPx, by + sPx * .1f)
+                            lineTo(bx, by)
+                            close()
+                        }
+                        drawPath(
+                            path = contactCast,
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Black.copy(alpha = 0.30f),
+                                    0.55f to Color.Black.copy(alpha = 0.11f),
+                                    1.0f to Color.Transparent,
                                 ),
-                                center = Offset(cx, cy - 1.5f * density),
-                                radius = coreW / 2f,
+                                startY = by - dyPx * 0.8f,
+                                endY = by + contactDrop + 2f * density,
                             ),
-                            topLeft = Offset(cx - coreW / 2f, cy - 1.5f * density - coreH / 2f),
-                            size = Size(coreW, coreH),
                         )
                     }
                 } else if (effects.shelf3d) Canvas(Modifier.fillMaxSize()) {
-                    // 清透克制的双层纯黑底脚接触影（紧贴立书脚底，绝不产生斜纹条带）
+                    // 清透克制的双层纯黑底脚接触影（跟随每本书实际胖瘦宽度与累积坐标，紧贴脚底）
                     lanes.forEach { lane ->
                         val dist = lane - focus
                         val turn = ArchiveShelfGeometry.weight(dist)
                         val grounded = (1f - turn * 0.72f).coerceIn(0.18f, 1f)
-                        val x = (center + dist * pitch) * density
+                        val x = (center + cumulativeX(lane)) * density
                         val y = (ArchiveShelfGeometry.baseY(cover, height) + height + ArchiveShelfGeometry.rail(dist)) * density
-                        val sPx = spine * density
+                        val sPx = spineForLane(lane) * density
                         val ambientDrop = (9.5f + turn * 3f) * viewportScale * density
                         val ambientLeft = (5.5f + turn * 2f) * viewportScale * density
                         // 外层柔和底脚扩散影
@@ -366,13 +433,14 @@ fun Wenku8ArchiveShelf(
                         val label = title(index)
                         val bookDepthX = ArchiveShelfGeometry.depthX
                         val bookDepthY = ArchiveShelfGeometry.depthY
-                        val bookSpineW = spine
-                        // 固定每本书自身自然高度，动画期间绝不改 Box 尺寸，彻底杜绝切换跳动与闪烁
+                        val bookSpineW = spineForLane(lane)
+                        // 固定每本书自身自然高度与胖瘦（厚薄），动画期间绝不改 Box 尺寸，彻底杜绝切换跳动与闪烁
                         val rawHeightFactor = ArchiveShelfGeometry.heightFactor(bookKey, lane, count, infiniteLoop)
                         val bookHeight = height * rawHeightFactor
                         val bottomAlignOffset = height - bookHeight
                         val bookFootprint = bookSpineW + cover * bookDepthX
                         val isFirstLane = lane == lanes.firstOrNull()
+                        val spineTextScale = (bookSpineW / baseSpine).coerceIn(0.86f, 1.06f)
                         Box(
                             Modifier
                                 .zIndex(
@@ -386,7 +454,11 @@ fun Wenku8ArchiveShelf(
                                     val dist = lane - focus
                                     val focusTurn = ArchiveShelfGeometry.weight(dist)
                                     val pos = position(lane)
-                                    val perspectiveScale = (1f + dist.coerceIn(-6f, 6f) * 0.010f) + 0.045f * focusTurn
+                                    val perspectiveScale = if (isSingleBook) {
+                                        1f
+                                    } else {
+                                        (1f + dist.coerceIn(-6f, 6f) * 0.010f) + 0.045f * focusTurn
+                                    }
                                     translationX = pos.x * density
                                     translationY = (pos.y + bottomAlignOffset + if (effects.shelf3d) cover * bookDepthY else 0f) * density
                                     if (effects.shelf3d) {
@@ -407,8 +479,8 @@ fun Wenku8ArchiveShelf(
                                     if (onLongOpen != null) onLongClick { onLongOpen(index); true }
                                 }
                         ) {
-                            // 1. 细腻书缝环境光遮蔽（AO）：保持节点稳定不增删，仅在绘制层读取 focusTurn，零重组
-                            if (effects.shelf3d) {
+                            // 1. 细腻书缝环境光遮蔽（AO）：单本不绘多余侧边竖条；多本保持节点稳定不增删，零重组
+                            if (effects.shelf3d && !isSingleBook) {
                                 Canvas(Modifier.fillMaxSize()) {
                                     val dist = lane - focus
                                     val focusTurn = ArchiveShelfGeometry.weight(dist)
@@ -613,8 +685,8 @@ fun Wenku8ArchiveShelf(
                                     ) {
                                         Text(
                                             text = "%02d".format(index + 1),
-                                            fontSize = (7.2f * viewportScale).coerceAtLeast(5.5f).sp,
-                                            lineHeight = (9f * viewportScale).coerceAtLeast(7f).sp,
+                                            fontSize = (7.2f * viewportScale * spineTextScale).coerceAtLeast(5.5f).sp,
+                                            lineHeight = (9f * viewportScale * spineTextScale).coerceAtLeast(7f).sp,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Medium,
                                             color = spineTextColor,
@@ -630,8 +702,8 @@ fun Wenku8ArchiveShelf(
                                             val glyphs = label.codePoints().toArray().take(maxChars).map { String(Character.toChars(it)) }
                                             Text(
                                                 text = glyphs.joinToString("\n") + if (label.codePointCount(0, label.length) > maxChars) "\n…" else "",
-                                                fontSize = (8.5f * viewportScale).coerceAtLeast(6.5f).sp,
-                                                lineHeight = (9.8f * viewportScale).coerceAtLeast(7.5f).sp,
+                                                fontSize = (8.5f * viewportScale * spineTextScale).coerceAtLeast(6.2f).sp,
+                                                lineHeight = (9.8f * viewportScale * spineTextScale).coerceAtLeast(7.2f).sp,
                                                 color = spineTextColor,
                                                 fontWeight = FontWeight.SemiBold,
                                                 textAlign = TextAlign.Center,

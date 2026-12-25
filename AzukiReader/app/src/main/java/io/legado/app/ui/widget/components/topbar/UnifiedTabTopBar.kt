@@ -176,8 +176,7 @@ fun ColorOsProgressiveTopBackdrop(
         }
     }
     val surfaceTint = LegadoTheme.colorScheme.surfaceContainer
-    val pageSurface = LegadoTheme.colorScheme.surface
-    val scrimBrush = remember(isDark, hasWallpaper, surfaceTint, pageSurface) {
+    val scrimBrush = remember(isDark, hasWallpaper, surfaceTint) {
         if (hasWallpaper) {
             Brush.verticalGradient(
                 0.00f to surfaceTint.copy(alpha = if (isDark) 0.56f else 0.52f),
@@ -186,19 +185,11 @@ fun ColorOsProgressiveTopBackdrop(
                 0.86f to surfaceTint.copy(alpha = if (isDark) 0.04f else 0.03f),
                 1.00f to Color.Transparent,
             )
-        } else if (isDark) {
-            Brush.verticalGradient(
-                0.00f to Color.Black.copy(alpha = 0.58f),
-                0.52f to Color.Black.copy(alpha = 0.36f),
-                0.80f to Color.Black.copy(alpha = 0.14f),
-                1.00f to Color.Transparent,
-            )
         } else {
-            // 浅色无壁纸：柔白雾化顶栏，与深色标题保持清晰对比，不再出现灰黑脏条或白字隐身
             Brush.verticalGradient(
-                0.00f to pageSurface.copy(alpha = 0.90f),
-                0.52f to pageSurface.copy(alpha = 0.72f),
-                0.82f to pageSurface.copy(alpha = 0.28f),
+                0.00f to Color.Black.copy(alpha = if (isDark) 0.58f else 0.44f),
+                0.52f to Color.Black.copy(alpha = if (isDark) 0.36f else 0.25f),
+                0.80f to Color.Black.copy(alpha = if (isDark) 0.14f else 0.09f),
                 1.00f to Color.Transparent,
             )
         }
@@ -308,12 +299,12 @@ fun UnifiedTabTopBar(
     }
 
     val effectiveProgress = if (flatUi && !hasImageBg) 0f else scrollProgress.coerceIn(0f, 1f)
-    val titleColor = if (!flatUi && !hasImageBg && isDark && effectiveProgress > 0.005f) {
+    val titleColor = if (!flatUi && !hasImageBg && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (!flatUi && !hasImageBg && isDark && effectiveProgress > 0.005f) {
+    val subtitleColor = if (!flatUi && !hasImageBg && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant

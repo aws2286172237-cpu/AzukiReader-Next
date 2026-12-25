@@ -433,7 +433,7 @@ private fun BookInfoScreenContent(
                             modifier = Modifier.fillMaxSize(),
                             isRefreshing = state.isTocLoading,
                             onRefresh = { onIntent(BookInfoIntent.MenuAction(BookInfoMenuAction.Refresh)) },
-                            enabled = canPullRefresh || state.isTocLoading,
+                            enabled = true,
                             topPadding = paddingValues.calculateTopPadding(),
                             scrollBehavior = null
                         ) {

@@ -495,12 +495,12 @@ private fun ExploreGlassStickyTopBar(
     val titleFontSp = (if (isLandscapeExploreBar) 24f - 4f * collapseP else 30f - 9f * collapseP).sp
     val titleLineSp = (if (isLandscapeExploreBar) 28f - 4f * collapseP else 36f - 10f * collapseP).sp
     val subtitleAlpha = (1f - collapseP / 0.45f).coerceIn(0f, 1f)
-    val animatedTitleColor = if (!flatUi && !effectiveHasWallpaper && isDark && effectiveProgress > 0.005f) {
+    val animatedTitleColor = if (!flatUi && !effectiveHasWallpaper && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val animatedSubtitleColor = if (!flatUi && !effectiveHasWallpaper && isDark && effectiveProgress > 0.005f) {
+    val animatedSubtitleColor = if (!flatUi && !effectiveHasWallpaper && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.82f), effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant

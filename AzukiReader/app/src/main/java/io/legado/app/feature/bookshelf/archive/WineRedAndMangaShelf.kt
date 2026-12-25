@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -1039,55 +1040,57 @@ fun MangaHeroShelf(
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp || configuration.screenHeightDp < 520
     val screenHeight = configuration.screenHeightDp.dp
 
-    // 参考图实测（屏宽 370px）：hero 高 484px；横屏按视口高度定尺，防止封面巨大、顶栏/底栏互撞。
+    // 1:1 电影海报沉浸溶色比例（参考图 4 / 图 5）：竖屏海报占 58%~62% 屏高，横屏按视口高度紧凑定尺
     val heroHeight = if (isLandscape) {
-        (screenHeight * 0.54f).coerceIn(176.dp, 250.dp)
+        (screenHeight * 0.56f).coerceIn(184.dp, 260.dp)
     } else {
-        (screenWidth * 1.31f).coerceAtMost(screenHeight * 0.62f)
+        (screenWidth * 1.32f).coerceIn(440.dp, screenHeight * 0.62f)
     }
     val sidePadding = 16.dp
-    val hotGap = 11.dp
+    val hotGap = 12.dp
     val hotCoverWidth = if (isLandscape) {
-        (screenHeight * 0.25f).coerceIn(84.dp, 114.dp)
+        (screenHeight * 0.25f).coerceIn(86.dp, 112.dp)
     } else {
-        ((screenWidth - sidePadding * 2 - hotGap * 2) * 0.301f).coerceIn(88.dp, 134.dp)
+        ((screenWidth - sidePadding * 2 - hotGap * 2) * 0.305f).coerceIn(96.dp, 126.dp)
     }
-    val hotCoverHeight = hotCoverWidth * 1.33f
-    // 「书架」区内容高：标题/「更多」行约 40dp + 12dp + 封面 + 8dp + 书名 17dp + 底部 22dp。
-    val shelfBottom = 22.dp
-    val shelfHeight = 40.dp + 12.dp + hotCoverHeight + 8.dp + 17.dp + shelfBottom
-    // 高度 = hero + 书架区内容：书籍列表紧跟其后，不再撑满首屏留出大片空白。
-    val boxHeight = heroHeight + shelfHeight
+    val hotCoverHeight = hotCoverWidth * 1.34f
+    // 「继续阅读」区高：标题行 36dp + 12dp + 封面 + 8dp + 书名 17dp + 作者 15dp + 底部柔化尾 26dp
+    val shelfBottom = 26.dp
+    val shelfHeight = 36.dp + 12.dp + hotCoverHeight + 8.dp + 17.dp + 15.dp + shelfBottom
 
-    // 文字按参考图的 px 定尺（dp → sp），不受系统字体缩放影响。
-    val titleSize = with(density) { (if (isLandscape) 20.dp else 25.dp).toSp() }
-    val titleLine = with(density) { (if (isLandscape) 26.dp else 33.dp).toSp() }
+    // 文字按 dp 定尺，不受系统字体缩放影响
+    val titleSize = with(density) { (if (isLandscape) 20.dp else 26.dp).toSp() }
+    val titleLine = with(density) { (if (isLandscape) 26.dp else 34.dp).toSp() }
     val metaSize = with(density) { 12.5.dp.toSp() }
-    val metaLine = with(density) { 17.dp.toSp() }
-    val introSize = with(density) { 12.dp.toSp() }
-    val introLine = with(density) { 17.dp.toSp() }
-    val sectionSize = with(density) { 14.dp.toSp() }
-    val moreSize = with(density) { 12.dp.toSp() }
-    val hotTitleSize = with(density) { 12.dp.toSp() }
+    val metaLine = with(density) { 18.dp.toSp() }
+    val introSize = with(density) { 12.5.dp.toSp() }
+    val introLine = with(density) { 18.5.dp.toSp() }
+    val sectionSize = with(density) { 18.dp.toSp() }
+    val moreSize = with(density) { 13.dp.toSp() }
+    val hotTitleSize = with(density) { 12.5.dp.toSp() }
+    val hotSubSize = with(density) { 11.dp.toSp() }
 
-    // 「书架」区色板：当前书封面取色（与简介页同一套），400ms 插值过渡；取色未就绪时退回当前主题。
+    // 1:1 沉浸溶色基底：浅色模式融入柔和封面主色（如图 5 暖杏溶色），深色模式走电影级深石板色（如图 4）
+    val isDark = LegadoTheme.isDark
     val fallbackScheme = MaterialTheme.colorScheme
+    fun resolveAmbientSurface(cs: ColorScheme): Color = if (isDark) {
+        lerp(cs.surface, cs.surfaceContainer, 0.48f)
+    } else {
+        lerp(cs.surface, cs.primaryContainer, 0.36f)
+    }
     val scheme = heroTheme(current) ?: fallbackScheme
-    val colorTween = tween<Color>(400, easing = FastOutSlowInEasing)
+    val colorTween = tween<Color>(420, easing = FastOutSlowInEasing)
     val onSurface by animateColorAsState(scheme.onSurface, colorTween, label = "mangaOnSurface")
     val onSurfaceVariant by animateColorAsState(scheme.onSurfaceVariant, colorTween, label = "mangaOnSurfaceVariant")
-    val chipColor by animateColorAsState(scheme.surfaceContainerHigh, colorTween, label = "mangaChip")
-    val surfaceColor by animateColorAsState(scheme.surface, colorTween, label = "mangaSurface")
-    LaunchedEffect(surfaceColor) { onSurfaceChanged(surfaceColor) }
+    val ambientSurface by animateColorAsState(resolveAmbientSurface(scheme), colorTween, label = "mangaAmbientSurface")
+    LaunchedEffect(ambientSurface) { onSurfaceChanged(ambientSurface) }
 
-    // 封面锐化：源站封面多为 400px 宽的小图，铺满 hero 要放大 3 倍多会发虚；
-    // 对 hero 封面层做一次轻度 unsharp mask（邻域差值增强边缘），只锐化封面、不影响渐变与文字。
+    // 轻度 AGSL 锐化：提升源站小封面的清晰度而不过度生硬
     val heroSharpen = remember {
-        // AGSL 在个别机型 / 系统版本上编译失败会抛异常，失败就直接不锐化，不影响书架显示。
         if (Build.VERSION.SDK_INT >= 33) try {
             RuntimeShader(HERO_SHARPEN_AGSL).apply {
-                setFloatUniform("radius", 2.4f)
-                setFloatUniform("strength", 0.5f)
+                setFloatUniform("radius", 2.0f)
+                setFloatUniform("strength", 0.36f)
             }
         } catch (_: Throwable) {
             null
@@ -1106,7 +1109,7 @@ fun MangaHeroShelf(
 
     val appThemeSettings = io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme
     val hasCustomWallpaper = !LegadoTheme.isEInk && (
-        appThemeSettings.hasBackgroundImage(LegadoTheme.isDark) ||
+        appThemeSettings.hasBackgroundImage(isDark) ||
             io.legado.app.ui.theme.LocalAppBackgroundRendered.current
     )
     val wallpaperSurfaceAlpha = if (hasCustomWallpaper) {
@@ -1121,20 +1124,28 @@ fun MangaHeroShelf(
         else -> heroHeight
     }
     val effectiveBoxHeight = effectiveHeroHeight + shelfHeight
-    val heroPx = with(density) { effectiveHeroHeight.toPx() }
-    val fadeStartPx = heroPx * 0.38f
-    val bandTopPx = heroPx * 0.68f
-    val bandMidPx = heroPx * 0.78f
-    val bandEndPx = heroPx * 0.92f
-    val boxPx = with(density) { effectiveBoxHeight.toPx() }
-    val tailStartPx = boxPx - with(density) { shelfBottom.toPx() }
+
+    // 整块无壁纸漫画书架连续溶色底：从海报下沿一路无缝延展到「继续阅读」区底部，最后 24dp 柔滑融出，零接缝零露边
+    val continuousShelfBgModifier = if (!hasCustomWallpaper) {
+        val totalPx = with(density) { effectiveBoxHeight.toPx() }.coerceAtLeast(1f)
+        val tailStartFrac = ((totalPx - with(density) { shelfBottom.toPx() }) / totalPx).coerceIn(0.75f, 0.98f)
+        Modifier.drawWithCache {
+            val bgBrush = Brush.verticalGradient(
+                0f to ambientSurface,
+                tailStartFrac to ambientSurface,
+                1f to ambientSurface.copy(alpha = 0f),
+            )
+            onDrawBehind { drawRect(bgBrush) }
+        }
+    } else Modifier
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .horizontalBleed(appliedBleed)
             .onGloballyPositioned { onTopChanged(it.positionInWindow().y) }
-            .height(effectiveBoxHeight),
+            .height(effectiveBoxHeight)
+            .then(continuousShelfBgModifier),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -1145,7 +1156,7 @@ fun MangaHeroShelf(
         ) { page ->
             val book = books[page.coerceIn(0, books.lastIndex)]
             val pageScheme = heroTheme(book) ?: fallbackScheme
-            val pageSurface by animateColorAsState(pageScheme.surface, colorTween, label = "mangaPageSurface")
+            val pageAmbient by animateColorAsState(resolveAmbientSurface(pageScheme), colorTween, label = "mangaPageAmbient")
             if (hasCustomWallpaper) {
                 val glassBg = LegadoTheme.colorScheme.surfaceContainer.copy(alpha = wallpaperSurfaceAlpha)
                 val glassShape = RoundedCornerShape(if (isLandscape) 18.dp else 22.dp)
@@ -1160,7 +1171,7 @@ fun MangaHeroShelf(
                         .background(glassBg)
                         .border(
                             0.7.dp,
-                            Color.White.copy(alpha = if (LegadoTheme.isDark) 0.18f else 0.38f),
+                            Color.White.copy(alpha = if (isDark) 0.18f else 0.38f),
                             glassShape,
                         )
                         .combinedClickable(
@@ -1230,51 +1241,54 @@ fun MangaHeroShelf(
                     }
                 }
             } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .combinedClickable(
-                        onClick = { onBookClick(book) },
-                        onLongClick = { onBookLongClick?.invoke(book) },
-                    )
-            ) {
-                heroCover(
-                    book,
-                    Modifier
-                        .fillMaxWidth()
-                        .height(effectiveHeroHeight)
-                        .then(heroSharpenModifier),
-                )
-                val heroBackdropBrush = remember(pageSurface, wallpaperSurfaceAlpha, fadeStartPx, bandTopPx, bandMidPx, bandEndPx, heroPx, tailStartPx, boxPx) {
-                    val h = boxPx.coerceAtLeast(1f)
-                    val s = wallpaperSurfaceAlpha
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        (fadeStartPx / h).coerceIn(0f, 1f) to Color.Transparent,
-                        (bandTopPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.62f * s),
-                        (bandMidPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.78f * s),
-                        (bandEndPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = 0.90f * s),
-                        (heroPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = s),
-                        (tailStartPx / h).coerceIn(0f, 1f) to pageSurface.copy(alpha = s),
-                        1f to pageSurface.copy(alpha = 0f),
-                    )
-                }
+                // 1:1 电影海报沉浸式 Hero（图 4 / 图 5）：满版海报 + 顶部护字微暗晕 + 底部 8 阶平滑溶色（底边 100% 实色零露边）
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .drawWithCache {
-                            onDrawBehind {
-                                drawRect(heroBackdropBrush)
+                        .combinedClickable(
+                            onClick = { onBookClick(book) },
+                            onLongClick = { onBookLongClick?.invoke(book) },
+                        )
+                ) {
+                    heroCover(
+                        book,
+                        Modifier
+                            .fillMaxSize()
+                            .then(heroSharpenModifier),
+                    )
+                    // 顶部轻柔暗晕：保证浅色封面下顶栏白色「书架」与按钮依然清晰精致
+                    // 底部 8 阶立方平滑溶色：40% 以下自然融进 pageAmbient，100% 实色衔接下方区，彻底消除旧版底部蓝条断层
+                    val cinemaScrimBrush = remember(pageAmbient) {
+                        Brush.verticalGradient(
+                            0.00f to Color.Black.copy(alpha = 0.40f),
+                            0.12f to Color.Black.copy(alpha = 0.16f),
+                            0.24f to Color.Transparent,
+                            0.40f to Color.Transparent,
+                            0.52f to pageAmbient.copy(alpha = 0.16f),
+                            0.64f to pageAmbient.copy(alpha = 0.46f),
+                            0.76f to pageAmbient.copy(alpha = 0.78f),
+                            0.87f to pageAmbient.copy(alpha = 0.94f),
+                            0.95f to pageAmbient,
+                            1.00f to pageAmbient,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                onDrawBehind { drawRect(cinemaScrimBrush) }
                             }
-                        }
-                )
-                // 文字区随封面一起平移：书名、作者·进度、简介、页点都在页内，底对齐 hero 底边。
-                Box(Modifier.fillMaxWidth().height(effectiveHeroHeight)) {
+                    )
+                    // 海报底部居中信息区：书名 → 作者·进度 → 简介 → 页点（1:1 对齐图 4 / 图 5 呼吸节奏）
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = contentSidePadding + 8.dp, vertical = if (isLandscape) 12.dp else 18.dp),
+                            .padding(
+                                start = contentSidePadding + 10.dp,
+                                end = contentSidePadding + 10.dp,
+                                bottom = if (isLandscape) 10.dp else 16.dp,
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -1282,7 +1296,7 @@ fun MangaHeroShelf(
                             color = pageScheme.onSurface,
                             fontSize = titleSize,
                             lineHeight = titleLine,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center,
                             maxLines = if (isLandscape) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1294,47 +1308,42 @@ fun MangaHeroShelf(
                             Spacer(Modifier.height(if (isLandscape) 4.dp else 6.dp))
                             Text(
                                 text = meta,
-                                color = pageScheme.onSurface.copy(alpha = 0.72f),
+                                color = pageScheme.onSurface.copy(alpha = 0.80f),
                                 fontSize = metaSize,
                                 lineHeight = metaLine,
+                                fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (book.intro.isNotBlank()) {
-                            Spacer(Modifier.height(if (isLandscape) 4.dp else 6.dp))
+                            Spacer(Modifier.height(if (isLandscape) 4.dp else 8.dp))
                             Text(
                                 text = book.intro.trim(),
-                                color = pageScheme.onSurfaceVariant,
+                                color = pageScheme.onSurfaceVariant.copy(alpha = 0.90f),
                                 fontSize = introSize,
                                 lineHeight = introLine,
                                 textAlign = TextAlign.Center,
-                                maxLines = if (isLandscape) 1 else 2,
+                                maxLines = if (isLandscape) 1 else 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        // 页点叠在这段留白里（参考图：简介底到页点约 20px、页点距 hero 底 18px）
-                        Spacer(Modifier.height(if (isLandscape) 18.dp else 26.dp))
+                        if (books.size > 1) {
+                            Spacer(Modifier.height(if (isLandscape) 10.dp else 14.dp))
+                            MangaDots(
+                                count = books.size,
+                                current = page,
+                                color = pageScheme.onSurface,
+                            )
+                        }
                     }
-                    MangaDots(
-                        count = books.size,
-                        current = page,
-                        color = pageScheme.onSurface,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = if (isLandscape) 10.dp else 17.dp),
-                    )
                 }
-            }
             }
         }
 
-        // 「书架」区：直接落在 surface 上（从 hero 底边开始），用 onSurface / onSurfaceVariant。
+        // 「继续阅读 / 书架」区：与上方海报共享同一连续溶色基底，无白框无接缝（对齐图 4 / 图 5）
         val shelfTextColor = if (hasCustomWallpaper) LegadoTheme.colorScheme.onSurface else onSurface
-        val shelfChipBg = if (hasCustomWallpaper) {
-            LegadoTheme.colorScheme.surfaceContainer.copy(alpha = wallpaperSurfaceAlpha)
-        } else chipColor
         val shelfSubColor = if (hasCustomWallpaper) LegadoTheme.colorScheme.onSurfaceVariant else onSurfaceVariant
         Column(
             Modifier
@@ -1345,35 +1354,35 @@ fun MangaHeroShelf(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = contentSidePadding, end = contentSidePadding, top = 14.dp),
+                    .padding(start = contentSidePadding, end = contentSidePadding, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (hasCustomWallpaper) "书架精选" else "书架",
+                    text = if (hasCustomWallpaper) "书架精选" else "继续阅读",
                     color = shelfTextColor,
                     fontSize = sectionSize,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                // 「更多」：简介页标签胶囊同款（surfaceContainerHigh 底、无描边）
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(shelfChipBg)
                         .clickable(onClick = onShowAll)
-                        .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "更多",
+                        text = if (hasCustomWallpaper) "更多" else "${books.size}",
                         color = shelfSubColor,
                         fontSize = moreSize,
+                        fontWeight = FontWeight.Medium,
                     )
+                    Spacer(Modifier.width(2.dp))
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "查看全部书籍",
                         tint = shelfSubColor,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1384,12 +1393,20 @@ fun MangaHeroShelf(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(books, key = { _, b -> b.id }) { index, book ->
+                    val cardShape = RoundedCornerShape(12.dp)
+                    val progressRatio = book.progress.coerceIn(0f, 1f)
+                    val progressPct = (progressRatio * 100f).toInt()
                     Column(Modifier.width(hotCoverWidth)) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .height(hotCoverHeight)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(cardShape)
+                                .border(
+                                    0.6.dp,
+                                    if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                                    cardShape,
+                                )
                                 .combinedClickable(
                                     onClick = {
                                         if (index == pagerState.settledPage) {
@@ -1402,15 +1419,64 @@ fun MangaHeroShelf(
                                 )
                         ) {
                             cover(book, Modifier.fillMaxSize())
+                            // 卡片底部微暗渐变 + 阅读进度条（1:1 复刻图 5 卡片底栏进度细节）
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            0.55f to Color.Black.copy(alpha = 0.42f),
+                                            1f to Color.Black.copy(alpha = 0.74f),
+                                        )
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "已读 $progressPct%",
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        fontSize = with(density) { 10.dp.toSp() },
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(2.2.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.28f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(progressRatio.coerceAtLeast(0.04f))
+                                                .fillMaxHeight()
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.92f))
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = book.title,
-                            color = shelfTextColor.copy(alpha = 0.92f),
+                            color = shelfTextColor.copy(alpha = 0.95f),
                             fontSize = hotTitleSize,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (book.author.isNotBlank()) {
+                            Text(
+                                text = book.author,
+                                color = shelfSubColor.copy(alpha = 0.80f),
+                                fontSize = hotSubSize,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
