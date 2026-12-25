@@ -36,13 +36,17 @@ import com.itos.coui.layout.Divider as CouiDivider
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.widget.components.divider.SettingItemDivider
 import io.legado.app.ui.widget.components.title.AdaptiveTitle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListSectionHeader
@@ -97,9 +101,26 @@ fun SplicedColumnGroup(
         return
     }
     if (LegadoTheme.isWenku8) {
-        Column(modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        val wTheme = LocalAppUiConfiguration.current.theme
+        val wFlat = LocalFlatUiEnabled.current
+        val wHasBg = LocalAppBackgroundRendered.current || wTheme.hasBackgroundImage(LegadoTheme.isDark)
+        val wAlpha = (wTheme.containerOpacity.coerceIn(20, 100) / 100f)
+        Column(modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title.isNotBlank()) AdaptiveTitle(text = title)
-            items()
+            if (wHasBg) {
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(LegadoTheme.colorScheme.surfaceContainer.copy(alpha = wAlpha))
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    content = items,
+                )
+            } else {
+                items()
+            }
         }
         return
     }
@@ -113,6 +134,12 @@ fun SplicedColumnGroup(
         else -> 16.dp
     }
     val flatUi = LocalFlatUiEnabled.current
+    val hasWallpaper = (LocalAppBackgroundRendered.current || themeSettings.hasBackgroundImage(LegadoTheme.isDark)) && !LegadoTheme.isEInk
+    val cardAlpha = if (hasWallpaper) {
+        (themeSettings.containerOpacity.coerceIn(15, 100) / 100f)
+    } else {
+        1f
+    }
     // 极简扁平化：彻底去掉外框描边，内容平铺在干净纯色页面底上，仅靠留白与内部淡分隔线区分。
     val border = if (flatUi) {
         null
@@ -177,9 +204,9 @@ fun SplicedColumnGroup(
                     .fillMaxWidth()
                     .onPlaced { couiGroup.coordinates = it }
                     .clip(shape)
-                    .background(if (flatUi) Color.Transparent else colors.card)
+                    .background(if (flatUi && !hasWallpaper) Color.Transparent else colors.card.copy(alpha = cardAlpha))
                     .then(border?.let { Modifier.border(it, shape) } ?: Modifier)
-                    .then(if (flatUi) Modifier else Modifier.appContainerBackground(AppContainerBackgroundType.Large)),
+                    .then(if (flatUi && !hasWallpaper) Modifier else Modifier.appContainerBackground(AppContainerBackgroundType.Large)),
                 content = groupContent,
             )
         }
@@ -195,8 +222,8 @@ fun SplicedColumnGroup(
                 modifier = Modifier
                     .clip(shape)
                     .then(border?.let { Modifier.border(it, shape) } ?: Modifier)
-                    .background(if (flatUi) Color.Transparent else colors.container)
-                    .then(if (flatUi) Modifier else Modifier.appContainerBackground(AppContainerBackgroundType.Large)),
+                    .background(if (flatUi && !hasWallpaper) Color.Transparent else colors.container.copy(alpha = cardAlpha))
+                    .then(if (flatUi && !hasWallpaper) Modifier else Modifier.appContainerBackground(AppContainerBackgroundType.Large)),
                 colors = MochiListDefaults.colors(
                     container = Color.Transparent,
                     divider = if (enableItemDivider && themeSettings.itemDividerColor != 0) {
@@ -223,7 +250,7 @@ fun SplicedColumnGroup(
         CompositionLocalProvider(LocalSplicedColumnGroupState provides groupState) {
             when (composeEngine) {
                 ComposeEngine.Miuix -> {
-                    if (flatUi) {
+                    if (flatUi && !hasWallpaper) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             currentIndex[0] = 0
                             items()
@@ -235,6 +262,9 @@ fun SplicedColumnGroup(
                                     ?: Modifier
                             ),
                             cornerRadius = cornerRadius,
+                            colors = MiuixCardDefaults.defaultColors(
+                                color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = cardAlpha)
+                            ),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -263,7 +293,7 @@ fun SplicedColumnGroup(
                             .clip(RoundedCornerShape(cornerRadius))
                             .then(border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) } ?: Modifier)
                     ) {
-                        if (!flatUi) {
+                        if (!flatUi || hasWallpaper) {
                             Spacer(
                                 modifier = Modifier
                                     .matchParentSize()
@@ -317,10 +347,11 @@ fun SettingItemWithDivider(
 @Composable
 private fun CouiGroupDivider(group: CouiSettingsGroupState) {
     // Measure against the group body so conditionally composed rows never leave a leading divider.
+    // Use an 8px guard so subpixel / transition offsets on the first row never flash a stray hairline.
     var visible by remember(group) { mutableStateOf(false) }
     val placement = Modifier.onGloballyPositioned { divider ->
         val top = group.coordinates?.takeIf { it.isAttached }?.localPositionOf(divider, Offset.Zero)?.y
-        visible = top != null && top > 0.5f
+        visible = top != null && top > 8f
     }
     if (visible) {
         val theme = LocalAppUiConfiguration.current.theme

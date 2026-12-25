@@ -468,13 +468,14 @@ private fun ExploreGlassStickyTopBar(
     val isDark = LegadoTheme.isDark
     val flatBarColor = resolveFlatBarSurfaceColor()
     val hasImageBg = LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark)
-    val effectiveProgress = if (flatUi) 0f else collapseProgress.coerceIn(0f, 1f)
+    val effectiveHasWallpaper = !LegadoTheme.isEInk && (hasImageBg || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
+    val effectiveProgress = if (flatUi && !effectiveHasWallpaper) 0f else collapseProgress.coerceIn(0f, 1f)
 
     // 静止态：左大标题（发现 + 书源名）与右侧按钮严格水平平行，上方留 32dp 舒展间距；
     // 上滑态：整行（标题与右侧按钮）同步向上位移到顶部紧贴状态栏的紧凑位置，标题平滑缩为紧凑分类名/发现。
     val collapseP = collapseProgress.coerceIn(0f, 1f)
     val topBreathSpacer = 32.dp * (1f - collapseP)
-    val useCircleButtons = !flatUi
+    val useCircleButtons = !flatUi || effectiveHasWallpaper
     val displayTitle = if (collapseP > 0.65f) {
         activeKindTitle?.takeIf { it.isNotBlank() } ?: title
     } else {
@@ -483,52 +484,50 @@ private fun ExploreGlassStickyTopBar(
     val titleFontSp = (30f - 9f * collapseP).sp
     val titleLineSp = (36f - 10f * collapseP).sp
     val subtitleAlpha = (1f - collapseP / 0.45f).coerceIn(0f, 1f)
-    val animatedTitleColor = if (!flatUi && effectiveProgress > 0.005f) {
+    val animatedTitleColor = if (!flatUi && !effectiveHasWallpaper && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val animatedSubtitleColor = if (!flatUi && effectiveProgress > 0.005f) {
+    val animatedSubtitleColor = if (!flatUi && !effectiveHasWallpaper && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.82f), effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        // 底层背景：扁平化为纯白通栏（有壁纸时透明）；非扁平化复刻 ColorOS 16 渐进式模糊 + 顶部柔和暗渐变遮罩（零硬边界）
-        if (flatUi) {
-            if (!hasImageBg) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        // 顶栏头部高度、渐进模糊与底边过渡与「书架 / 我的」完全像素级一致
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (flatUi && !effectiveHasWallpaper) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .background(flatBarColor)
                 )
+            } else {
+                ColorOsProgressiveTopBackdrop(
+                    scrollProgress = effectiveProgress,
+                    hazeState = hazeState,
+                    isDark = isDark,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
-        } else {
-            ColorOsProgressiveTopBackdrop(
-                scrollProgress = effectiveProgress,
-                hazeState = hazeState,
-                isDark = isDark,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding(),
-        ) {
-            if (topBreathSpacer > 0.5.dp) {
-                Spacer(modifier = Modifier.height(topBreathSpacer))
-            }
-            // 主标题与右侧功能按钮严格同一行水平平行；上滑后随 topBreathSpacer 收缩一起平滑位移至顶部紧凑栏
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .padding(start = 20.dp, end = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .statusBarsPadding(),
             ) {
+                if (topBreathSpacer > 0.5.dp) {
+                    Spacer(modifier = Modifier.height(topBreathSpacer))
+                }
+                // 主标题与右侧功能按钮严格同一行水平平行；上滑后随 topBreathSpacer 收缩一起平滑位移至顶部紧凑栏
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .padding(start = 20.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -593,34 +592,35 @@ private fun ExploreGlassStickyTopBar(
                         onClick = onMoreClick,
                     )
                 }
-            }
-
-            // 下方横向分类条：非扁平模式下为通透玻璃胶囊（配合背后常驻渐进模糊层，零 isAttached 崩溃风险）
-            if (kinds.isNotEmpty()) {
-                if (flatUi) {
-                    AppTabRow(
-                        tabTitles = kinds.map { it.title },
-                        selectedTabIndex = selectedTabIndex,
-                        onTabSelected = onTabSelected,
-                        horizontalPadding = 12.dp,
-                        leadingAction = {
-                            AppTabRowIconButton(
-                                onClick = onKindSheetClick,
-                                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                                contentDescription = stringResource(R.string.select_or_search_category),
-                            )
-                        },
-                    )
-                } else {
-                    ExploreGlassKindBar(
-                        kinds = kinds,
-                        selectedTabIndex = selectedTabIndex,
-                        scrollProgress = effectiveProgress,
-                        isDark = isDark,
-                        onKindSheetClick = onKindSheetClick,
-                        onTabSelected = onTabSelected,
-                    )
                 }
+            }
+        }
+
+        // 下方横向分类条独立在顶栏下方，确保「发现」顶栏毛玻璃区域高度与「书架 / 我的」完全一致
+        if (kinds.isNotEmpty()) {
+            if (flatUi && !effectiveHasWallpaper) {
+                AppTabRow(
+                    tabTitles = kinds.map { it.title },
+                    selectedTabIndex = selectedTabIndex,
+                    onTabSelected = onTabSelected,
+                    horizontalPadding = 12.dp,
+                    leadingAction = {
+                        AppTabRowIconButton(
+                            onClick = onKindSheetClick,
+                            icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
+                            contentDescription = stringResource(R.string.select_or_search_category),
+                        )
+                    },
+                )
+            } else {
+                ExploreGlassKindBar(
+                    kinds = kinds,
+                    selectedTabIndex = selectedTabIndex,
+                    scrollProgress = effectiveProgress,
+                    isDark = isDark,
+                    onKindSheetClick = onKindSheetClick,
+                    onTabSelected = onTabSelected,
+                )
             }
         }
     }
@@ -645,7 +645,9 @@ private fun ExploreGlassKindBar(
         return
     }
     val p = scrollProgress.coerceIn(0f, 1f)
-    val globalGlass = isGlobalGlassBlurActive()
+    val hasWallpaper = !LegadoTheme.isEInk &&
+        (LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
+    val globalGlass = isGlobalGlassBlurActive() || hasWallpaper
     val listState = rememberLazyListState()
     LaunchedEffect(selectedTabIndex) {
         if (selectedTabIndex in kinds.indices) {
@@ -770,7 +772,9 @@ private fun ExploreTopBarCircleButton(
     onClick: () -> Unit,
 ) {
     val p = scrollProgress.coerceIn(0f, 1f)
-    val globalGlass = isGlobalGlassBlurActive()
+    val hasWallpaper = !LegadoTheme.isEInk &&
+        (LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
+    val globalGlass = isGlobalGlassBlurActive() || hasWallpaper
     // 右上角搜索/切源/更多三个圆钮与下方「月榜 / 最近更新」完全统一通透磨砂玻璃材质（不再实心发白）
     val circleBg = if (showCircleChrome) {
         resolveThemedControlSurfaceColor(

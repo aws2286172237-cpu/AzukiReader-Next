@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components.modalBottomSheet
 
+import io.legado.app.domain.model.settings.hasBackgroundImage
+
 import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
@@ -175,8 +177,16 @@ fun AppModalBottomSheet(
         }
         globalGlassActive ->
             resolveOverlayGlassSurfaceColor(hasRealBackdropBlur = hasHardwareBlurNow, isDark = isDark)
-        else ->
-            LegadoTheme.colorScheme.surfaceContainer
+        else -> {
+            val currentTheme = LocalAppUiConfiguration.current.theme
+            val hasBg = currentTheme.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+            if (!flatUi && hasBg) {
+                val sheetAlpha = (currentTheme.containerOpacity.coerceIn(30, 95) / 100f).coerceAtLeast(0.86f)
+                LegadoTheme.colorScheme.surfaceContainer.copy(alpha = sheetAlpha)
+            } else {
+                LegadoTheme.colorScheme.surfaceContainer
+            }
+        }
     }
     val videoGlassBorder = resolveVideoGlassBorderBrush(isDark)
     val glassScrimColor = resolveOverlayGlassScrimColor(isDark)

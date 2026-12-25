@@ -22,7 +22,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalHazeState
@@ -65,11 +67,12 @@ internal fun MiuixNativeTopBar(
     val theme = LocalAppUiConfiguration.current.theme
     val flatUi = LocalFlatUiEnabled.current
     val isDark = LegadoTheme.isDark
+    val hasWallpaper = !LegadoTheme.isEInk && (theme.hasBackgroundImage(isDark) || LocalAppBackgroundRendered.current)
     val hazeState = LocalHazeState.current
     val density = LocalDensity.current
     val rangePx = with(density) { 56.dp.toPx() }.coerceAtLeast(1f)
     val rawScrollProgress = when {
-        flatUi -> 0f
+        flatUi && !hasWallpaper -> 0f
         isContentScrolled != null -> if (isContentScrolled) 1f else 0f
         scrollBehavior != null -> maxOf(
             scrollBehavior.state.collapsedFraction,
@@ -84,7 +87,7 @@ internal fun MiuixNativeTopBar(
     )
 
     if (!isMiuixHyperOs4Enabled()) {
-        if (flatUi) {
+        if (flatUi && !hasWallpaper) {
             defaultBar()
         } else {
             Box(modifier) {
@@ -122,7 +125,7 @@ internal fun MiuixNativeTopBar(
     ) {
         Box(modifier) {
             // 全站 Miuix 二级页面（设置及所有子页）统一使用相册视频同款 ColorOS 16 渐进式模糊 + 柔和暗渐变遮罩
-            if (!flatUi) {
+            if (!flatUi || hasWallpaper) {
                 ColorOsProgressiveTopBackdrop(
                     scrollProgress = smoothScrollProgress,
                     hazeState = hazeState,

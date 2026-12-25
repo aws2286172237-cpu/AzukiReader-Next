@@ -77,6 +77,8 @@
 -keep class **.data.entities.**{*;}
 # Gson反序列化用的数据传输类
 -keep class io.legado.app.model.translation.**{*;}
+-keep class io.legado.app.domain.model.readaloud.**{*;}
+-keep class io.legado.app.lib.dialogs.SelectItem{*;}
 -keep class io.legado.app.domain.model.DictPair{*;}
 -keep class io.legado.app.domain.model.BookDictionary{*;}
 -keep class io.legado.app.domain.model.TextChunk{*;}

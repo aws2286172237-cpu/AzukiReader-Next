@@ -31,13 +31,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.itos.coui.backdrop.CouiBackdrop
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
 import com.itos.coui.topappbar.LargeTopAppBar
 import com.itos.coui.topappbar.TopAppBar as CouiTopAppBar
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.widget.components.text.AdaptiveAnimatedText
 import io.legado.app.ui.widget.components.text.AnimatedTextLine
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
@@ -143,7 +147,14 @@ internal fun AppCouiTopBar(
                 )
             }
         } else {
-            val container = LegadoTheme.colorScheme.background
+            val themeSettings = LocalAppUiConfiguration.current.theme
+            val hasWallpaper = !LegadoTheme.isEInk &&
+                (themeSettings.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current)
+            val container = when {
+                LegadoTheme.isEInk -> LegadoTheme.colorScheme.background
+                hasWallpaper -> Color.Transparent
+                else -> CouiPageDefaults.themeColors().background
+            }
             val solidColors = TopAppBarDefaults.topAppBarColors(
                 containerColor = container,
                 scrolledContainerColor = container,

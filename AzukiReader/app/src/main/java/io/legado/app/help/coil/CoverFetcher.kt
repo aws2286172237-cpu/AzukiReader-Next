@@ -7,6 +7,7 @@ import coil3.decode.ImageSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
+import coil3.network.httpHeaders
 import coil3.request.Options
 import io.legado.app.data.appDb
 import io.legado.app.help.glide.progress.ProgressUrlTag
@@ -192,7 +193,14 @@ class CoverFetcher(
         // 缓存体积只与书架藏书量成正比。
         val bookUrl = options.extras[CoverExtras.BookUrl]
 
-        val requestHeaders = options.extras[CoverExtras.Headers]
+        val extraHeaders = options.extras[CoverExtras.Headers]
+        val coilHttpHeaders = options.httpHeaders.asMap()
+            .mapValues { (_, values) -> values.joinToString(", ") }
+        val requestHeaders = when {
+            coilHttpHeaders.isEmpty() -> extraHeaders
+            extraHeaders.isNullOrEmpty() -> coilHttpHeaders
+            else -> LinkedHashMap(coilHttpHeaders).apply { putAll(extraHeaders) }
+        }
         // 进度回报键：用书源规则改写前的原始地址，与阅读页持有的 imageUrl 一致
         val progressUrl = options.extras[CoverExtras.OriginalUrl] ?: url
         // 无需书源二次解密时可以把响应流直接交给解码器边下边解，

@@ -593,21 +593,20 @@ private fun BookshelfShowcaseStyleSelector(
                     val bgColor = when {
                         isSignal && selected -> Color.White
                         isSignal -> Color(0xFF041547)
-                        isGlobalGlassBlurActive() -> resolveOverlayGlassTileColor(selected = selected)
-                        selected -> LegadoTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        else -> LegadoTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                        selected -> LegadoTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                        else -> LegadoTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
                     }
                     val borderColor = when {
                         isSignal && selected -> io.legado.app.ui.theme.SignalDesign.scarlet
                         isSignal -> io.legado.app.ui.theme.SignalDesign.p3rCyan.copy(alpha = 0.68f)
-                        selected -> LegadoTheme.colorScheme.primary.copy(alpha = 0.65f)
-                        else -> LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        selected -> LegadoTheme.colorScheme.primary.copy(alpha = 0.75f)
+                        else -> Color.White.copy(alpha = if (LegadoTheme.isDark) 0.16f else 0.42f)
                     }
                     val textColor = when {
                         isSignal && selected -> io.legado.app.ui.theme.SignalDesign.p3rNavy
                         isSignal -> io.legado.app.ui.theme.SignalDesign.p3rCyan
-                        selected -> LegadoTheme.colorScheme.primary
-                        else -> LegadoTheme.colorScheme.onSurfaceVariant
+                        selected -> LegadoTheme.colorScheme.onPrimaryContainer
+                        else -> LegadoTheme.colorScheme.onSurface
                     }
                     Box(
                         modifier = Modifier

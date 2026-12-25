@@ -293,6 +293,25 @@ class ThemePackageManager(
         }
     }
 
+    suspend fun applyAdaptedTheme(
+        name: String,
+        transform: (ThemeExportData) -> ThemeExportData,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runSuspendCatching {
+            stateTransaction.run {
+                val current = themePackageSettingsGateway.exportCurrent()
+                val updated = transform(current)
+                applyThemeSettings(updated)
+                saveImportedTheme(
+                    name = name.ifBlank { "商店主题" },
+                    selectedCoverAlbumId = updated.selectedCoverAlbumId
+                        ?: coverAlbumUseCase.selection.value.albumId,
+                    overwriteExisting = true,
+                )
+            }
+        }
+    }
+
     suspend fun applySavedTheme(theme: SavedTheme): Result<Unit> =
         withContext(Dispatchers.IO) {
             runSuspendCatching {
@@ -867,9 +886,11 @@ class ThemePackageManager(
     private suspend fun saveImportedTheme(
         name: String,
         selectedCoverAlbumId: String?,
+        overwriteExisting: Boolean = false,
     ) {
+        val targetName = if (overwriteExisting) name else uniqueSavedThemeName(name)
         saveTheme(
-            name = uniqueSavedThemeName(name),
+            name = targetName,
             data = themePackageSettingsGateway.exportCurrent().copy(
                 selectedCoverAlbumId = selectedCoverAlbumId,
             ),

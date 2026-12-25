@@ -72,10 +72,15 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     swipeEdge: Int? = null,
     wenku8: Boolean = false,
     motionEnabled: Boolean = true,
+    hasWallpaper: Boolean = false,
 ): ContentTransform? {
     if (!motionEnabled) return androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
     if (initialState !is NavigationPageScene || targetState !is NavigationPageScene) return null
     val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+    if (hasWallpaper) {
+        // 透明壁纸页面必须使用 100% 边靠边平推（零交叠），彻底消除两层半透明页面切换时的重影！
+        return fullEdgePushTransform(forward, direction, swipeEdge != null)
+    }
     if (wenku8) {
         return comfortablePageTransform(forward)
     }
@@ -84,6 +89,21 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
         NavigationAnimationStyle.Miuix -> sidePushTransform(forward, direction, swipeEdge != null)
         NavigationAnimationStyle.Scale -> if (forward) sidePushTransform(true, direction, false)
             else scaleTransform(direction, swipeEdge)
+    }
+}
+
+private fun fullEdgePushTransform(forward: Boolean, direction: Int, predictive: Boolean): ContentTransform {
+    val motion: FiniteAnimationSpec<IntOffset> = when {
+        predictive -> tween(durationMillis = 180, easing = LinearEasing)
+        !forward -> tween(durationMillis = NAV_POP_DURATION_MILLIS, easing = FastOutSlowInEasing)
+        else -> AppMotion.pageSpring(visibilityThreshold = IntOffset(1, 1))
+    }
+    return if (forward) {
+        slideInHorizontally(motion) { width -> direction * width } togetherWith
+            slideOutHorizontally(motion) { width -> -direction * width }
+    } else {
+        slideInHorizontally(motion) { width -> -direction * width } togetherWith
+            slideOutHorizontally(motion) { width -> direction * width }
     }
 }
 

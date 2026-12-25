@@ -66,20 +66,34 @@ object ReadAloud {
         get() = (if (BaseReadAloudService.isRun) aloudClass else getReadAloudClass()) != TTSReadAloudService::class.java
 
     val isWenku8Online: Boolean
-        get() = GSON.fromJsonObject<ReadAloudEngineSelection>(ttsEngine).getOrNull()
-            ?.engineId?.startsWith("wenku8-") == true
+        get() = runCatching {
+            val selection = GSON.fromJsonObject<ReadAloudEngineSelection>(ttsEngine).getOrNull()
+            @Suppress("USELESS_ELVIS")
+            (selection?.engineId ?: "").startsWith("wenku8-")
+        }.getOrDefault(false)
 
     private fun getReadAloudClass(): Class<*> {
         val ttsEngine = ttsEngine
         GSON.fromJsonObject<ReadAloudEngineSelection>(ttsEngine).getOrNull()
-            ?.takeIf { it.engineType == ReadAloudVoice.ENGINE_CLOUD }
+            ?.takeIf {
+                @Suppress("USELESS_ELVIS")
+                (it.engineType ?: "") == ReadAloudVoice.ENGINE_CLOUD
+            }
             ?.let { selection ->
-                coordinatorDefaultEngineType = selection.engineType
-                coordinatorDefaultEngineId = selection.engineId
-                coordinatorDefaultSpeakerId = selection.speakerId
+                @Suppress("USELESS_ELVIS")
+                val safeType = selection.engineType ?: ReadAloudVoice.ENGINE_CLOUD
+                @Suppress("USELESS_ELVIS")
+                val safeEngineId = selection.engineId ?: ""
+                @Suppress("USELESS_ELVIS")
+                val safeSpeakerId = selection.speakerId ?: ""
+                @Suppress("USELESS_ELVIS")
+                val safeDisplayName = selection.displayName ?: ""
+                coordinatorDefaultEngineType = safeType
+                coordinatorDefaultEngineId = safeEngineId
+                coordinatorDefaultSpeakerId = safeSpeakerId
                 httpTTS = HttpTTS(
                     id = Long.MIN_VALUE,
-                    name = selection.displayName.ifBlank { "Cloud TTS" })
+                    name = safeDisplayName.ifBlank { "Cloud TTS" })
                 return HttpReadAloudService::class.java
             }
         if (ttsEngine.isNullOrBlank()) {
@@ -212,7 +226,9 @@ object ReadAloud {
         val id = ++requestId
         val application = context.applicationContext
         requests.launch {
-            org.koin.core.context.GlobalContext.get().getOrNull<io.legado.app.domain.gateway.Wenku8ListeningGateway>()?.initialize()
+            runCatching {
+                org.koin.core.context.GlobalContext.get().getOrNull<io.legado.app.domain.gateway.Wenku8ListeningGateway>()?.initialize()
+            }.onFailure { AppLog.put("初始化在线听书失败", it) }
             if (BaseReadAloudService.isAlive &&
                 (!BaseReadAloudService.isRun || !bookSession.owns(requestedBook.bookUrl))
             ) {

@@ -37,14 +37,27 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
+import io.legado.app.ui.theme.LocalAppUiConfiguration
 import androidx.compose.ui.unit.sp
 
 @Composable
 fun Wenku8NavigationBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    val themeSettings = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = themeSettings.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current
+    val barBg = if (hasWallpaper) {
+        MaterialTheme.colorScheme.surfaceContainer.copy(
+            alpha = (themeSettings.bottomBarOpacity.coerceIn(25, 92) / 100f)
+        )
+    } else {
+        MaterialTheme.colorScheme.background
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(barBg)
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .selectableGroup(),

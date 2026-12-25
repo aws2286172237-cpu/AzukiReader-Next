@@ -34,7 +34,8 @@ object ParagraphBubbleSource {
         "paragraphcomment"
     )
 
-    private val svgTextRegex = Regex("<text[^>]*>([^<]{1,16})</text>", RegexOption.IGNORE_CASE)
+    private val svgTextRegex = Regex("<text[^>]*>([\\s\\S]{1,120}?)</text>", RegexOption.IGNORE_CASE)
+    private val xmlTagRegex = Regex("<[^>]+>")
     private val textParamRegex = Regex(
         """(?:^|[?&,])(?:displayText|num|count|text|label)=([^&,\s]{1,48})""",
         RegexOption.IGNORE_CASE
@@ -92,7 +93,7 @@ object ParagraphBubbleSource {
         if (value.startsWith(NATIVE_PREFIX, ignoreCase = true) ||
             value.startsWith(SCHEME_PREFIX, ignoreCase = true)
         ) return true
-        val options = readOptions(value, value.indexOf(",{")) ?: return false
+        val options = readOptions(value, value.lastIndexOf(",{")) ?: return false
         return hasParagraphCommentMetadata(options)
     }
 
@@ -138,7 +139,7 @@ object ParagraphBubbleSource {
 
     private fun parseForced(src: String): Spec? {
         if (!BubbleSettings.forceSoftwareParagraphBubble) return null
-        val options = readOptions(src, src.indexOf(",{")) ?: return null
+        val options = readOptions(src, src.lastIndexOf(",{")) ?: return null
         if (!isForcedCandidate(src, options)) return null
         return buildSpec(
             displayText = firstTextOption(options)
@@ -156,13 +157,13 @@ object ParagraphBubbleSource {
     private fun textFromInlineSvg(src: String): String? {
         if (!src.startsWith("data:image/svg+xml", ignoreCase = true)) return null
         // 先掐掉尾随的 "{...}" 图片选项，否则编解码会在读到 JSON 时就失败
-        val body = src.substringBefore(",{")
+        val body = src.substringBeforeLast(",{")
         val base64Encoded = "base64," in body
         val payload = if (base64Encoded) {
             body.substringAfter("base64,")
         } else {
             body.substringAfter(",")
-        }.trim()
+        }.replace("\r", "").replace("\n", "").replace(" ", "").trim()
         if (payload.isEmpty()) return null
         val markup = if (base64Encoded) {
             runCatching { Base64.decode(payload, Base64.DEFAULT).toString(Charsets.UTF_8) }
@@ -170,8 +171,10 @@ object ParagraphBubbleSource {
         } else {
             Uri.decode(payload)
         }
-        return svgTextRegex.find(markup)?.groupValues?.getOrNull(1)?.trim()
-            ?.takeIf { it.isNotEmpty() }
+        return svgTextRegex.find(markup)?.groupValues?.getOrNull(1)
+            ?.let { xmlTagRegex.replace(it, "") }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && it.length <= 16 }
     }
 
     private fun buildSpec(displayText: String?, status: String?, displayColor: String?): Spec? {
@@ -197,11 +200,14 @@ object ParagraphBubbleSource {
         if (type in forcedBubbleTypes) return true
         val click = listOfNotNull(
             options.valueIgnoreCase("click"),
-            options.valueIgnoreCase("pclick")
+            options.valueIgnoreCase("pclick"),
+            options.valueIgnoreCase("js"),
         ).joinToString(separator = "\n").lowercase(Locale.ROOT)
         return click.contains("showcmt(") ||
             click.contains("showcomment(") ||
-            click.contains("paragraph")
+            click.contains("jjpcmt:") ||
+            click.contains("paragraph") ||
+            click.contains("段评")
     }
 
     private fun firstTextOption(options: Map<String, String>): String? {
@@ -228,9 +234,14 @@ object ParagraphBubbleSource {
         val separator = if (optionIndex >= 0) {
             optionIndex
         } else {
-            AnalyzeUrl.paramPattern.find(source)?.range?.first ?: return null
+            AnalyzeUrl.paramPattern.findAll(source).lastOrNull()?.range?.first ?: return null
         }
-        return GSON.fromJsonObject<Map<String, String>>(source.substring(separator + 1)).getOrNull()
+        val rawJson = source.substring(separator + 1).trim().let {
+            if (it.contains("&quot;") || it.contains("&#34;")) {
+                it.replace("&quot;", "\"").replace("&#34;", "\"")
+            } else it
+        }
+        return GSON.fromJsonObject<Map<String, String>>(rawJson).getOrNull()
     }
 
     private fun Map<String, String>.valueIgnoreCase(name: String): String? =

@@ -72,6 +72,7 @@ object SettingsSearchCatalog {
         ),
         SettingsSearchItem("theme.change_icon", SettingsSearchPage.Theme, R.string.change_icon, groupIndex = 0, descriptionRes = R.string.change_icon_summary),
         SettingsSearchItem("theme.nav_icons", SettingsSearchPage.Theme, R.string.theme_config_nav_icons, groupIndex = 0),
+        SettingsSearchItem("theme.theme_store", SettingsSearchPage.Theme, R.string.theme_store, groupIndex = 0),
         SettingsSearchItem("theme.navigation_animation", SettingsSearchPage.Theme, R.string.navigation_animation, groupIndex = 0),
         SettingsSearchItem("theme.text_animation_level", SettingsSearchPage.Theme, R.string.text_animation_level, groupIndex = 0),
         SettingsSearchItem("theme.predictive_back", SettingsSearchPage.Theme, R.string.predictive_back, groupIndex = 0, descriptionRes = R.string.predictive_back_summary),

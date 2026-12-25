@@ -1,5 +1,6 @@
 package io.legado.app.feature.readaloud.wenku8
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +27,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.legado.app.R
 import io.legado.app.core.designsystem.wenku8.chrome.Wenku8ArchiveSection
 import io.legado.app.domain.gateway.*
@@ -38,7 +41,17 @@ import java.util.Locale
 
 @Composable
 fun Wenku8ListeningRoute(reader:Boolean, onDismiss:()->Unit, onOfflineSettings:()->Unit, modifier:Modifier=Modifier, showHeader:Boolean=true) {
-    val vm:Wenku8ListeningViewModel=koinViewModel(key="wenku8-listening-$reader",parameters={parametersOf(reader)})
+    val owner = LocalViewModelStoreOwner.current ?: (LocalActivity.current as? ViewModelStoreOwner)
+    val vm: Wenku8ListeningViewModel = if (owner != null) {
+        koinViewModel(
+            key = "wenku8-listening-$reader",
+            viewModelStoreOwner = owner,
+            parameters = { parametersOf(reader) },
+        )
+    } else {
+        val gateway: Wenku8ListeningGateway = org.koin.compose.koinInject()
+        remember(gateway, reader) { Wenku8ListeningViewModel(gateway, reader) }
+    }
     val state by vm.uiState.collectAsStateWithLifecycle()
     Wenku8ListeningPanel(state,vm::onIntent,onDismiss,onOfflineSettings,modifier,reader,showHeader)
     DisposableEffect(Unit) { onDispose { vm.onIntent(ListeningIntent.StopPreview) } }

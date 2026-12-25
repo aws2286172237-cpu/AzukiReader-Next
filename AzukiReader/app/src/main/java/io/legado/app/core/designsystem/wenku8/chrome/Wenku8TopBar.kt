@@ -1,6 +1,7 @@
 package io.legado.app.core.designsystem.wenku8.chrome
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -25,6 +26,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.core.designsystem.wenku8.effects.archiveReveal
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.LocalHazeState
+import io.legado.app.ui.widget.components.topbar.ColorOsProgressiveTopBackdrop
 
 val LocalWenku8NavigationOrdinal = staticCompositionLocalOf<Int?> { null }
 
@@ -58,42 +65,67 @@ fun Wenku8TopBar(
     val code = numberedArchiveCode(archiveCode ?: wenku8ArchiveCode(title), LocalWenku8NavigationOrdinal.current)
     val all = stringResource(R.string.all)
     val contextLabel = subtitle?.takeIf { it.isNotBlank() && it != all && it != title }
-    Column(modifier.background(MaterialTheme.colorScheme.background)) {
-        TopAppBar(
-            expandedHeight = 56.dp,
-            title = {
-                Column {
-                    Text(
-                        title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp,
-                        ),
-                    )
-                    Row {
-                    Text(
-                        code,
-                        modifier = Modifier.weight(1f).clearAndSetSemantics {}.archiveReveal(start = .16f, end = .88f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace, fontSize = 9.sp,
-                            lineHeight = 12.sp, letterSpacing = 1.05.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (contextLabel != null) Text(contextLabel,
-                        modifier = Modifier.widthIn(max = 96.dp).padding(start = 8.dp),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val themeSettings = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = themeSettings.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current
+    val hazeState = LocalHazeState.current
+    Box(
+        modifier = if (hasWallpaper) modifier else modifier.background(MaterialTheme.colorScheme.background),
+    ) {
+        if (hasWallpaper) {
+            ColorOsProgressiveTopBackdrop(
+                scrollProgress = 1f,
+                hazeState = hazeState,
+                isDark = LegadoTheme.isDark,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column {
+            TopAppBar(
+                expandedHeight = 56.dp,
+                title = {
+                    Column {
+                        Text(
+                            title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp,
+                            ),
+                        )
+                        Row {
+                            Text(
+                                code,
+                                modifier = Modifier.weight(1f).clearAndSetSemantics {}.archiveReveal(start = .16f, end = .88f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace, fontSize = 9.sp,
+                                    lineHeight = 12.sp, letterSpacing = 1.05.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (contextLabel != null) Text(
+                                contextLabel,
+                                modifier = Modifier.widthIn(max = 96.dp).padding(start = 8.dp),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-            },
-            navigationIcon = navigationIcon,
-            actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-        )
-        HorizontalDivider(Modifier.padding(horizontal = 22.dp).archiveReveal(start = 0f, end = .46f), thickness = .5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant)
-        bottomContent?.invoke(this)
+                },
+                navigationIcon = navigationIcon,
+                actions = actions,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (hasWallpaper) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = if (hasWallpaper) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
+                ),
+            )
+            if (!hasWallpaper) {
+                HorizontalDivider(
+                    Modifier.padding(horizontal = 22.dp).archiveReveal(start = 0f, end = .46f),
+                    thickness = .5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+            bottomContent?.invoke(this)
+        }
     }
 }

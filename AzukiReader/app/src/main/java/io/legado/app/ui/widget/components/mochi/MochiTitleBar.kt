@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -60,9 +61,18 @@ internal fun AppMochiTitleBar(
         if (flexible) scrollBehavior?.collapsedFraction ?: 0f else 1f
     }
     ProvideMochiScrollBlurProgress(backgroundProgress)
-    val background = if (LocalMochiScrollBlurProgress.current != null) {
-        GlassDefaults.secondaryColorOr { MochiTheme.colorScheme.surface }
-    } else GlassTopAppBarDefaults.containerColor()
+    val themeCfg = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = !io.legado.app.ui.theme.LegadoTheme.isEInk && (
+        io.legado.app.ui.theme.LocalAppBackgroundRendered.current ||
+            !themeCfg.backgroundImageLight.isNullOrBlank() ||
+            !themeCfg.backgroundImageDark.isNullOrBlank()
+    )
+    val background = when {
+        hasWallpaper -> Color.Transparent
+        LocalMochiScrollBlurProgress.current != null ->
+            GlassDefaults.secondaryColorOr { MochiTheme.colorScheme.surface }
+        else -> GlassTopAppBarDefaults.containerColor()
+    }
     val state = (scrollBehavior as? M3GlassScrollBehavior)?.m3Behavior?.state
     var navigationWidth by remember { mutableIntStateOf(0) }
     var actionsWidth by remember { mutableIntStateOf(0) }

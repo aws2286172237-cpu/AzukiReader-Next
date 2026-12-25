@@ -2,6 +2,8 @@ package io.legado.app.feature.reader.sharecard
 
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -100,13 +102,60 @@ fun ExcerptShareSheet(
 
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showManageDialog by remember { mutableStateOf(false) }
+    var showAddTemplateDialog by remember { mutableStateOf(false) }
+    var showDuplicatePicker by remember { mutableStateOf(false) }
     var editingTemplate by remember { mutableStateOf<ExcerptShareTemplate?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
+    val importHtmlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ExcerptShareTemplateStore.importHtmlFromUri(context, uri)
+            }
+            result.onSuccess { tpl ->
+                selectedTemplateId = tpl.id
+                showAddTemplateDialog = false
+                showManageDialog = false
+                Toast.makeText(context, "已导入 HTML 模板：${tpl.name}", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, "导入失败：${err.localizedMessage ?: "请确认是有效 HTML 文件"}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importZipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ExcerptShareTemplateStore.importZipFromUri(context, uri)
+            }
+            result.onSuccess { tpl ->
+                selectedTemplateId = tpl.id
+                showAddTemplateDialog = false
+                showManageDialog = false
+                Toast.makeText(context, "已导入 ZIP 模板：${tpl.name}", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, "导入失败：${err.localizedMessage ?: "请确认 ZIP 内含 HTML 文件"}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     LaunchedEffect(payload, selectedTemplate, selectedPalette, selectedFont) {
         ExcerptShareTemplateStore.savePreferences(selectedTemplate.id, selectedPalette, selectedFont)
-        previewBitmap = withContext(Dispatchers.Default) {
-            renderExcerptCardBitmap(payload, selectedTemplate, selectedPalette, selectedFont)
+        previewBitmap = if (selectedTemplate.isHtml) {
+            renderExcerptHtmlBitmap(context, payload, selectedTemplate, selectedPalette)
+                ?: withContext(Dispatchers.Default) {
+                    renderExcerptCardBitmap(payload, selectedTemplate, selectedPalette, selectedFont)
+                }
+        } else {
+            withContext(Dispatchers.Default) {
+                renderExcerptCardBitmap(payload, selectedTemplate, selectedPalette, selectedFont)
+            }
         }
     }
 
@@ -347,23 +396,56 @@ fun ExcerptShareSheet(
                 selectedTemplateId = tpl.id
                 showManageDialog = false
             },
-            onCreateNew = {
-                editingTemplate = ExcerptShareTemplate(
-                    id = "",
-                    name = "我的笔记模板",
-                    layout = selectedTemplate.layout,
-                    headerText = "MY READING LOG",
-                    badgeText = "{chapter}",
-                    footerPattern = "—— {author} 《{book}》",
-                    isBuiltIn = false,
-                )
-            },
+            onCreateNew = { showAddTemplateDialog = true },
             onEditCustom = { tpl -> editingTemplate = tpl },
             onDeleteCustom = { tpl ->
                 ExcerptShareTemplateStore.deleteCustomTemplate(tpl.id)
                 if (selectedTemplateId == tpl.id) {
                     selectedTemplateId = ExcerptShareTemplateStore.builtInTemplates.first().id
                 }
+            },
+        )
+    }
+
+    if (showAddTemplateDialog) {
+        AddTemplateActionDialog(
+            onDismiss = { showAddTemplateDialog = false },
+            onDuplicateBuiltIn = {
+                showAddTemplateDialog = false
+                showDuplicatePicker = true
+            },
+            onImportHtml = {
+                showAddTemplateDialog = false
+                importHtmlLauncher.launch(arrayOf("text/html", "application/xhtml+xml", "*/*"))
+            },
+            onImportZip = {
+                showAddTemplateDialog = false
+                importZipLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+            },
+            onCreateTextTemplate = {
+                showAddTemplateDialog = false
+                editingTemplate = ExcerptShareTemplate(
+                    id = "",
+                    name = "我的笔记模板",
+                    layout = if (selectedTemplate.isHtml) ExcerptTemplateLayout.WEREAD_STYLE else selectedTemplate.layout,
+                    headerText = "MY READING LOG",
+                    badgeText = "{chapter}",
+                    footerPattern = "—— {author} 《{book}》",
+                    isBuiltIn = false,
+                )
+            },
+        )
+    }
+
+    if (showDuplicatePicker) {
+        DuplicateBuiltInDialog(
+            builtInTemplates = ExcerptShareTemplateStore.builtInTemplates,
+            onDismiss = { showDuplicatePicker = false },
+            onPick = { source ->
+                showDuplicatePicker = false
+                val copied = ExcerptShareTemplateStore.duplicateBuiltIn(source)
+                selectedTemplateId = copied.id
+                editingTemplate = copied
             },
         )
     }
@@ -519,7 +601,7 @@ private fun TemplateManagerDialog(
         show = true,
         onDismissRequest = onDismiss,
         title = "管理摘录模板",
-        confirmText = "新建模板",
+        confirmText = "添加模板",
         onConfirm = onCreateNew,
         dismissText = "关闭",
         onDismiss = onDismiss,
@@ -577,7 +659,18 @@ private fun TemplateManagerDialog(
                                     color = rowTextColor,
                                 )
                                 AppText(
-                                    text = "${tpl.layout.label} · ${if (tpl.isBuiltIn) "内置" else "自定义"}",
+                                    text = buildString {
+                                        append(tpl.layout.label)
+                                        append(" · ")
+                                        append(
+                                            when {
+                                                tpl.isBuiltIn -> "内置"
+                                                tpl.assetDir != null -> "ZIP 导入"
+                                                tpl.isHtml -> "HTML 导入"
+                                                else -> "自定义"
+                                            }
+                                        )
+                                    },
                                     style = LegadoTheme.typography.labelSmall,
                                     color = rowSubColor,
                                 )
@@ -609,6 +702,130 @@ private fun TemplateManagerDialog(
 }
 
 @Composable
+private fun AddTemplateActionDialog(
+    onDismiss: () -> Unit,
+    onDuplicateBuiltIn: () -> Unit,
+    onImportHtml: () -> Unit,
+    onImportZip: () -> Unit,
+    onCreateTextTemplate: () -> Unit,
+) {
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val itemShape = RoundedCornerShape(if (isEInk) 4.dp else 12.dp)
+    val itemBg = if (isEInk) EinkDesign.paperAlt(isDark) else LegadoTheme.colorScheme.secondaryContainer
+    val itemText = if (isEInk) EinkDesign.ink(isDark) else LegadoTheme.colorScheme.onSecondaryContainer
+
+    val actions = listOf(
+        "复制内置模板新建" to onDuplicateBuiltIn,
+        "导入 HTML" to onImportHtml,
+        "导入 ZIP" to onImportZip,
+        "新建文字变量模板" to onCreateTextTemplate,
+    )
+
+    AppAlertDialog(
+        show = true,
+        onDismissRequest = onDismiss,
+        title = "添加模板",
+        dismissText = "取消",
+        onDismiss = onDismiss,
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                actions.forEach { (label, onClick) ->
+                    Surface(
+                        shape = itemShape,
+                        color = itemBg,
+                        border = if (isEInk && !flatUi) BorderStroke(1.dp, EinkDesign.border(isDark)) else null,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(itemShape)
+                            .clickable(onClick = onClick),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                        ) {
+                            AppText(
+                                text = label,
+                                style = LegadoTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = itemText,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun DuplicateBuiltInDialog(
+    builtInTemplates: List<ExcerptShareTemplate>,
+    onDismiss: () -> Unit,
+    onPick: (ExcerptShareTemplate) -> Unit,
+) {
+    val isEInk = LegadoTheme.isEInk
+    val isDark = LegadoTheme.isDark
+    val flatUi = LocalFlatUiEnabled.current
+    val itemShape = RoundedCornerShape(if (isEInk) 4.dp else 12.dp)
+    val itemBg = if (isEInk) EinkDesign.paperAlt(isDark) else LegadoTheme.colorScheme.surfaceContainerHigh
+    val itemText = if (isEInk) EinkDesign.ink(isDark) else LegadoTheme.colorScheme.onSurface
+
+    AppAlertDialog(
+        show = true,
+        onDismissRequest = onDismiss,
+        title = "选择要复制的内置模板",
+        dismissText = "取消",
+        onDismiss = onDismiss,
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                builtInTemplates.forEach { tpl ->
+                    Surface(
+                        shape = itemShape,
+                        color = itemBg,
+                        border = if (isEInk && !flatUi) BorderStroke(1.dp, EinkDesign.hairline(isDark)) else null,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(itemShape)
+                            .clickable { onPick(tpl) },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            AppText(
+                                text = tpl.name,
+                                style = LegadoTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = itemText,
+                            )
+                            AppText(
+                                text = tpl.layout.label,
+                                style = LegadoTheme.typography.labelSmall,
+                                color = if (isEInk) EinkDesign.inkSecondary(isDark) else LegadoTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun TemplateEditorDialog(
     initial: ExcerptShareTemplate,
     onDismiss: () -> Unit,
@@ -619,21 +836,28 @@ private fun TemplateEditorDialog(
     var headerText by remember(initial) { mutableStateOf(initial.headerText) }
     var badgeText by remember(initial) { mutableStateOf(initial.badgeText) }
     var footerPattern by remember(initial) { mutableStateOf(initial.footerPattern) }
+    var htmlCode by remember(initial) { mutableStateOf(initial.htmlContent.orEmpty()) }
+    val isHtmlTemplate = initial.isHtml
 
     AppAlertDialog(
         show = true,
         onDismissRequest = onDismiss,
-        title = if (initial.id.isBlank()) "新建笔记模板" else "编辑笔记模板",
+        title = when {
+            isHtmlTemplate -> "编辑 HTML 模板"
+            initial.id.isBlank() -> "新建笔记模板"
+            else -> "编辑笔记模板"
+        },
         confirmText = "保存模板",
-        confirmEnabled = name.isNotBlank(),
+        confirmEnabled = name.isNotBlank() && (!isHtmlTemplate || htmlCode.isNotBlank()),
         onConfirm = {
             onSave(
                 initial.copy(
                     name = name,
-                    layout = layout,
+                    layout = if (isHtmlTemplate) ExcerptTemplateLayout.HTML_CUSTOM else layout,
                     headerText = headerText,
                     badgeText = badgeText,
                     footerPattern = footerPattern,
+                    htmlContent = if (isHtmlTemplate) htmlCode else null,
                     isBuiltIn = false,
                 )
             )
@@ -652,46 +876,66 @@ private fun TemplateEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                AppText(
-                    text = "卡片版式",
-                    style = LegadoTheme.typography.labelMedium,
-                    color = LegadoTheme.colorScheme.onSurfaceVariant,
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(ExcerptTemplateLayout.entries, key = { it.id }) { item ->
-                        SelectableOptionChip(
-                            label = item.label,
-                            selected = item == layout,
-                            onClick = { layout = item },
-                        )
+                if (isHtmlTemplate) {
+                    AppTextField(
+                        value = htmlCode,
+                        onValueChange = { htmlCode = it },
+                        label = "HTML 模板源码",
+                        singleLine = false,
+                        minLines = 6,
+                        maxLines = 12,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppText(
+                        text = "支持变量：{{content}} / {{quote}} 摘录、{{note}} 笔记、{{book}} 书名、{{author}} 作者、{{chapter}} 章节、{{progress}} 进度、{{date}} 日期",
+                        style = LegadoTheme.typography.labelSmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    AppText(
+                        text = "卡片版式",
+                        style = LegadoTheme.typography.labelMedium,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val builtInLayouts = remember {
+                        ExcerptTemplateLayout.entries.filterNot { it == ExcerptTemplateLayout.HTML_CUSTOM }
                     }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(builtInLayouts, key = { it.id }) { item ->
+                            SelectableOptionChip(
+                                label = item.label,
+                                selected = item == layout,
+                                onClick = { layout = item },
+                            )
+                        }
+                    }
+                    AppTextField(
+                        value = headerText,
+                        onValueChange = { headerText = it },
+                        label = "顶部标牌文案",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppTextField(
+                        value = badgeText,
+                        onValueChange = { badgeText = it },
+                        label = "副标题 / 成就徽章",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppTextField(
+                        value = footerPattern,
+                        onValueChange = { footerPattern = it },
+                        label = "底部署名模板",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppText(
+                        text = "可用变量：{book} 书名、{author} 作者、{chapter} 章节、{progress} 进度、{date} 日期",
+                        style = LegadoTheme.typography.labelSmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                AppTextField(
-                    value = headerText,
-                    onValueChange = { headerText = it },
-                    label = "顶部标牌文案",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                AppTextField(
-                    value = badgeText,
-                    onValueChange = { badgeText = it },
-                    label = "副标题 / 成就徽章",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                AppTextField(
-                    value = footerPattern,
-                    onValueChange = { footerPattern = it },
-                    label = "底部署名模板",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                AppText(
-                    text = "可用变量：{book} 书名、{author} 作者、{chapter} 章节、{progress} 进度、{date} 日期",
-                    style = LegadoTheme.typography.labelSmall,
-                    color = LegadoTheme.colorScheme.onSurfaceVariant,
-                )
             }
         },
     )

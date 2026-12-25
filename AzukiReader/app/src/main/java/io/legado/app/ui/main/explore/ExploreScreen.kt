@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.explore
 
+import io.legado.app.domain.model.settings.hasBackgroundImage
+
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -383,12 +385,20 @@ fun ExploreSourceHeader(
     val moreMenuLabel = stringResource(R.string.more_menu)
 
     val flatUi = LocalFlatUiEnabled.current
+    val themeSettings = io.legado.app.ui.theme.LocalAppUiConfiguration.current.theme
+    val hasWallpaper = !LegadoTheme.isEInk &&
+        (themeSettings.hasBackgroundImage(LegadoTheme.isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
+    val cardAlpha = if (hasWallpaper) (themeSettings.containerOpacity.coerceIn(20, 95) / 100f).coerceIn(0.35f, 0.78f) else 1f
     val containerColor by animateColorAsState(
         targetValue = when {
-            flatUi && isExpanded -> LegadoTheme.colorScheme.primary.copy(alpha = 0.08f)
-            flatUi -> Color.Transparent
-            isExpanded -> if (isMiuix) MiuixTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer
-            else -> if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+            flatUi && !hasWallpaper && isExpanded -> LegadoTheme.colorScheme.primary.copy(alpha = 0.08f)
+            flatUi && !hasWallpaper -> Color.Transparent
+            isExpanded -> (if (isMiuix) MiuixTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer).let {
+                if (hasWallpaper) it.copy(alpha = (cardAlpha + 0.08f).coerceAtMost(0.88f)) else it
+            }
+            else -> (if (isMiuix) MiuixTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow).let {
+                if (hasWallpaper) it.copy(alpha = cardAlpha) else it
+            }
         },
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "CardColor"

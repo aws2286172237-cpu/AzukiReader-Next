@@ -39,7 +39,8 @@ fun renderExcerptCardBitmap(
         ExcerptTemplateLayout.POSTAGE_STAMP -> renderStampCard(payload, template, palette, font)
         ExcerptTemplateLayout.EXCERPT_CARD -> renderMinimalistExcerptCard(payload, template, palette, font)
         ExcerptTemplateLayout.MOON_PHASE -> renderMoonPhaseCard(payload, template, palette, font)
-        ExcerptTemplateLayout.WEREAD_STYLE -> renderWeReadCard(payload, template, palette, font)
+        ExcerptTemplateLayout.WEREAD_STYLE,
+        ExcerptTemplateLayout.HTML_CUSTOM -> renderWeReadCard(payload, template, palette, font)
     }
 }
 

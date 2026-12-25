@@ -26,18 +26,22 @@ object LegacyReaderImageOptionsResolver : ReaderImageOptionsResolver {
                 layoutMode = ReaderImageLayoutMode.INLINE,
                 horizontalAlignment = ReaderTextAlignment.CENTER,
                 action = values?.valueIgnoreCase("pclick")?.takeIf(String::isNotBlank)
-                    ?: values?.valueIgnoreCase("click")?.takeIf(String::isNotBlank),
+                    ?: values?.valueIgnoreCase("click")?.takeIf(String::isNotBlank)
+                    ?: values?.valueIgnoreCase("js")?.takeIf(String::isNotBlank),
                 inlinePlaceholder = ReaderInlineImagePlaceholder.REVIEW,
                 // 包内缩放要影响排版，否则气泡永远等于一个占位字宽（旧 `inlineWidth`）。
                 inlineWidthScale = ParagraphBubbleRenderer.inlineWidthScale(),
             )
         }
         if (values == null) return null
+        val isParagraphComment = ParagraphBubbleSource.isParagraphComment(source)
         val rawStyle = values.valueIgnoreCase("style")
         val style = rawStyle?.uppercase()
         val width = values.valueIgnoreCase("width")
         return ReaderImageOptions(
             layoutMode = when {
+                isParagraphComment && (rawStyle == null || textIsInline(rawStyle, htmlParagraph)) ->
+                    ReaderImageLayoutMode.INLINE
                 rawStyle == null -> null
                 // 两条旧路径对"文字嵌入"的判据不同：
                 // - HTML（`setTypeHtml`）用 `iStyle?.uppercase() == "TEXT"`，不区分大小写；
@@ -61,11 +65,12 @@ object LegacyReaderImageOptionsResolver : ReaderImageOptionsResolver {
                 else -> if (rawStyle == null) null else ReaderTextAlignment.CENTER
             },
             action = values.valueIgnoreCase("pclick")?.takeIf(String::isNotBlank)
-                ?: values.valueIgnoreCase("click")?.takeIf(String::isNotBlank),
+                ?: values.valueIgnoreCase("click")?.takeIf(String::isNotBlank)
+                ?: values.valueIgnoreCase("js")?.takeIf(String::isNotBlank),
             // 占位字只是**纯文本**路径的概念：`"text"` 用 `srcReplaceChar`（袮）、`"TEXT"` 用
             // `reviewChar`（꧁）。旧 HTML 路径的行内图宽来自 ImageSpan 的 advance（没有占位字），
             // 这里取纯文本默认的袮。
-            inlinePlaceholder = if (!htmlParagraph && rawStyle == imgStyleText) {
+            inlinePlaceholder = if (isParagraphComment || (!htmlParagraph && rawStyle == imgStyleText)) {
                 ReaderInlineImagePlaceholder.REVIEW
             } else {
                 ReaderInlineImagePlaceholder.SRC_REPLACE
@@ -82,10 +87,13 @@ object LegacyReaderImageOptionsResolver : ReaderImageOptionsResolver {
     }
 
     private fun sourceOptions(source: String): Map<String, String>? {
-        val separator = paramPattern.find(source) ?: return null
-        return GSON.fromJsonObject<Map<String, String>>(
-            source.substring(separator.range.last + 1),
-        ).getOrNull()
+        val separator = paramPattern.findAll(source).lastOrNull() ?: return null
+        val rawJson = source.substring(separator.range.last + 1).trim().let {
+            if (it.contains("&quot;") || it.contains("&#34;")) {
+                it.replace("&quot;", "\"").replace("&#34;", "\"")
+            } else it
+        }
+        return GSON.fromJsonObject<Map<String, String>>(rawJson).getOrNull()
     }
 
     private fun Map<String, String>.valueIgnoreCase(name: String): String? =

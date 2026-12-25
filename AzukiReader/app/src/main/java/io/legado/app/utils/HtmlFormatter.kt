@@ -154,9 +154,25 @@ object HtmlFormatter {
 
     fun formatKeepImg(html: String?, redirectUrl: URL? = null): String = formatKeepImgMapped(html, redirectUrl, null)
 
+    private val imgTagWhitespaceRegex = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+
     internal fun formatKeepImgMapped(html: String?, redirectUrl: URL? = null, projection: TextProjection?): String {
         html ?: return ""
-        val keepImgHtml = format(html, notImgHtmlRegex, "　　", projection)
+        // 书源用 java.base64Encode 生成 data:image/svg+xml;base64,... 时可能含换行符，
+        // 若不先压平，format() 会在换行处插全角缩进并把 <img> 切碎成多段。
+        val sanitizedHtml = if (html.contains("<img", ignoreCase = true) && (html.contains('\n') || html.contains('\r'))) {
+            imgTagWhitespaceRegex.replace(html) { match ->
+                val tag = match.value
+                if (tag.contains("data:image/", ignoreCase = true)) {
+                    tag.replace("\r", "").replace("\n", "")
+                } else {
+                    tag.replace('\r', ' ').replace('\n', ' ')
+                }
+            }
+        } else {
+            html
+        }
+        val keepImgHtml = format(sanitizedHtml, notImgHtmlRegex, "　　", projection)
 
         //正则的“|”处于顶端而不处于（）中时，具有类似||的熔断效果，故以此机制简化原来的代码
         var appendPos = 0

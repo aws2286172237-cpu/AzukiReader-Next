@@ -152,7 +152,7 @@ private fun BaseCard(
     // 常规卡片容器色直接透明融入页面纯色背景，仅保留明确功能强调色（如主色选中态/错误提示）。
     // 非扁平化且开启自定义背景图时，中性卡片使用轻度半透明白/深灰底（alpha = 0.82f），与壁纸自然融合。
     val flatUi = LocalFlatUiEnabled.current
-    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
+    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current
     val finalBorder = if (flatUi) null else resolvedBorder
     val isNeutralCardColor = containerColor == null ||
         containerColor == LegadoTheme.colorScheme.cardContainer ||
@@ -169,8 +169,9 @@ private fun BaseCard(
         isEInk && isNeutralCardColor -> io.legado.app.ui.theme.EinkDesign.paper(LegadoTheme.isDark)
         flatUi && isNeutralCardColor -> Color.Transparent
         !flatUi && hasImageBg && isNeutralCardColor -> {
-            val baseSurface = if (LegadoTheme.isDark) Color(0xFF1C1C1E) else Color.White
-            baseSurface.copy(alpha = (0.82f * alpha * cardOpacityFactor).coerceIn(0f, 1f))
+            val baseSurface = LegadoTheme.colorScheme.surfaceContainer
+            val themeAlpha = (themeSettings.containerOpacity.coerceIn(15, 100) / 100f)
+            baseSurface.copy(alpha = (themeAlpha * alpha * cardOpacityFactor).coerceIn(0.15f, 1f))
         }
         themeSettings.cardBlurEnabled && !flatUi && isNeutralCardColor ->
             resolvedContainerColor.copy(alpha = (resolvedContainerColor.alpha * cardOpacityFactor).coerceIn(0.30f, 1f))

@@ -30,8 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -133,17 +136,19 @@ fun ColorOsProgressiveTopBackdrop(
     modifier: Modifier = Modifier,
 ) {
     val clamped = scrollProgress.coerceIn(0f, 1f)
+    val themeSettings = LocalAppUiConfiguration.current.theme
+    val hasWallpaper = !LegadoTheme.isEInk &&
+        (themeSettings.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
+    // 全站统一单层渐进模糊（与图一完全一致）：启用壁纸时上滑下滑均保持同一套柔和雾化渐隐，无两层叠加、无硬边白条。
+    val effectiveAlpha = if (hasWallpaper) 1f else clamped
     val effects = rememberWenku8Effects()
-    // 全站统一的顶栏下滑渐进模糊：不受「全局玻璃模糊」关闭影响，但实时响应「性能与动效 -> 模糊强度」与边缘模糊开关
-    val userEdgeBlurDp = if (effects.edgeBlur) {
-        resolveUserGlassBlurDp(defaultAtSlider8 = 16f)
+    val userEdgeBlurDp = if (effects.edgeBlur || hasWallpaper) {
+        resolveUserGlassBlurDp(defaultAtSlider8 = 18f)
     } else {
         0.dp
     }
 
-    // 静止在页顶（clamped == 0）时把模糊半径降为 0.dp，跳过不可见的离屏模糊 GPU 开销，
-    // 同时保持 hazeBlur 节点常驻组合树不增删，杜绝 Haze isAttached 异常并显著提升帧率
-    val effectiveBlurDp = if (clamped > 0.005f) userEdgeBlurDp else 0.dp
+    val effectiveBlurDp = if (effectiveAlpha > 0.005f) userEdgeBlurDp else 0.dp
     val progressiveStyle = remember(effectiveBlurDp) {
         HazeBlurStyle {
             blurRadius(effectiveBlurDp)
@@ -156,20 +161,46 @@ fun ColorOsProgressiveTopBackdrop(
             )
         }
     }
-    val darkScrimBrush = remember(isDark) {
-        Brush.verticalGradient(
-            0.00f to Color.Black.copy(alpha = if (isDark) 0.58f else 0.44f),
-            0.52f to Color.Black.copy(alpha = if (isDark) 0.36f else 0.25f),
-            0.80f to Color.Black.copy(alpha = if (isDark) 0.14f else 0.09f),
-            1.00f to Color.Transparent,
-        )
+    val surfaceTint = LegadoTheme.colorScheme.surfaceContainer
+    val scrimBrush = remember(isDark, hasWallpaper, surfaceTint) {
+        if (hasWallpaper) {
+            Brush.verticalGradient(
+                0.00f to surfaceTint.copy(alpha = if (isDark) 0.56f else 0.52f),
+                0.36f to surfaceTint.copy(alpha = if (isDark) 0.36f else 0.34f),
+                0.66f to surfaceTint.copy(alpha = if (isDark) 0.14f else 0.12f),
+                0.86f to surfaceTint.copy(alpha = if (isDark) 0.04f else 0.03f),
+                1.00f to Color.Transparent,
+            )
+        } else {
+            Brush.verticalGradient(
+                0.00f to Color.Black.copy(alpha = if (isDark) 0.58f else 0.44f),
+                0.52f to Color.Black.copy(alpha = if (isDark) 0.36f else 0.25f),
+                0.80f to Color.Black.copy(alpha = if (isDark) 0.14f else 0.09f),
+                1.00f to Color.Transparent,
+            )
+        }
     }
 
-    // 保持节点常驻组合树（禁止 if (clamped > 0f) 动态增删 hazeBlur 节点），
-    // 仅用 graphicsLayer alpha 控制显隐，彻底杜绝退出/回顶时 LayoutCoordinates isAttached 崩溃。
     Box(
         modifier = modifier
-            .graphicsLayer { alpha = clamped }
+            .graphicsLayer {
+                alpha = effectiveAlpha
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                // DstIn 渐隐遮罩：保证模糊层与染色层在到达底边前平滑归零，彻底消除下滑时的 1px 横向接缝线
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.00f to Color.Black,
+                        0.56f to Color.Black,
+                        0.82f to Color.Black.copy(alpha = 0.42f),
+                        0.96f to Color.Black.copy(alpha = 0.06f),
+                        1.00f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
             .then(
                 if (hazeState != null && userEdgeBlurDp > 0.5.dp) {
                     Modifier.hazeBlur(
@@ -180,7 +211,7 @@ fun ColorOsProgressiveTopBackdrop(
                     Modifier
                 }
             )
-            .background(darkScrimBrush)
+            .background(scrimBrush)
     )
 }
 
@@ -211,7 +242,8 @@ fun UnifiedTabTopBar(
     val isDark = LegadoTheme.isDark
     val flatUi = LocalFlatUiEnabled.current
     val themeSettings = LocalAppUiConfiguration.current.theme
-    val hasImageBg = themeSettings.hasBackgroundImage(isDark)
+    val hasImageBg = !LegadoTheme.isEInk &&
+        (themeSettings.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)
     val flatBarColor = resolveFlatBarSurfaceColor()
 
     var searchExpanded by rememberSaveable(title) { mutableStateOf(false) }
@@ -252,13 +284,13 @@ fun UnifiedTabTopBar(
         return
     }
 
-    val effectiveProgress = if (flatUi) 0f else scrollProgress.coerceIn(0f, 1f)
-    val titleColor = if (!flatUi && effectiveProgress > 0.005f) {
+    val effectiveProgress = if (flatUi && !hasImageBg) 0f else scrollProgress.coerceIn(0f, 1f)
+    val titleColor = if (!flatUi && !hasImageBg && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (!flatUi && effectiveProgress > 0.005f) {
+    val subtitleColor = if (!flatUi && !hasImageBg && effectiveProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), effectiveProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
@@ -272,14 +304,12 @@ fun UnifiedTabTopBar(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        if (flatUi) {
-            if (!hasImageBg) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(flatBarColor)
-                )
-            }
+        if (flatUi && !hasImageBg) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(flatBarColor)
+            )
         } else {
             ColorOsProgressiveTopBackdrop(
                 scrollProgress = effectiveProgress,

@@ -1027,7 +1027,8 @@ fun BookshelfScreen(
                     // 漫画书架：顶栏静止时压在深色封面上，标题与按钮直接用浅色。
                     // 漫画书架：封面在顶栏下方时标题/按钮用浅色（进度 1）；下拉把封面拉离顶栏后按位移渐变回深色（仿 3D 书架下拉态）。
                     lightContentAtRest = if (showcaseStyleState == BookshelfShowcaseStyle.MangaHero &&
-                        uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch && !uiState.isEditMode
+                        uiState.settings.wenku8ShowArchiveShelf && !uiState.isSearch && !uiState.isEditMode &&
+                        !(io.legado.app.ui.theme.LocalAppBackgroundRendered.current && !LegadoTheme.isEInk)
                     ) mangaHeroLightAtRest else 0f,
                     isGridMode = currentLayoutMode != 0,
                     currentGroupName = currentDisplayGroupName,
@@ -1159,7 +1160,9 @@ fun BookshelfScreen(
                 mangaBoxTopPx = top
             }
         }) {
-            if (wineImmersive) {
+            val hasCustomWallpaper = LocalAppUiConfiguration.current.theme.hasBackgroundImage(wineDark) ||
+                io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+            if (wineImmersive && !hasCustomWallpaper) {
                 Box(
                     Modifier
                         .matchParentSize()
@@ -1175,12 +1178,13 @@ fun BookshelfScreen(
             }
             // 漫画书架：下拉时「内容区顶边 → 书架块顶边」之间露出的区域填成取色 surface，
             // 画在下拉容器之下、页面底色之上；顶栏与下拉指示器仍在其上层。静止时高度为 0，不绘制。
-            if (showcaseStyleState == BookshelfShowcaseStyle.MangaHero && mangaPullFillDp > 0.dp) {
+            if (showcaseStyleState == BookshelfShowcaseStyle.MangaHero && !hasCustomWallpaper && mangaPullFillDp > 0.dp) {
+                val pullColor = mangaSurface ?: MaterialTheme.colorScheme.surface
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .height(mangaPullFillDp)
-                        .background(mangaSurface ?: MaterialTheme.colorScheme.surface)
+                        .background(pullColor)
                 )
             }
             AppPullToRefresh(
@@ -1707,12 +1711,13 @@ private fun BookshelfTopBar(
         !isDark -> Color.White.copy(alpha = 0.94f - 0.14f * effectiveProgress)
         else -> lerp(LegadoTheme.colorScheme.surfaceContainerHigh, Color(0xFF262629).copy(alpha = 0.76f), effectiveProgress)
     }
-    val titleColor = if (!flatUi && contentProgress > 0.005f) {
+    val effectiveHasWallpaper = hasImageBg || io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+    val titleColor = if (!flatUi && !effectiveHasWallpaper && contentProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurface, Color.White, contentProgress)
     } else {
         LegadoTheme.colorScheme.onSurface
     }
-    val subtitleColor = if (!flatUi && contentProgress > 0.005f) {
+    val subtitleColor = if (!flatUi && !effectiveHasWallpaper && contentProgress > 0.005f) {
         lerp(LegadoTheme.colorScheme.onSurfaceVariant, Color.White.copy(alpha = 0.84f), contentProgress)
     } else {
         LegadoTheme.colorScheme.onSurfaceVariant
@@ -1752,14 +1757,12 @@ private fun BookshelfTopBar(
                     },
                 )
             }
-        } else if (flatUi) {
-            if (!hasImageBg) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(resolveFlatBarSurfaceColor())
-                )
-            }
+        } else if (flatUi && !(hasImageBg || io.legado.app.ui.theme.LocalAppBackgroundRendered.current)) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(resolveFlatBarSurfaceColor())
+            )
         } else {
             ColorOsProgressiveTopBackdrop(
                 scrollProgress = effectiveProgress,
@@ -1852,7 +1855,7 @@ private fun BookshelfTopBar(
                         }
                     }
                     CompositionLocalProvider(
-                        LocalUnifiedTopBarCircleButtons provides !flatUi,
+                        LocalUnifiedTopBarCircleButtons provides (!flatUi || hasImageBg || io.legado.app.ui.theme.LocalAppBackgroundRendered.current),
                         LocalUnifiedTopBarScrollProgress provides contentProgress,
                     ) {
                         Row(
@@ -2689,7 +2692,8 @@ fun BookshelfPage(
             val showShelf = anyTopShelfEnabled
             // 漫画书架：hero 直接顶到状态栏（参考图 KiokuYomi），不留顶栏白底；其余风格从顶栏下方开始。
             val mangaHeroStyle = showcaseStyle == BookshelfShowcaseStyle.MangaHero
-            val listTopPadding = if (showShelf && mangaHeroStyle) 0.dp else
+            val hasCustomBgForManga = !LegadoTheme.isEInk && io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+            val listTopPadding = if (showShelf && mangaHeroStyle && !hasCustomBgForManga) 0.dp else
                 paddingValues.calculateTopPadding() + when {
                     !showShelf -> 10.dp
                     useMarqueeShelf || usePolaroidShelf -> 0.dp
@@ -2897,7 +2901,7 @@ fun BookshelfPage(
                         onSort = onConfigure,
                         onToggleShelf = onToggleShelf,
                         bookCountBadge = if (uiState.settings.showBookCount) displayBooks.size else null,
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         trailingActions = catalogueTrailingActions,
                     )
                 }
@@ -2931,7 +2935,7 @@ fun BookshelfPage(
                                 placementSpec = io.legado.app.ui.theme.AppMotion.itemPlacementSpec(),
                                 fadeOutSpec = androidx.compose.animation.core.tween(130),
                             )
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = 16.dp),
                         onClick = { openArchive(index, false) },
                         onLongClick = { openArchive(index, true) },
                     ) { archiveCover(index, it, bookshelfSharedCoverSourceId(sharedCoverGroupId), false) }
@@ -2941,8 +2945,9 @@ fun BookshelfPage(
         // 「漫画书架」在网格分支：通栏 hero 要顶到列表顶（0）并贴到屏幕两边。
         // adaptiveContentPaddingBookshelf 会给 top / horizontal 各加一段固定留白（Miuix +12/6dp，Material +8/4dp），
         // 用同一函数反算：top 传负值抵消，horizontal 交给 MangaHeroShelf 反向出血（v5 四周白边的根因）。
+        val mangaHasCustomBg = !LegadoTheme.isEInk && io.legado.app.ui.theme.LocalAppBackgroundRendered.current
         val mangaGridHeader = discoveryLayout && anyTopShelfEnabled &&
-            showcaseStyle == BookshelfShowcaseStyle.MangaHero
+            showcaseStyle == BookshelfShowcaseStyle.MangaHero && !mangaHasCustomBg
         val adaptiveGridExtraTop = adaptiveContentPaddingBookshelf(0.dp, 0.dp, 0.dp).calculateTopPadding()
         val mangaGridBleed = adaptiveContentPaddingBookshelf(0.dp, 0.dp, 18.dp)
             .calculateLeftPadding(LocalLayoutDirection.current)

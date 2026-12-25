@@ -580,8 +580,9 @@ internal fun isReadAloudVoiceSelected(
 
     voice.engineType == ReadAloudVoice.ENGINE_CLOUD ->
         GSON.fromJsonObject<ReadAloudEngineSelection>(currentEngine).getOrNull()?.let {
-            it.engineType == voice.engineType && it.engineId == voice.engineId &&
-                    it.speakerId == voice.speakerId
+            (it.engineType as String?).orEmpty() == voice.engineType &&
+                (it.engineId as String?).orEmpty() == voice.engineId &&
+                (it.speakerId as String?).orEmpty() == voice.speakerId
         } == true
 
     voice.engineType == ReadAloudVoice.ENGINE_SYSTEM ->

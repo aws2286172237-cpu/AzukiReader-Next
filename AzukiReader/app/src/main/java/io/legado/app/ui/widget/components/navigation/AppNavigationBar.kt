@@ -94,7 +94,7 @@ fun AppNavigationBar(
     // 1. 开启自定义背景图时：底栏与顶栏一致透明融入背景图，彻底消除底部硬白条；
     // 2. 无背景图 + 扁平化模式：使用与纯白通栏顶栏 100% 一致的 resolveFlatBarSurfaceColor()，无顶部分割线，上下严格呼应。
     val flatUi = LocalFlatUiEnabled.current
-    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark)
+    val hasImageBg = themeSettings.hasBackgroundImage(LegadoTheme.isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current
     val globalGlassActive = isGlobalGlassBlurActive()
     val flatBarSurfaceColor = resolveFlatBarSurfaceColor()
     val globalGlassColor = if (globalGlassActive) resolveGlobalGlassSurfaceColor(alpha = 0.56f) else Color.Unspecified
@@ -113,7 +113,7 @@ fun AppNavigationBar(
     when (LegadoTheme.composeEngine) {
         ComposeEngine.Miuix -> {
             val baseColor = when {
-                hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.background.copy(alpha = 0.20f)
+                hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.surfaceContainer.copy(alpha = opacity.coerceIn(0.25f, 0.88f))
                 hasCustomSecondary -> Color(customSecondaryColor)
                 flatUi -> flatBarSurfaceColor
                 globalGlassActive -> globalGlassColor
@@ -141,7 +141,7 @@ fun AppNavigationBar(
         }
         ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
             val baseColor = when {
-                hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.background.copy(alpha = 0.20f)
+                hasImageBg -> if (flatUi) Color.Transparent else LegadoTheme.colorScheme.surfaceContainer.copy(alpha = opacity.coerceIn(0.25f, 0.88f))
                 hasCustomSecondary -> Color(customSecondaryColor)
                 flatUi -> flatBarSurfaceColor
                 globalGlassActive -> globalGlassColor.copy(alpha = if (hazeState != null) 0.28f else 0.72f)

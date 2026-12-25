@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components.topbar
 
+import io.legado.app.domain.model.settings.hasBackgroundImage
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,15 +107,16 @@ fun GlassMediumFlexibleTopAppBar(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val flatUi = LocalFlatUiEnabled.current
     val isDark = LegadoTheme.isDark
+    val hasWallpaperAnyEngine = (themeSettings.hasBackgroundImage(isDark) || io.legado.app.ui.theme.LocalAppBackgroundRendered.current) && !LegadoTheme.isEInk
     val effectiveScrollProgress = when {
-        flatUi -> 0f
+        flatUi && !hasWallpaperAnyEngine -> 0f
         isContentScrolled != null -> if (isContentScrolled) 1f else 0f
         scrollBehavior != null -> scrollBehavior.scrollProgress.coerceIn(0f, 1f)
         else -> 0f
     }
     if (composeEngine == ComposeEngine.Coui) {
         Box(modifier) {
-            if (!flatUi) {
+            if (!flatUi || hasWallpaperAnyEngine) {
                 ColorOsProgressiveTopBackdrop(
                     scrollProgress = effectiveScrollProgress,
                     hazeState = hazeState,
@@ -142,7 +145,7 @@ fun GlassMediumFlexibleTopAppBar(
     }
     if (composeEngine == ComposeEngine.Mochi) {
         Box(modifier) {
-            if (!flatUi) {
+            if (!flatUi || hasWallpaperAnyEngine) {
                 ColorOsProgressiveTopBackdrop(
                     scrollProgress = effectiveScrollProgress,
                     hazeState = hazeState,
@@ -182,7 +185,7 @@ fun GlassMediumFlexibleTopAppBar(
             compactActions = compactMiuixActions,
         ) {
             Column(
-                modifier = if (flatUi) Modifier.background(resolveFlatBarSurfaceColor()) else Modifier
+                modifier = if (flatUi && !hasWallpaperAnyEngine) Modifier.background(resolveFlatBarSurfaceColor()) else Modifier
             ) {
                 MiuixTopAppBar(
                     modifier = contentModifier,
@@ -206,9 +209,13 @@ fun GlassMediumFlexibleTopAppBar(
         scrolledContainerColor = Color.Transparent,
     )
     Box(
-        modifier = if (flatUi) modifier.background(flatBarColor) else modifier
+        modifier = if (flatUi && !hasWallpaperAnyEngine) {
+            modifier.background(flatBarColor)
+        } else {
+            modifier
+        }
     ) {
-        if (!flatUi) {
+        if (!flatUi || hasWallpaperAnyEngine) {
             ColorOsProgressiveTopBackdrop(
                 scrollProgress = effectiveScrollProgress,
                 hazeState = hazeState,
@@ -290,7 +297,11 @@ object GlassTopAppBarDefaults {
     @Composable
     fun getMiuixAppBarColor(): Color {
         val flatUi = LocalFlatUiEnabled.current
-        if (flatUi) return resolveFlatBarSurfaceColor()
+        val hasWallpaper = !LegadoTheme.isEInk && (
+            LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) ||
+                io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+        )
+        if (flatUi && !hasWallpaper) return resolveFlatBarSurfaceColor()
         val baseColor = GlassDefaults.secondaryColorOr { MiuixTheme.colorScheme.surface }
         if (isGlobalGlassBlurActive()) {
             return resolveGlobalGlassSurfaceColor(alpha = 0.56f)
@@ -362,7 +373,11 @@ object GlassTopAppBarDefaults {
     @Composable
     fun containerColor(): Color {
         val flatUi = LocalFlatUiEnabled.current
-        if (flatUi) return resolveFlatBarSurfaceColor()
+        val hasWallpaper = !LegadoTheme.isEInk && (
+            LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) ||
+                io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+        )
+        if (flatUi && !hasWallpaper) return resolveFlatBarSurfaceColor()
         // 非扁平化静止态与页面主体背景保持完全同色，消除上白下灰分层
         val baseColor = GlassDefaults.secondaryColorOr { MaterialTheme.colorScheme.background }
         val glassColor = GlassDefaults.glassColor(
@@ -375,7 +390,11 @@ object GlassTopAppBarDefaults {
     @Composable
     fun scrolledContainerColor(): Color {
         val flatUi = LocalFlatUiEnabled.current
-        if (flatUi) return resolveFlatBarSurfaceColor()
+        val hasWallpaper = !LegadoTheme.isEInk && (
+            LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) ||
+                io.legado.app.ui.theme.LocalAppBackgroundRendered.current
+        )
+        if (flatUi && !hasWallpaper) return resolveFlatBarSurfaceColor()
         if (isGlobalGlassBlurActive()) {
             return applyTopBarOpacity(resolveGlobalGlassSurfaceColor(alpha = 0.62f))
         }

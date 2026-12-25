@@ -34,9 +34,10 @@ data class ReadAloudVoice(
     }
 }
 
+@androidx.annotation.Keep
 data class ReadAloudEngineSelection(
-    val engineType: String,
-    val engineId: String,
+    val engineType: String = "",
+    val engineId: String = "",
     val speakerId: String = "",
     val displayName: String = "",
 )

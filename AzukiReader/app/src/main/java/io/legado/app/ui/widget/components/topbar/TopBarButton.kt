@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
@@ -379,23 +381,31 @@ private fun TopBarButton(
         // - 开启全局玻璃模糊或滚入渐进暗雾态：清透半透明磨砂圆圈 + 高光亮边，与底栏和背景浑然一体。
         val isDark = LegadoTheme.isDark
         val flatUi = LocalFlatUiEnabled.current
-        val globalGlass = isGlobalGlassBlurActive()
-        val scrollProgress = if (useUnifiedCircle && !flatUi) {
+        val hasWallpaper = !LegadoTheme.isEInk && (
+            LocalAppUiConfiguration.current.theme.hasBackgroundImage(isDark) ||
+                LocalAppBackgroundRendered.current
+        )
+        val globalGlass = isGlobalGlassBlurActive() || hasWallpaper
+        val scrollProgress = if (useUnifiedCircle && (!flatUi || hasWallpaper)) {
             LocalUnifiedTopBarScrollProgress.current.coerceIn(0f, 1f)
         } else 0f
-        val containerColor = if (flatUi) {
+        val containerColor = if (flatUi && !hasWallpaper) {
             Color.Transparent
         } else {
-            resolveThemedControlSurfaceColor(scrollProgress = scrollProgress)
+            resolveThemedControlSurfaceColor(
+                scrollProgress = scrollProgress,
+                baseLightAlpha = if (scrollProgress > 0.08f || globalGlass) 0.28f else 0.78f,
+                baseDarkAlpha = if (scrollProgress > 0.08f || globalGlass) 0.22f else 0.70f,
+            )
         }
         val defaultTint = LegadoTheme.colorScheme.onSurface
         val resolvedTint = if (iconTint == Color.Unspecified) defaultTint else iconTint
         val shadowColor = Color.Black.copy(alpha = (if (isDark) 0.24f else 0.08f) * (1f - 0.45f * scrollProgress))
         val borderColor = when {
-            flatUi -> Color.Transparent
-            globalGlass -> Color.White.copy(alpha = if (isDark) 0.26f else 0.78f)
-            isDark -> Color.White.copy(alpha = 0.14f + 0.14f * scrollProgress)
-            else -> lerp(LegadoTheme.colorScheme.outline.copy(alpha = 0.12f), Color.White.copy(alpha = 0.58f), scrollProgress)
+            flatUi && !hasWallpaper -> Color.Transparent
+            isDark -> Color.White.copy(alpha = if (scrollProgress > 0.08f || globalGlass) 0.26f else 0.16f)
+            scrollProgress > 0.08f || globalGlass -> Color.White.copy(alpha = 0.56f)
+            else -> LegadoTheme.colorScheme.outline.copy(alpha = 0.12f)
         }
         val sizeModifier = if (text != null) {
             Modifier.height(38.dp).defaultMinSize(minWidth = 38.dp)

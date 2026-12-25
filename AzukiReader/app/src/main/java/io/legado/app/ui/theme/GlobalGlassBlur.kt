@@ -163,17 +163,24 @@ fun resolveThemedControlSurfaceColor(
     val theme = LocalAppUiConfiguration.current.theme
     val globalGlass = isGlobalGlassBlurActive() && theme.topBarBlurEnabled
     val topBarFactor = (theme.topBarOpacity.coerceIn(20, 100) / 100f)
+    val hasCustomWallpaper = !LegadoTheme.isEInk && (
+        LocalAppBackgroundRendered.current ||
+            !theme.backgroundImageLight.isNullOrBlank() ||
+            !theme.backgroundImageDark.isNullOrBlank()
+    )
     val neutralBase = if (isDark) Color(0xFF262629) else Color.White
-    val themedBase = if (isNeutralWhiteSurfaceMode()) {
-        neutralBase
-    } else {
-        val pageBg = resolvePageSurfaceBackgroundColor()
-        val themeContainer = lerp(
-            LegadoTheme.colorScheme.surfaceContainerHigh,
-            LegadoTheme.colorScheme.primaryContainer,
-            if (isDark) 0.44f else 0.56f,
-        )
-        lerp(pageBg, themeContainer, if (isDark) 0.65f else 0.72f)
+    val themedBase = when {
+        hasCustomWallpaper -> lerp(neutralBase, LegadoTheme.colorScheme.surfaceContainerHigh, 0.35f)
+        isNeutralWhiteSurfaceMode() -> neutralBase
+        else -> {
+            val pageBg = resolvePageSurfaceBackgroundColor()
+            val themeContainer = lerp(
+                LegadoTheme.colorScheme.surfaceContainerHigh,
+                LegadoTheme.colorScheme.primaryContainer,
+                if (isDark) 0.44f else 0.56f,
+            )
+            lerp(pageBg, themeContainer, if (isDark) 0.65f else 0.72f)
+        }
     }
     val glassAlpha = if (globalGlass) {
         resolveUserGlassAlpha(defaultVideoAlpha = if (isDark) 0.34f else 0.36f) * topBarFactor

@@ -22,7 +22,10 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,6 +57,7 @@ fun ThemeManageScreen(
     onBackClick: () -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
+    var showThemeStore by remember { mutableStateOf(false) }
     val savedThemes = state.savedThemes
     val filteredSavedThemes = remember(savedThemes, state.searchQuery) {
         savedThemes.filter { theme ->
@@ -82,7 +86,17 @@ fun ThemeManageScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                SplicedColumnGroup {
+                SplicedColumnGroup(title = stringResource(R.string.theme_store)) {
+                    ClickableSettingItem(
+                        title = "打开主题商店",
+                        description = "在线下载、导入本地包、分享或上传当前主题",
+                        onClick = { showThemeStore = true }
+                    )
+                }
+            }
+
+            item {
+                SplicedColumnGroup(title = "本地主题包") {
                     ClickableSettingItem(
                         title = stringResource(R.string.theme_manage_save_current),
                         description = stringResource(R.string.theme_manage_save_current_summary),
@@ -152,6 +166,12 @@ fun ThemeManageScreen(
     }
 
     // Save theme dialog
+    io.legado.app.feature.theme.store.ThemeStoreSheet(
+        show = showThemeStore,
+        onDismiss = { showThemeStore = false },
+        onThemeApplied = { onIntent(ThemeManageIntent.LoadSavedThemes) },
+    )
+
     AppAlertDialog(
         show = state.dialog is ThemeManageDialog.Save,
         onDismissRequest = { onIntent(ThemeManageIntent.DismissDialog) },

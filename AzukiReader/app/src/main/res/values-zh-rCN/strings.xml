@@ -1804,6 +1804,7 @@
     <string name="theme_config_divider_width">分割线粗细</string>
     <string name="theme_config_divider_length">分割线长度</string>
     <string name="theme_config_nav_icons">导航栏图标</string>
+    <string name="theme_store">主题商店</string>
     <string name="theme_config_nav_icons_custom_count">已设置 %1$d 个自定义图标</string>
     <string name="theme_config_nav_icons_default">使用默认图标</string>
     <string name="theme_config_add_nav_icon">添加%1$s图标</string>

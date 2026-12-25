@@ -23,6 +23,7 @@ sealed interface ThemeConfigSheet {
     data object TopBottomBar : ThemeConfigSheet
     data object LauncherIcon : ThemeConfigSheet
     data object NavIcons : ThemeConfigSheet
+    data object ThemeStore : ThemeConfigSheet
     data object DividerColor : ThemeConfigSheet
     data class BaseCardBorderColor(val dark: Boolean) : ThemeConfigSheet
     data object Font : ThemeConfigSheet

@@ -39,6 +39,8 @@ import dev.chrisbanes.haze.hazeSource
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.legado.app.feature.theme.store.ThemeStoreRepository
 import io.legado.app.ui.theme.LocalAppBackgroundRendered
 import io.legado.app.ui.theme.LocalFlatUiEnabled
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -111,13 +113,17 @@ fun AppScaffold(
     val flatUi = LocalFlatUiEnabled.current
     val configuration = LocalAppUiConfiguration.current
     val themeSettings = configuration.theme
-    val hasImageBg = themeSettings.hasBackgroundImage(isDark)
+    val activeStoreTheme = ThemeStoreRepository.activeTheme.collectAsStateWithLifecycle().value
+    val hasLiveVideoBg = !LegadoTheme.isEInk &&
+        activeStoreTheme.hasVideoWallpaper &&
+        activeStoreTheme.dynamicWallpaperEnabled
+    val hasImageBg = !LegadoTheme.isEInk && (themeSettings.hasBackgroundImage(isDark) || hasLiveVideoBg)
     val composeEngine = LegadoTheme.composeEngine
     val hasBars = topBar != null || bottomBar != null
     val effectsPolicy = io.legado.app.core.designsystem.wenku8.effects.rememberWenku8Effects()
     val globalGlassBlur = !flatUi && themeSettings.globalGlassBlurEnabled && effectsPolicy.optics
     val hazeState = if (
-        !flatUi &&
+        (!flatUi || hasImageBg) &&
         !disableContentSampling &&
         (hasBars || alwaysDrawBehindBars)
     ) {
@@ -218,7 +224,7 @@ fun AppScaffold(
                     else -> MiuixFabPosition.End
                 }
                 Box(modifier = modifier.fillMaxSize()) {
-                    if (miuixBackdrop == null && !LocalAppBackgroundRendered.current) {
+                    if (miuixBackdrop == null && !LocalAppBackgroundRendered.current && !hasLiveVideoBg) {
                         BackgroundImageContent(isDark = isDark, hazeState = null)
                     }
                     MiuixScaffold(
@@ -253,7 +259,7 @@ fun AppScaffold(
                                         .consumeWindowInsets(scaffoldPadding)
                                 )
                         ) {
-                            if (miuixBackdrop != null) {
+                            if (miuixBackdrop != null && !hasLiveVideoBg) {
                                 BackgroundImageContent(isDark = isDark, hazeState = null)
                             }
                             archiveContent(
@@ -276,7 +282,7 @@ fun AppScaffold(
                             watermark = "RELOAD",
                         )
                     }
-                    if (mochiBackdrop == null && !mochiScrollBlur && couiBackdrop == null &&
+                    if (!hasLiveVideoBg && mochiBackdrop == null && !mochiScrollBlur && couiBackdrop == null &&
                         (!LocalAppBackgroundRendered.current || hazeState != null || topBarBackgroundBackdrop != null)
                     ) {
                         Box(
@@ -330,7 +336,9 @@ fun AppScaffold(
                                 .then(if (couiBackdrop != null) Modifier.couiBackdrop(couiBackdrop) else Modifier)
                                 .mochiBackdropSource(mochiBackdrop)
                                 .then(
-                                    if (mochiScrollProgress != null && scaffoldPadding.calculateTopPadding() > 0.dp) {
+                                    if (!hasLiveVideoBg && !LocalAppBackgroundRendered.current &&
+                                        mochiScrollProgress != null && scaffoldPadding.calculateTopPadding() > 0.dp
+                                    ) {
                                         Modifier.mochiScrollEdgeBlur(scaffoldPadding.calculateTopPadding()) { mochiScrollProgress.value() }
                                     } else Modifier
                                 )
@@ -352,7 +360,7 @@ fun AppScaffold(
                                         .consumeWindowInsets(scaffoldPadding)
                                 )
                         ) {
-                            if (mochiBackdrop != null || mochiScrollBlur || couiBackdrop != null) {
+                            if ((mochiBackdrop != null || mochiScrollBlur || couiBackdrop != null) && !hasLiveVideoBg) {
                                 BackgroundImageContent(isDark = isDark, hazeState = hazeState)
                             }
                             archiveContent(

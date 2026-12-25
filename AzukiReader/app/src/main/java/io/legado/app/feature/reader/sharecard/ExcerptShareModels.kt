@@ -3,16 +3,20 @@ package io.legado.app.feature.reader.sharecard
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import splitties.init.appCtx
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.zip.ZipInputStream
 
 /**
  * Payload passed to the excerpt/bookmark/note template share sheet.
@@ -170,7 +174,8 @@ enum class ExcerptTemplateLayout(
     POSTAGE_STAMP("stamp", "邮票明信片"),
     EXCERPT_CARD("excerpt", "极简摘抄卡"),
     MOON_PHASE("moon", "月相笔记"),
-    WEREAD_STYLE("weread", "经典书摘卡");
+    WEREAD_STYLE("weread", "经典书摘卡"),
+    HTML_CUSTOM("html", "HTML 模板");
 
     companion object {
         fun fromId(id: String?): ExcerptTemplateLayout =
@@ -186,7 +191,12 @@ data class ExcerptShareTemplate(
     val badgeText: String,
     val footerPattern: String,
     val isBuiltIn: Boolean = false,
+    val htmlContent: String? = null,
+    val assetDir: String? = null,
 ) {
+    val isHtml: Boolean
+        get() = layout == ExcerptTemplateLayout.HTML_CUSTOM || !htmlContent.isNullOrBlank()
+
     fun formatFooter(payload: ExcerptSharePayload): String {
         val book = payload.bookName.ifBlank { "未知书名" }
         val author = payload.author.ifBlank { "佚名" }
@@ -199,6 +209,49 @@ data class ExcerptShareTemplate(
             .replace("{date}", payload.formattedDate)
             .replace("{progress}", progress)
     }
+
+    fun renderHtml(payload: ExcerptSharePayload, palette: ExcerptCardPalette): String {
+        val raw = htmlContent.orEmpty()
+        val book = escapeHtml(payload.bookName.ifBlank { "未知书名" })
+        val author = escapeHtml(payload.author.ifBlank { "佚名" })
+        val chapter = escapeHtml(payload.chapterTitle.ifBlank { "第 ${payload.chapterIndex + 1} 章" })
+        val progress = String.format(Locale.US, "%.1f%%", payload.progressPercent)
+        val date = escapeHtml(payload.formattedDate)
+        val quoteHtml = escapeHtml(payload.quote.trim()).replace("\n", "<br/>")
+        val noteHtml = escapeHtml(payload.note.trim()).replace("\n", "<br/>")
+        val accentHex = String.format(Locale.US, "#%06X", 0xFFFFFF and palette.accentColor)
+        val bgHex = String.format(Locale.US, "#%06X", 0xFFFFFF and palette.cardBg)
+        val textHex = String.format(Locale.US, "#%06X", 0xFFFFFF and palette.primaryText)
+
+        var rendered = raw
+        val replacements = listOf(
+            listOf("{{content}}", "{{quote}}", "{{text}}", "{{excerpt}}", "\${content}", "\${quote}", "{content}", "{quote}") to quoteHtml,
+            listOf("{{note}}", "{{comment}}", "{{thought}}", "\${note}", "{note}") to noteHtml,
+            listOf("{{book}}", "{{bookName}}", "{{title}}", "\${book}", "\${bookName}", "{book}", "{bookName}") to book,
+            listOf("{{author}}", "\${author}", "{author}") to author,
+            listOf("{{chapter}}", "{{chapterTitle}}", "\${chapter}", "\${chapterTitle}", "{chapter}", "{chapterTitle}") to chapter,
+            listOf("{{date}}", "{{time}}", "\${date}", "{date}") to date,
+            listOf("{{progress}}", "\${progress}", "{progress}") to progress,
+            listOf("{{accent}}", "{accent}") to accentHex,
+            listOf("{{bg}}", "{bg}") to bgHex,
+            listOf("{{color}}", "{color}") to textHex,
+        )
+        for ((tokens, value) in replacements) {
+            for (token in tokens) {
+                if (rendered.contains(token, ignoreCase = true)) {
+                    rendered = rendered.replace(token, value, ignoreCase = true)
+                }
+            }
+        }
+        return rendered
+    }
+
+    private fun escapeHtml(input: String): String =
+        input.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&#39;")
 }
 
 object ExcerptShareTemplateStore {
@@ -283,15 +336,126 @@ object ExcerptShareTemplateStore {
             .apply()
     }
 
+    private fun templatesRootDir(): File =
+        File(appCtx.filesDir, "excerpt_templates").apply { mkdirs() }
+
+    private fun htmlFileFor(id: String): File =
+        File(templatesRootDir(), "$id.html")
+
+    fun duplicateBuiltIn(source: ExcerptShareTemplate): ExcerptShareTemplate {
+        return upsertCustomTemplate(
+            source.copy(
+                id = "",
+                name = "${source.name} 副本",
+                isBuiltIn = false,
+            )
+        )
+    }
+
+    fun importHtmlFromUri(context: Context, uri: Uri): Result<ExcerptShareTemplate> = runCatching {
+        val rawName = runCatching {
+            DocumentFile.fromSingleUri(context, uri)?.name ?: uri.lastPathSegment
+        }.getOrNull().orEmpty()
+        val displayName = rawName.substringAfterLast('/')
+            .replace(Regex("(?i)\\.html?$"), "")
+            .ifBlank { "导入 HTML 模板" }
+        val html = context.contentResolver.openInputStream(uri)?.use { input ->
+            input.bufferedReader(Charsets.UTF_8).readText()
+        } ?: error("无法读取 HTML 文件")
+        require(html.isNotBlank()) { "HTML 文件内容为空" }
+        val id = "html_${UUID.randomUUID().toString().take(8)}"
+        upsertCustomTemplate(
+            ExcerptShareTemplate(
+                id = id,
+                name = displayName,
+                layout = ExcerptTemplateLayout.HTML_CUSTOM,
+                headerText = displayName,
+                badgeText = "HTML",
+                footerPattern = "《{book}》 · {author}",
+                isBuiltIn = false,
+                htmlContent = html,
+                assetDir = null,
+            )
+        )
+    }
+
+    fun importZipFromUri(context: Context, uri: Uri): Result<ExcerptShareTemplate> = runCatching {
+        val rawName = runCatching {
+            DocumentFile.fromSingleUri(context, uri)?.name ?: uri.lastPathSegment
+        }.getOrNull().orEmpty()
+        val displayName = rawName.substringAfterLast('/')
+            .replace(Regex("(?i)\\.zip$"), "")
+            .ifBlank { "导入 ZIP 模板" }
+        val id = "zip_${UUID.randomUUID().toString().take(8)}"
+        val extractDir = File(templatesRootDir(), id).apply {
+            if (exists()) deleteRecursively()
+            mkdirs()
+        }
+        val canonicalRoot = extractDir.canonicalPath + File.separator
+        var extractedCount = 0
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            ZipInputStream(stream).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val entryName = entry.name.replace('\\', '/')
+                    if (!entryName.startsWith("__MACOSX/") && !entryName.endsWith("/.DS_Store")) {
+                        val outFile = File(extractDir, entryName)
+                        val canonicalOut = outFile.canonicalPath
+                        if (canonicalOut.startsWith(canonicalRoot)) {
+                            if (entry.isDirectory) {
+                                outFile.mkdirs()
+                            } else {
+                                outFile.parentFile?.mkdirs()
+                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                                extractedCount++
+                            }
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        } ?: error("无法读取 ZIP 文件")
+        require(extractedCount > 0) { "ZIP 压缩包为空" }
+        val htmlFiles = extractDir.walkTopDown()
+            .filter { it.isFile && (it.name.endsWith(".html", true) || it.name.endsWith(".htm", true)) }
+            .toList()
+        val entryHtml = htmlFiles.firstOrNull { it.name.equals("index.html", ignoreCase = true) }
+            ?: htmlFiles.minByOrNull { it.relativeTo(extractDir).path.count { ch -> ch == File.separatorChar } }
+            ?: run {
+                extractDir.deleteRecursively()
+                error("ZIP 中未找到 HTML 模板文件")
+            }
+        val html = entryHtml.readText(Charsets.UTF_8)
+        require(html.isNotBlank()) { "HTML 模板内容为空" }
+        upsertCustomTemplate(
+            ExcerptShareTemplate(
+                id = id,
+                name = displayName,
+                layout = ExcerptTemplateLayout.HTML_CUSTOM,
+                headerText = displayName,
+                badgeText = "ZIP",
+                footerPattern = "《{book}》 · {author}",
+                isBuiltIn = false,
+                htmlContent = html,
+                assetDir = entryHtml.parentFile?.absolutePath,
+            )
+        )
+    }
+
     fun upsertCustomTemplate(template: ExcerptShareTemplate): ExcerptShareTemplate {
+        val sanitizedId = template.id.ifBlank { "custom_${UUID.randomUUID().toString().take(8)}" }
         val sanitized = template.copy(
-            id = template.id.ifBlank { "custom_${UUID.randomUUID().toString().take(8)}" },
+            id = sanitizedId,
             name = template.name.trim().ifBlank { "自定义模板" },
             headerText = template.headerText.trim().ifBlank { "MY EXCERPT" },
             badgeText = template.badgeText.trim().ifBlank { "{chapter}" },
             footerPattern = template.footerPattern.trim().ifBlank { "《{book}》 · {author}" },
             isBuiltIn = false,
         )
+        if (!sanitized.htmlContent.isNullOrBlank()) {
+            runCatching { htmlFileFor(sanitizedId).writeText(sanitized.htmlContent, Charsets.UTF_8) }
+        }
         val current = _customTemplates.value.toMutableList()
         val index = current.indexOfFirst { it.id == sanitized.id }
         if (index >= 0) {
@@ -306,6 +470,8 @@ object ExcerptShareTemplateStore {
 
     fun deleteCustomTemplate(id: String) {
         val current = _customTemplates.value.filterNot { it.id == id }
+        runCatching { htmlFileFor(id).delete() }
+        runCatching { File(templatesRootDir(), id).deleteRecursively() }
         persistCustomTemplates(current)
         _customTemplates.value = current
     }
@@ -318,15 +484,24 @@ object ExcerptShareTemplateStore {
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id")
+                    val layout = ExcerptTemplateLayout.fromId(obj.optString("layout"))
+                    val assetDir = obj.optString("assetDir").takeIf { it.isNotBlank() }
+                    val inlineHtml = obj.optString("htmlContent").takeIf { it.isNotBlank() }
+                    val fileHtml = if (inlineHtml == null && (layout == ExcerptTemplateLayout.HTML_CUSTOM || obj.optBoolean("hasHtmlFile"))) {
+                        runCatching { htmlFileFor(id).takeIf(File::isFile)?.readText(Charsets.UTF_8) }.getOrNull()
+                    } else null
                     add(
                         ExcerptShareTemplate(
-                            id = obj.optString("id"),
+                            id = id,
                             name = obj.optString("name", "自定义模板"),
-                            layout = ExcerptTemplateLayout.fromId(obj.optString("layout")),
+                            layout = layout,
                             headerText = obj.optString("headerText", "MY EXCERPT"),
                             badgeText = obj.optString("badgeText", "{chapter}"),
                             footerPattern = obj.optString("footerPattern", "《{book}》 · {author}"),
                             isBuiltIn = false,
+                            htmlContent = inlineHtml ?: fileHtml,
+                            assetDir = assetDir,
                         )
                     )
                 }
@@ -345,6 +520,8 @@ object ExcerptShareTemplateStore {
                     put("headerText", item.headerText)
                     put("badgeText", item.badgeText)
                     put("footerPattern", item.footerPattern)
+                    if (!item.assetDir.isNullOrBlank()) put("assetDir", item.assetDir)
+                    if (!item.htmlContent.isNullOrBlank()) put("hasHtmlFile", true)
                 }
             )
         }

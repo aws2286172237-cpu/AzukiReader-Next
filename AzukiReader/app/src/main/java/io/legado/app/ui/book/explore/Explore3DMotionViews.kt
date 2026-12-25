@@ -1,5 +1,9 @@
 package io.legado.app.ui.book.explore
 
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
+import io.legado.app.ui.theme.LocalAppUiConfiguration
+
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
@@ -653,7 +657,14 @@ fun ExplorePerspectiveFlowView(
                                         } else Modifier
                                     )
                                     .clip(cardShape)
-                                    .background(if (isSignal) SignalDesign.p3rNavy else LegadoTheme.colorScheme.surfaceContainerLow)
+                                    .background(
+                                        if (isSignal) SignalDesign.p3rNavy
+                                        else if (!LegadoTheme.isEInk && (LocalAppUiConfiguration.current.theme.hasBackgroundImage(darkTheme) || LocalAppBackgroundRendered.current)) {
+                                            LegadoTheme.colorScheme.surfaceContainerLow.copy(
+                                                alpha = (LocalAppUiConfiguration.current.theme.containerOpacity.coerceIn(20, 95) / 100f).coerceIn(0.35f, 0.78f)
+                                            )
+                                        } else LegadoTheme.colorScheme.surfaceContainerLow
+                                    )
                                     .then(
                                         if (isSignal) Modifier.border(
                                             width = 1.6.dp,

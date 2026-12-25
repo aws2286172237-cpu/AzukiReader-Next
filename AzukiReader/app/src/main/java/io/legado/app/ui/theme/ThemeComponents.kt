@@ -670,6 +670,9 @@ internal fun UnifiedEngineThemeHost(
 
     val parentMochiRegistry = LocalMochiBackdropRegistry.current
     val mochiRegistry = parentMochiRegistry ?: remember { MochiBackdropRegistry() }
+    // Capture the stable platform overscroll factory before MiuixTheme / MochiTheme override it,
+    // preventing ScrollableAreaNode.update -> DelegatingNode.undelegate crashes when switching composeEngine live.
+    val stablePlatformOverscroll = androidx.compose.foundation.LocalOverscrollFactory.current
 
     MiuixTheme(
         controller = miuixController,
@@ -871,9 +874,10 @@ internal fun UnifiedEngineThemeHost(
                 ProvideMochiTheme(
                     colorScheme = activeMaterialScheme,
                     isDark = darkTheme,
-                    enableOverscroll = isMochi,
+                    enableOverscroll = false,
                 ) {
                     CompositionLocalProvider(
+                        androidx.compose.foundation.LocalOverscrollFactory provides stablePlatformOverscroll,
                         LocalLifecycleOwner provides lifecycleOwner,
                         LocalLegadoTypography provides activeLegadoTypography,
                         LocalLegadoColorScheme provides activeLegadoScheme,

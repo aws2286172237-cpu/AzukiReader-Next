@@ -1861,6 +1861,7 @@
     <string name="theme_config_divider_width">Divider Width</string>
     <string name="theme_config_divider_length">Divider Length</string>
     <string name="theme_config_nav_icons">Navigation Bar Icons</string>
+    <string name="theme_store">Theme Store</string>
     <string name="theme_config_nav_icons_custom_count">%1$d custom icons set</string>
     <string name="theme_config_nav_icons_default">Using default icons</string>
     <string name="theme_config_add_nav_icon">Add %1$s icon</string>

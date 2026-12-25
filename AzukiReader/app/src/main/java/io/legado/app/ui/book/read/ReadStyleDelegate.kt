@@ -76,6 +76,7 @@ class ReadStyleDelegate(
         readStyleGateway.updateCurrentStyle(stringMutation(ReadStyleStringKey.TextFont, path))
         emitConfigUpdate(
             ConfigUpdateAction.UpdateChapterStyle,
+            ConfigUpdateAction.RelayoutContent,
             ConfigUpdateAction.ReloadContent,
             ConfigUpdateAction.UpdateStyle,
         )
@@ -85,6 +86,7 @@ class ReadStyleDelegate(
         readStyleGateway.updateCurrentStyle(stringMutation(ReadStyleStringKey.TitleFont, path))
         emitConfigUpdate(
             ConfigUpdateAction.UpdateChapterStyle,
+            ConfigUpdateAction.RelayoutContent,
             ConfigUpdateAction.ReloadContent,
             ConfigUpdateAction.UpdateStyle,
         )

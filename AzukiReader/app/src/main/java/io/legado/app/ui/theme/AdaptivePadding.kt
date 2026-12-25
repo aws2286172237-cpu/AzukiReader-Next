@@ -115,9 +115,7 @@ fun adaptiveContentPaddingBookshelf(
     bottom: Dp,
     horizontal: Dp
 ): PaddingValues {
-    val adjustedTop = if (composeEngine == ComposeEngine.Miuix) top + 12.dp else top + 8.dp
-    val horizontal =
-        if (composeEngine == ComposeEngine.Miuix) 6.dp + horizontal else 4.dp + horizontal
+    val adjustedTop = top + 8.dp
     return PaddingValues(
         top = adjustedTop,
         bottom = bottom,

@@ -97,38 +97,64 @@ class Wenku8ListeningRepository(
     ) { source, session, prefs, _ ->
         val requested = if (reader) ReadBook.book else ReadAloud.bookSession.book ?: ReadBook.book
         val own = source.bookUrl == requested?.bookUrl && session.status != ReadAloudSessionStatus.Idle
-        val selection = runCatching { GSON.fromJson(ReadAloud.ttsEngine, ReadAloudEngineSelection::class.java) }.getOrNull()
+        val rawTtsEngine = ReadAloud.ttsEngine?.trim().orEmpty()
+        val selectionJson = if (rawTtsEngine.startsWith("{")) {
+            runCatching { JSONObject(rawTtsEngine) }.getOrNull()
+        } else null
+        val selectionEngineId = selectionJson?.optString("engineId").orEmpty()
+        val selectionDisplayName = selectionJson?.optString("displayName")
+            ?.ifBlank { selectionJson.optString("name") }
+            ?.takeIf { it.isNotBlank() }
         val selected = source.voices.firstOrNull { it.isSelected }
+        val selectedName = (selected?.name as String?)?.takeIf { it.isNotBlank() }
         val selectedSource = when {
-            selection?.engineId == EDGE -> "edge"
-            selection?.engineId == CUSTOM -> "custom"
+            selectionEngineId == EDGE -> "edge"
+            selectionEngineId == CUSTOM -> "custom"
             selected?.engineType == ReadAloudVoice.ENGINE_SYSTEM || prefs.ttsEngine.isNullOrBlank() -> "system"
             else -> "legacy"
         }
-        val units = if (ReadAloud.isWenku8Online) segments(source.chapterText) else source.textLines.map { ReadAloudSplitUnit(it.text,it.chapterPosition) }
+        val safeChapterText = (source.chapterText as String?).orEmpty()
+        val units = if (ReadAloud.isWenku8Online) segments(safeChapterText) else source.textLines.map { ReadAloudSplitUnit((it.text as String?).orEmpty(), it.chapterPosition) }
         val activeIndex = units.indexOfLast { it.chapterPosition <= source.chapterPosition }.coerceAtLeast(0)
         val cursor = savedCursor(requested?.bookUrl.orEmpty())
         Wenku8ListeningState(
-            bookName = requested?.name.orEmpty(), bookUrl = requested?.bookUrl.orEmpty(),
+            bookName = (requested?.name as String?).orEmpty(), bookUrl = (requested?.bookUrl as String?).orEmpty(),
             chapterIndex = if (own) source.chapterIndex else ReadBook.durChapterIndex,
-            chapterTitle = if (own) source.chapterTitle else ReadBook.readerChapterInputWindow.current?.displayTitle.orEmpty(),
-            currentText = if (own) source.playbackText.ifBlank { units.getOrNull(activeIndex)?.text.orEmpty() } else "",
+            chapterTitle = if (own) (source.chapterTitle as String?).orEmpty() else ReadBook.readerChapterInputWindow.current?.displayTitle.orEmpty(),
+            currentText = if (own) (source.playbackText as String?).orEmpty().ifBlank { units.getOrNull(activeIndex)?.text.orEmpty() } else "",
             segmentIndex = if (own) activeIndex else 0, segmentCount = if (own) units.size else 0,
             fraction = if (own) source.chapterPosition.toFloat()/source.chapterLength.coerceAtLeast(1) else 0f,
             active = own, paused = session.status != ReadAloudSessionStatus.Playing,
             preparing = own && session.preparing, otherBookPlaying = !own && session.status != ReadAloudSessionStatus.Idle,
             clipPositionMs = if (own) session.clipPositionMs else 0, clipDurationMs = if (own) session.clipDurationMs else 0,
             error = if (own) session.error else null, skippedSegments = if (own) session.skippedSegments else 0,
-            source = selectedSource, voiceLabel = selected?.name ?: selection?.displayName ?: "系统离线",
+            source = selectedSource, voiceLabel = selectedName ?: selectionDisplayName ?: "系统离线",
             speed = if (selectedSource in setOf("edge","custom")) prefs.wenku8Speed else (prefs.ttsSpeechRate+5)/10f,
             follow = session.followReadAloudPosition, timerMinutes = session.timerMinutes,
             sleepAfterChapter = session.timerChapters > 0,
-            voices = source.voices.map { ListeningVoice(it.id,it.name,it.engineName,it.isSelected) }.toImmutableList(),
+            voices = source.voices.map {
+                ListeningVoice(
+                    (it.id as String?).orEmpty(),
+                    (it.name as String?).orEmpty(),
+                    (it.engineName as String?).orEmpty(),
+                    it.isSelected,
+                )
+            }.toImmutableList(),
             resumeChapter = cursor?.optInt("chapter")?.takeIf { it >= 0 },
         )
     }.combine(engines.observeAll()) { state, all ->
         val custom = all.firstOrNull { it.id == CUSTOM }
-        state.copy(custom = custom?.let { ListeningCustomConfig(it.baseUrl,it.model,it.appId.ifBlank { "zh-CN" },it.name,it.region,it.apiKey.isNotEmpty()) })
+        state.copy(custom = custom?.let {
+            val safeAppId = (it.appId as String?).orEmpty().ifBlank { "zh-CN" }
+            ListeningCustomConfig(
+                (it.baseUrl as String?).orEmpty(),
+                (it.model as String?).orEmpty(),
+                safeAppId,
+                (it.name as String?).orEmpty(),
+                (it.region as String?).orEmpty(),
+                (it.apiKey as String?).orEmpty().isNotEmpty(),
+            )
+        })
     }.distinctUntilChanged()
 
     override suspend fun togglePause(reader: Boolean) = commands.withLock {

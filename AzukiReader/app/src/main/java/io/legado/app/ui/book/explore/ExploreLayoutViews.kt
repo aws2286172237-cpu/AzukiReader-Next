@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.explore
 
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.ui.theme.LocalAppBackgroundRendered
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -268,7 +271,14 @@ private fun ExploreCoverBox(
                 else Modifier
             )
             .clip(shape)
-            .background(if (isSignal) SignalDesign.p3rNavy else LegadoTheme.colorScheme.surfaceContainerLow)
+            .background(
+                if (isSignal) SignalDesign.p3rNavy
+                else if (!LegadoTheme.isEInk && (LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current)) {
+                    LegadoTheme.colorScheme.surfaceContainerLow.copy(
+                        alpha = (LocalAppUiConfiguration.current.theme.containerOpacity.coerceIn(20, 95) / 100f).coerceIn(0.32f, 0.78f)
+                    )
+                } else LegadoTheme.colorScheme.surfaceContainerLow
+            )
             .then(
                 if (isSignal) Modifier.border(
                     width = if (rankBadgeHighlight) 2.dp else 1.5.dp,
@@ -1389,7 +1399,11 @@ fun ExploreFocusCarouselView(
                     val number = idx + 1
                     if (number < 10) "0$number" else number.toString()
                 }
+                val hasWallpaper = !LegadoTheme.isEInk &&
+                    (LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current)
+                val wallpaperAlpha = (LocalAppUiConfiguration.current.theme.containerOpacity.coerceIn(20, 95) / 100f).coerceIn(0.35f, 0.78f)
                 val introBg = when {
+                    hasWallpaper -> LegadoTheme.colorScheme.surfaceContainer.copy(alpha = wallpaperAlpha)
                     flatUi -> LegadoTheme.colorScheme.onSurface.copy(alpha = 0.03f)
                     isPureWhiteLight -> Color.White
                     else -> LegadoTheme.colorScheme.surfaceContainerLowest
@@ -1598,7 +1612,11 @@ fun ExploreWaterfallView(
             val aspectRatio = 0.68f
             val rightStartStaggerTop = if (index == 1) 32.dp else 0.dp
             val cardShape = RoundedCornerShape(14.dp)
+            val hasWallpaper = !LegadoTheme.isEInk &&
+                (LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current)
+            val wallpaperAlpha = (LocalAppUiConfiguration.current.theme.containerOpacity.coerceIn(20, 95) / 100f).coerceIn(0.35f, 0.78f)
             val cardBg = when {
+                hasWallpaper -> LegadoTheme.colorScheme.surfaceContainer.copy(alpha = wallpaperAlpha)
                 flatUi -> Color.Transparent
                 isPureWhiteLight -> Color.White
                 else -> LegadoTheme.colorScheme.surfaceContainerLowest
@@ -1813,21 +1831,38 @@ fun ExploreCapsuleListView(
                 )
                 return@itemsIndexed
             }
+            val hasWallpaper = !LegadoTheme.isEInk &&
+                (LocalAppUiConfiguration.current.theme.hasBackgroundImage(LegadoTheme.isDark) || LocalAppBackgroundRendered.current)
+            val capsuleCardAlpha = (LocalAppUiConfiguration.current.theme.containerOpacity.coerceIn(20, 95) / 100f).coerceIn(0.35f, 0.78f)
+            val capsuleCardBg = if (hasWallpaper) {
+                LegadoTheme.colorScheme.surfaceContainer.copy(alpha = capsuleCardAlpha)
+            } else {
+                LegadoTheme.colorScheme.surfaceContainerLowest
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = if (flatUi) 16.dp else 14.dp,
-                            vertical = if (flatUi) 11.dp else 6.dp,
+                            horizontal = if (flatUi && !hasWallpaper) 16.dp else 14.dp,
+                            vertical = if (flatUi && !hasWallpaper) 11.dp else 6.dp,
                         )
                         .then(
-                            if (flatUi) {
+                            if (flatUi && !hasWallpaper) {
                                 Modifier
                             } else {
                                 Modifier
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(LegadoTheme.colorScheme.surfaceContainerLowest)
+                                    .background(capsuleCardBg)
+                                    .then(
+                                        if (hasWallpaper) {
+                                            Modifier.border(
+                                                0.6.dp,
+                                                Color.White.copy(alpha = if (LegadoTheme.isDark) 0.16f else 0.34f),
+                                                RoundedCornerShape(16.dp),
+                                            )
+                                        } else Modifier
+                                    )
                                     .padding(12.dp)
                             }
                         )

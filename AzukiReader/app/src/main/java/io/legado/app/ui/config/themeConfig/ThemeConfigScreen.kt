@@ -48,6 +48,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +68,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.compose.ConstraintLayout
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.model.settings.hasBackgroundImage
+import io.legado.app.feature.theme.store.ThemeStoreRepository
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.domain.model.settings.TextAnimationLevel
 import io.legado.app.domain.model.settings.ThemeSettings
@@ -133,13 +137,20 @@ fun ThemeConfigScreen(
             )
         }
     ) { paddingValues ->
-        SearchableSettingsList(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = adaptiveContentPadding(
-                top = paddingValues.calculateTopPadding(),
-                bottom = 120.dp
-            )
-        ) {
+        val activeStoreTheme by ThemeStoreRepository.activeTheme.collectAsStateWithLifecycle()
+        val storeSources by ThemeStoreRepository.sources.collectAsStateWithLifecycle()
+        val activeStoreSourceId by ThemeStoreRepository.activeSourceId.collectAsStateWithLifecycle()
+        val activeStoreSourceName = remember(storeSources, activeStoreSourceId) {
+            storeSources.firstOrNull { it.id == activeStoreSourceId }?.name ?: "SukiSU Nova"
+        }
+        key(appShell.composeEngine) {
+            SearchableSettingsList(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = adaptiveContentPadding(
+                    top = paddingValues.calculateTopPadding(),
+                    bottom = 120.dp
+                )
+            ) {
             item {
                 val composeEngine = ThemeResolver.resolveComposeEngine(appShell.composeEngine)
                 val isMiuixEngine = remember(composeEngine) {
@@ -191,6 +202,111 @@ fun ThemeConfigScreen(
                     )
                 }
 
+
+                val hasAnyWallpaper = theme.hasBackgroundImage(isDarkTheme) || activeStoreTheme.hasVideoWallpaper
+
+                SplicedColumnGroup(title = stringResource(R.string.theme_store)) {
+                    SearchableSetting("theme.theme_store") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.theme_store),
+                            description = activeStoreSourceName,
+                            onClick = {
+                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.ThemeStore))
+                            }
+                        )
+                    }
+                    if (activeStoreTheme.isActive) {
+                        ClickableSettingItem(
+                            title = activeStoreTheme.name,
+                            description = "${activeStoreTheme.author.ifBlank { "商店主题" }} · 使用中",
+                            onClick = {
+                                onIntent(ThemeConfigIntent.ShowSheet(ThemeConfigSheet.ThemeStore))
+                            }
+                        )
+                    }
+                    if (hasAnyWallpaper) {
+                        SliderSettingItem(
+                            title = "界面不透明度（${theme.containerOpacity}%）",
+                            description = "调整卡片、开关框、顶栏与底栏的半透明程度",
+                            value = theme.containerOpacity.toFloat(),
+                            valueRange = 20f..100f,
+                            defaultValue = 70f,
+                            onValueChange = { value ->
+                                val pct = value.toInt().coerceIn(20, 100)
+                                updateTheme {
+                                    it.copy(
+                                        containerOpacity = pct,
+                                        appColumnBackgroundOpacity = pct,
+                                        glassCardBackgroundOpacity = pct,
+                                        topBarOpacity = pct.coerceIn(25, 92),
+                                        bottomBarOpacity = pct.coerceIn(25, 92),
+                                    )
+                                }
+                            },
+                        )
+                        SliderSettingItem(
+                            title = "壁纸遮罩（${if (theme.backgroundImageScrimOpacity == 0) "原图" else "${theme.backgroundImageScrimOpacity}%"}）",
+                            description = "增强壁纸雾化蒙版以提升文字可读性",
+                            value = theme.backgroundImageScrimOpacity.toFloat(),
+                            valueRange = 0f..85f,
+                            defaultValue = 20f,
+                            onValueChange = { value ->
+                                val pct = value.toInt().coerceIn(0, 85)
+                                updateTheme { it.copy(backgroundImageScrimOpacity = pct) }
+                            },
+                        )
+                        val currentBlur = if (isDarkTheme) theme.backgroundImageDarkBlurring else theme.backgroundImageBlurring
+                        SliderSettingItem(
+                            title = "壁纸模糊（${currentBlur} dp）",
+                            description = "调整全屏背景图模糊强度（0 dp 最流畅）",
+                            value = currentBlur.toFloat(),
+                            valueRange = 0f..25f,
+                            defaultValue = 0f,
+                            onValueChange = { value ->
+                                val blur = value.toInt().coerceIn(0, 25)
+                                updateTheme {
+                                    it.copy(
+                                        backgroundImageBlurring = blur,
+                                        backgroundImageDarkBlurring = blur,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    if (activeStoreTheme.hasVideoWallpaper) {
+                        SwitchSettingItem(
+                            title = "动态壁纸",
+                            description = "关闭后仅显示视频首帧以进一步省电流畅",
+                            checked = activeStoreTheme.dynamicWallpaperEnabled,
+                            onCheckedChange = { enabled ->
+                                ThemeStoreRepository.setDynamicWallpaperEnabled(enabled)
+                            }
+                        )
+                    }
+                    if (hasAnyWallpaper || activeStoreTheme.isActive) {
+                        ClickableSettingItem(
+                            title = "停用主题壁纸",
+                            description = "清除当前商店壁纸并恢复默认纯色背景",
+                            onClick = {
+                                ThemeStoreRepository.clearActiveStoreTheme()
+                                updateTheme {
+                                    it.copy(
+                                        backgroundImageLight = null,
+                                        backgroundImageDark = null,
+                                        backgroundImageBlurring = 0,
+                                        backgroundImageDarkBlurring = 0,
+                                        backgroundImageScrimOpacity = 0,
+                                        containerOpacity = 100,
+                                        appColumnBackgroundOpacity = 100,
+                                        glassCardBackgroundOpacity = 100,
+                                        topBarOpacity = 100,
+                                        bottomBarOpacity = 100,
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
 
                 SplicedColumnGroup(title = stringResource(R.string.theme)) {
                     // 非 M3 主题风格（Miuix/Mochi/Coui）统一使用下拉组件，与 Miuix 开启时一致。
@@ -981,6 +1097,7 @@ fun ThemeConfigScreen(
                 }
             }
 
+            }
         }
     }
 
@@ -1157,6 +1274,11 @@ fun ThemeConfigScreen(
         onDismissRequest = { onIntent(ThemeConfigIntent.DismissSheet) },
         onValueChange = { onIntent(ThemeConfigIntent.SelectLauncherIcon(it)) },
         onRequestCustomIcon = { onIntent(ThemeConfigIntent.RequestCustomLauncherIcon) },
+    )
+
+    io.legado.app.feature.theme.store.ThemeStoreSheet(
+        show = state.activeSheet == ThemeConfigSheet.ThemeStore,
+        onDismiss = { onIntent(ThemeConfigIntent.DismissSheet) },
     )
 
     ColorPickerSheet(
